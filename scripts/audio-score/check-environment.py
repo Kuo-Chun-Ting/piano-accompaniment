@@ -1,13 +1,16 @@
 import importlib.util
+import io
 import json
 import shutil
 import sys
+import wave
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 
 PACKAGES = (
     "all-in-one-infer",
+    "av",
     "bs-roformer-infer",
     "certifi",
     "faster-whisper",
@@ -20,6 +23,18 @@ PACKAGES = (
     "transkun",
 )
 VENV_COMMANDS = ("all-in-one-infer", "bs-roformer-infer", "transkun")
+
+
+def check_whisper_decoder() -> None:
+    from faster_whisper.audio import decode_audio
+
+    wav = io.BytesIO()
+    with wave.open(wav, "wb") as writer:
+        writer.setparams((1, 2, 16000, 1600, "NONE", ""))
+        writer.writeframes(bytes(3200))
+    wav.seek(0)
+    if len(decode_audio(wav, sampling_rate=16000)) != 1600:
+        raise RuntimeError("Unexpected decoded WAV length")
 
 
 def main() -> int:
@@ -45,6 +60,12 @@ def main() -> int:
 
     if importlib.util.find_spec("pkg_resources") is None:
         missing.append("Python module: pkg_resources (requires setuptools<81)")
+
+    if not missing:
+        try:
+            check_whisper_decoder()
+        except Exception as error:
+            missing.append(f"Whisper WAV decoding: {error}")
 
     result = {
         "ok": not missing,

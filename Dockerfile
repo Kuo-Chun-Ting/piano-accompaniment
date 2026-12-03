@@ -5,7 +5,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential \
     && rm -rf /var/lib/apt/lists/* \
     && python -m venv "$VIRTUAL_ENV"
-COPY scripts/audio-score/requirements.txt /tmp/requirements.txt
+COPY scripts/audio-score/requirements.txt scripts/audio-score/constraints.txt /tmp/
 RUN --mount=type=cache,target=/root/.cache/pip \
     "$VIRTUAL_ENV/bin/pip" install \
       --extra-index-url https://download.pytorch.org/whl/cpu \

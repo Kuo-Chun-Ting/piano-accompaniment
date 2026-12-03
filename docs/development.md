@@ -27,6 +27,8 @@ Install ffmpeg and make it available on PATH. Create a Python virtual environmen
 
 Docker installs its own runtime. Do not copy a macOS virtual environment into a Linux container.
 
+For Python 3.12, `requirements.txt` pins the direct dependencies and loads [constraints.txt](../scripts/audio-score/constraints.txt) for indirect dependencies. Platform markers preserve the versions used on Linux and macOS. To update the pins, resolve in a clean environment, run `python -m pip check` and `python scripts/audio-score/check-environment.py`, then transcribe a real WAV through the website. The environment check also decodes a short WAV with faster-whisper and PyAV.
+
 ## Command-line Transcription
 
 The CLI (command-line interface) runs transcription without the website. Use it to develop and debug the pipeline. It requires the local Python runtime and models.

@@ -1,4 +1,6 @@
+-c constraints.txt
 all-in-one-infer==3.1.0
+av==18.1.1
 bs-roformer-infer==0.1.5
 certifi==2026.7.22
 faster-whisper==1.2.1
