@@ -10,6 +10,36 @@ const mockUsePianoPlayback = vi.hoisted(() => vi.fn())
 mockNuxtImport('usePianoPlayback', () => mockUsePianoPlayback)
 
 const mockTogglePlayback = vi.fn()
+const exportPdf = vi.hoisted(() => vi.fn())
+vi.mock('../../shared/ui/scorePdf', () => ({ exportScoreAsPdf: exportPdf }))
+
+test('test_ArrangementGrid_when_transposed_then_renders_plays_and_exports_same_notes', async () => {
+  const arrangements = buildArrangementSet()
+  const original = arrangements.versions[1]!
+  original.keySignature = 'D'
+  for (const staff of original.measures[0]!.staves) {
+    staff.voices[0]!.events[0]!.notes = ['D4', 'F#4', 'A4'].map(pitch => ({ pitch }))
+  }
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements, chart: buildScoreMetadata() },
+    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version'], template: '<div />' } } },
+  })
+  await wrapper.get('[aria-label="Score key"]').trigger('click')
+  await wrapper.get('[aria-label="C major"]').trigger('click')
+  await wrapper.get('button.play').trigger('click')
+  await wrapper.get('[aria-label="Export score as PDF"]').trigger('click')
+  await vi.waitFor(() => expect(exportPdf).toHaveBeenCalled())
+  const displayed = wrapper.getComponent({ name: 'PianoScore' }).props('version')
+  expect(displayed.keySignature).toBe('C')
+  expect(displayed.measures[0].staves[0].voices[0].events[0].notes.map((note: { pitch: string }) => note.pitch)).toEqual(['C4', 'E4', 'G4'])
+  expect(mockTogglePlayback.mock.calls[0][0]).toEqual(displayed)
+  expect(exportPdf.mock.calls[0][0].version).toEqual(displayed)
+  await wrapper.get('[aria-label="Score key"]').trigger('click')
+  await wrapper.get('[aria-label="Up one semitone"]').trigger('click')
+  expect(wrapper.get('output').text()).toBe('−1 semitone')
+  await wrapper.get('[aria-label="D major"]').trigger('click')
+  expect(wrapper.getComponent({ name: 'PianoScore' }).props('version')).toEqual(original)
+})
 const mockSeekPlayback = vi.fn()
 const mockChangePlaybackTempo = vi.fn()
 const mockStopPlayback = vi.fn()
@@ -98,7 +128,7 @@ test('test_ArrangementGrid_when_version_switcher_is_hidden_then_keeps_playback_c
   expect(wrapper.find('details[aria-label="Playback source menu"]').exists()).toBe(false)
 })
 
-test('test_ArrangementGrid_when_reference_audio_is_available_then_selects_source_below_transport', async () => {
+test('test_ArrangementGrid_when_reference_audio_is_available_then_selects_source_from_transport', async () => {
   // Arrange
   const wrapper = await mountSuspended(ArrangementGrid, {
     props: {

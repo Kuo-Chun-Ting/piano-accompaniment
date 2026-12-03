@@ -91,7 +91,12 @@ function handleSeek(event: Event, systemIndex: number): void {
 
 function isVisible(element: HTMLElement): boolean {
   const rect = element.getBoundingClientRect()
-  return rect.top >= 0 && rect.bottom <= window.innerHeight
+  const stage = element.closest('[data-workspace-scroll]')
+  const stageBounds = stage?.getBoundingClientRect()
+  const controlsBounds = stage?.querySelector('[data-score-controls]')?.getBoundingClientRect()
+  const visibleTop = Math.max(0, stageBounds?.top ?? 0, controlsBounds?.bottom ?? 0)
+  const visibleBottom = Math.min(window.innerHeight, stageBounds?.bottom ?? window.innerHeight)
+  return rect.top >= visibleTop && rect.bottom <= visibleBottom
 }
 </script>
 

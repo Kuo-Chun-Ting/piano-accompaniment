@@ -140,20 +140,19 @@ test('generated audio score renders and plays with existing controls', async ({ 
   await expect(page.getByRole('button', { name: 'Play' })).toHaveCount(1)
 
   const playerGeometry = await page.locator('.player-controls').evaluate((player) => {
-    const playerBox = player.getBoundingClientRect()
     const progressBox = player.querySelector('[aria-label="Playback progress"]')!.getBoundingClientRect()
     const sourceBox = player.querySelector('[aria-label="Playback source"]')!.getBoundingClientRect()
     return {
       centerDifference: Math.abs(
-        sourceBox.left + sourceBox.width / 2 - (playerBox.left + playerBox.width / 2),
+        sourceBox.top + sourceBox.height / 2 - (progressBox.top + progressBox.height / 2),
       ),
-      sourceBelowProgress: sourceBox.top >= progressBox.bottom,
+      sourceAfterProgress: sourceBox.left >= progressBox.right,
       hasTransport: Boolean(player.querySelector('.transport')),
     }
   })
   expect(playerGeometry).toEqual({
     centerDifference: expect.any(Number),
-    sourceBelowProgress: true,
+    sourceAfterProgress: true,
     hasTransport: true,
   })
   expect(playerGeometry.centerDifference).toBeLessThanOrEqual(2)

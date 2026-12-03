@@ -34,7 +34,8 @@ test('test_AudioFilePreview_when_file_loaded_then_waits_for_play_and_supports_pa
   await wrapper.get('input').setValue('0.5')
   // Assert
   expect((media.element as HTMLAudioElement).currentTime).toBe(120)
-  expect(wrapper.get('time').text()).toBe('02:00 / 04:00')
+  expect(wrapper.get('time[aria-label="Elapsed time"]').text()).toBe('02:00')
+  expect(wrapper.get('time[aria-label="Duration"]').text()).toBe('04:00')
   await wrapper.get('[aria-label="Pause"]').trigger('click')
   expect(wrapper.find('[aria-label="Play"]').exists()).toBe(true)
   wrapper.unmount()

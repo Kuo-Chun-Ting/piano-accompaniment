@@ -62,8 +62,11 @@ export function usePianoPlayback(
       return
     }
 
-    const startSeconds = position.value.progress >= 1 ? 0 : position.value.elapsedSeconds
-    await startFrom(version, bpm, startSeconds)
+    const fromBeginning = position.value.progress >= 1 || position.value.elapsedSeconds === 0
+    const startSeconds = fromBeginning
+      ? (version.playbackStartBeat ?? 0) * 60 / bpm
+      : position.value.elapsedSeconds
+    await startFrom(version, bpm, startSeconds, fromBeginning ? toValue(referenceAudio)?.firstNoteSeconds : undefined)
   }
 
   async function seekPlayback(version: ScoreVersion, bpm: number, startSeconds: number): Promise<void> {
@@ -141,11 +144,11 @@ export function usePianoPlayback(
     position.value = schedule ? buildPlaybackPosition(schedule, 0) : { ...EMPTY_POSITION }
     const audio = toValue(referenceAudio)
     if (referencePlayer && audio) {
-      referencePlayer.currentTime = audio.scoreStartSeconds
+      referencePlayer.currentTime = Math.max(0, audio.scoreStartSeconds)
     }
   }
 
-  async function startFrom(version: ScoreVersion, bpm: number, startSeconds: number): Promise<void> {
+  async function startFrom(version: ScoreVersion, bpm: number, startSeconds: number, referenceStart?: number): Promise<void> {
     const currentRequestId = ++requestId
     clearScheduledPlayback()
     status.value = 'loading'
@@ -153,7 +156,7 @@ export function usePianoPlayback(
 
     try {
       if (mode.value === 'reference') {
-        await startReferencePlayback(version, bpm, startSeconds, currentRequestId)
+        await startReferencePlayback(version, bpm, startSeconds, currentRequestId, referenceStart)
         return
       }
 
@@ -175,6 +178,7 @@ export function usePianoPlayback(
     bpm: number,
     requestedStartSeconds: number,
     currentRequestId: number,
+    referenceStart?: number,
   ): Promise<void> {
     const audio = toValue(referenceAudio)
     if (!audio) {
@@ -200,10 +204,10 @@ export function usePianoPlayback(
       return
     }
 
-    referencePlayer.currentTime = getReferenceAudioSeconds(
+    referencePlayer.currentTime = Math.max(0, referenceStart ?? getReferenceAudioSeconds(
       audio,
       playbackOffsetSeconds / schedule.secondsPerBeat,
-    )
+    ))
     position.value = buildPlaybackPosition(schedule, playbackOffsetSeconds)
     await referencePlayer.play()
     status.value = 'playing'
@@ -386,7 +390,10 @@ export function usePianoPlayback(
     durationSeconds: number,
     velocity: number | undefined,
   ): void {
-    const buffer = buffers.get(normalizeSamplePitch(pitch))
+    const normalized = normalizeSamplePitch(pitch)
+    // The sample bank starts at C1. Use its next octave for the lowest piano keys.
+    const lowestOctave = /^(A#?|B)0$/.test(normalized)
+    const buffer = buffers.get(lowestOctave ? normalized.replace('0', '1') : normalized)
 
     if (!buffer) {
       throw new Error(`Unsupported piano sample: ${pitch}`)
@@ -397,6 +404,7 @@ export function usePianoPlayback(
     const releaseStart = startSeconds + Math.max(0, durationSeconds - RELEASE_SECONDS)
 
     source.buffer = buffer
+    if (lowestOctave) source.playbackRate.value = 0.5
     const playbackGain = getPlaybackGain(velocity)
     gain.gain.setValueAtTime(playbackGain, startSeconds)
     gain.gain.setValueAtTime(playbackGain, releaseStart)

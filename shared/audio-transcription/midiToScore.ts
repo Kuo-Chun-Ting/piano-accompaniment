@@ -1,3 +1,5 @@
+import { buildScoreTimeline, isValidNote, SCORE_CELLS_PER_BEAT, type ScoreTimeline } from './scoreTimeline'
+export { SCORE_CELLS_PER_BEAT } from './scoreTimeline'
 import type {
   ScoreEvent,
   ScoreLyricCue,
@@ -16,7 +18,6 @@ import type {
 import { inferKeySignature, type PitchSpelling } from './keySignature'
 
 const BEATS_PER_MEASURE = 4
-export const SCORE_CELLS_PER_BEAT = 4
 const LYRIC_CELLS_PER_BEAT = 2
 const CELLS_PER_BEAT = SCORE_CELLS_PER_BEAT
 const CELLS_PER_MEASURE = BEATS_PER_MEASURE * CELLS_PER_BEAT
@@ -48,15 +49,16 @@ type MeasureNote = QuantizedNote & {
   tieToNext: boolean
 }
 
-export function convertTranscriptionToScore(input: TranscriptionInput): ScoreVersion {
+export function convertTranscriptionToScore(input: TranscriptionInput, timeline?: ScoreTimeline): ScoreVersion {
   validateInput(input)
 
-  const originSeconds = input.firstDownbeatSeconds ?? 0
-  const toBeatOffset = buildBeatOffsetConverter(input.bpm, originSeconds, input.beatSeconds)
+  const grid = timeline ?? buildScoreTimeline(input)
+  const originSeconds = grid.scoreStartSeconds
+  const toBeatOffset = buildBeatOffsetConverter(input.bpm, originSeconds, grid.beatSeconds)
   const availableBeats = Math.max(toBeatOffset(input.durationSeconds), 0)
   const inferredMeasureCount = Math.max(1, Math.ceil(availableBeats / BEATS_PER_MEASURE))
   const measureCount = Math.max(
-    input.measureCount ?? inferredMeasureCount,
+    input.measureCount === undefined ? inferredMeasureCount : input.measureCount + grid.pickupMeasures,
     getRequiredMeasureCount(input.notes, toBeatOffset),
   )
   const totalCells = measureCount * CELLS_PER_MEASURE
@@ -76,11 +78,12 @@ export function convertTranscriptionToScore(input: TranscriptionInput): ScoreVer
     input.bpm,
     originSeconds,
     measureCount,
-    input.downbeatSeconds,
+    grid.downbeatSeconds,
   )
 
   return {
     level: 'rich',
+    ...(grid.pickupMeasures && { playbackStartBeat: quantizedNotes[0]!.startCell / CELLS_PER_BEAT }),
     keySignature: keySignature.name,
     measures: Array.from({ length: measureCount }, (_, measureIndex) =>
       buildMeasure(
@@ -395,14 +398,6 @@ function interpolateBeatOffset(seconds: number, beatSeconds: number[], bpm: numb
   return lastIndex + (seconds - lastBeat) / interval
 }
 
-function isValidNote(note: TranscribedNote): boolean {
-  return Number.isInteger(note.midi)
-    && note.midi >= 0
-    && note.midi <= 127
-    && Number.isFinite(note.startSeconds)
-    && Number.isFinite(note.endSeconds)
-    && note.endSeconds > note.startSeconds
-}
 
 function buildMeasure(
   measureIndex: number,

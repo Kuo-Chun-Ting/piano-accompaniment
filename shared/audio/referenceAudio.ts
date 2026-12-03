@@ -1,6 +1,7 @@
 export type ReferenceAudio = {
   src: string
   scoreStartSeconds: number
+  firstNoteSeconds?: number
   sourceBpm: number
   beatSeconds: number[]
 }

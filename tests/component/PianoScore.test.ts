@@ -1,5 +1,5 @@
 // @vitest-environment nuxt
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import PianoScore from '../../components/PianoScore.vue'
 import type { ScoreMeasure, ScoreVersion } from '../../shared/arrangement/types'
@@ -45,6 +45,43 @@ test('test_PianoScore_when_system_is_clicked_then_emits_exact_measure_position',
 
   // Assert
   expect(wrapper.emitted('seekMeasure')).toEqual([[1, 0.5]])
+})
+
+test.each([
+  ['behind_toolbar', 170, 420, true],
+  ['below_scroll_area', 430, 680, true],
+  ['fully_visible', 220, 470, false],
+] as const)('test_PianoScore_when_playback_row_is_%s_then_scrolls_only_if_obscured', async (_condition, top, bottom, shouldScroll) => {
+  // Arrange: browser geometry is external to the component.
+  const container = document.createElement('div')
+  container.setAttribute('data-workspace-scroll', '')
+  const controls = document.createElement('header')
+  controls.setAttribute('data-score-controls', '')
+  container.append(controls)
+  document.body.append(container)
+  vi.spyOn(container, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 1000, 500))
+  vi.spyOn(controls, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 112, 1000, 88))
+  const position = { elapsedSeconds: 0, totalDurationSeconds: 8, progress: 0, measureIndex: 0, measureProgress: 0, beat: 1, activeEventIds: [] }
+  const wrapper = await mountSuspended(PianoScore, {
+    attachTo: container,
+    props: { title: 'Scroll fixture', version: buildVersion(), playbackPosition: position, showPlaybackPosition: true },
+    global: { stubs: { PianoScoreSystem: true } },
+  })
+  const row = wrapper.get('.system-row').element as HTMLElement
+  vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 1000, bottom - top))
+  const mock_scroll = vi.spyOn(row, 'scrollIntoView').mockImplementation(() => {})
+  try {
+    // Act
+    await wrapper.setProps({ playbackPosition: { ...position, measureIndex: 1 } })
+    await wrapper.vm.$nextTick()
+    // Assert
+    expect(mock_scroll).toHaveBeenCalledTimes(shouldScroll ? 1 : 0)
+    if (shouldScroll) expect(mock_scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' })
+  } finally {
+    wrapper.unmount()
+    container.remove()
+    vi.restoreAllMocks()
+  }
 })
 
 function buildVersion(): ScoreVersion {

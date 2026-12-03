@@ -29,12 +29,12 @@ test('test_AudioScoreWorkspace_when_non_wav_selected_then_blocks_submit', async 
   await chooseFile(wrapper, 'song.mp3')
   // Assert
   expect(wrapper.get('[role=alert]').text()).toContain('WAV')
-  expect(wrapper.find('[data-test=start-transcription]').exists()).toBe(false)
+  expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeDefined()
   expect(fetchMock).not.toHaveBeenCalled()
   wrapper.unmount()
 })
 
-test('test_AudioScoreWorkspace_when_empty_then_shows_file_picker_without_submit', async () => {
+test('test_AudioScoreWorkspace_when_empty_then_disables_transcribe_until_file_selected', async () => {
   // Arrange & Act
   const wrapper = await mountAudio()
   // Assert
@@ -42,7 +42,9 @@ test('test_AudioScoreWorkspace_when_empty_then_shows_file_picker_without_submit'
   expect(wrapper.get('.drop-zone').text()).toContain('Choose a WAV file')
   expect(wrapper.find('[aria-label="Remove file"]').exists()).toBe(false)
   expect(wrapper.get('.file-picker').text()).toContain('Max 100 MB')
-  expect(wrapper.find('[data-test=start-transcription]').exists()).toBe(false)
+  expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeDefined()
+  await wrapper.get('[data-test=start-transcription]').trigger('click')
+  expect(fetchMock).not.toHaveBeenCalled()
   wrapper.unmount()
 })
 
@@ -90,7 +92,7 @@ test('test_AudioScoreWorkspace_when_file_removed_then_returns_to_empty_without_s
   await wrapper.get('[aria-label="Remove file"]').trigger('click')
   // Assert
   expect(wrapper.get('.drop-zone').text()).toContain('Choose a WAV file')
-  expect(wrapper.find('[data-test=start-transcription]').exists()).toBe(false)
+  expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeDefined()
   expect(wrapper.find('[aria-label="Remove file"]').exists()).toBe(false)
   expect(fetchMock).not.toHaveBeenCalled()
   wrapper.unmount()
@@ -167,6 +169,30 @@ test('test_AudioScoreWorkspace_when_restoring_pending_job_then_shows_processing_
   // Assert
   expect(wrapper.get('[role=status]').text()).toContain('Preparing')
   expect(wrapper.findAll('button').some(button => button.text() === 'Cancel')).toBe(true)
+  wrapper.unmount()
+})
+
+test.each(['failed', 'cancelled'])('test_AudioScoreWorkspace_when_%s_job_restored_without_file_then_offers_reselection', async (status) => {
+  // Arrange
+  sessionStorage.setItem('audio-score-job', 'restored')
+  fetchMock.mockResolvedValue({ id: 'restored', title: '楓', status, stage: 'transcribe-midi' })
+  const wrapper = await mountAudio()
+  await flushPromises()
+  const mock_openPicker = vi.spyOn(wrapper.get('input[type=file]').element as HTMLInputElement, 'click').mockImplementation(() => {})
+  // Act
+  const action = wrapper.get('[data-test=start-transcription]')
+  await action.trigger('click')
+  // Assert
+  expect(action.text()).toBe('Choose file again')
+  expect(action.attributes('disabled')).toBeUndefined()
+  expect(wrapper.text()).toContain('Select the WAV file again to continue.')
+  expect(mock_openPicker).toHaveBeenCalledOnce()
+  expect(fetchMock).not.toHaveBeenCalledWith('/api/audio-scores', expect.anything())
+  // Act & Assert: picking again returns to the normal ready state.
+  await chooseFile(wrapper, '楓.wav')
+  expect(wrapper.get('[data-test=start-transcription]').text()).toBe('Transcribe')
+  expect(wrapper.text()).not.toContain('Select the WAV file again to continue.')
+  mock_openPicker.mockRestore()
   wrapper.unmount()
 })
 

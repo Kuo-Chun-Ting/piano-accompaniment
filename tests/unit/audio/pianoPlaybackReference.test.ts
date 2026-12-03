@@ -147,3 +147,22 @@ function buildVersion(): ScoreVersion {
     }],
   }
 }
+
+test('test_usePianoPlayback_when_starting_pickup_then_plays_first_attack_and_preserves_explicit_seeks', async () => {
+  // Arrange
+  installBrowserAudioStub()
+  const scope = effectScope()
+  const reference = { src: 'piano.wav', scoreStartSeconds: 2.89, sourceBpm: 90,
+    beatSeconds: [2.89, 3.55, 4.21, 4.87, 5.53], firstNoteSeconds: 4.205 }
+  const version = { ...buildVersion(), playbackStartBeat: 2 }
+  const playback = scope.run(() => usePianoPlayback(ref(reference)))!
+  // Act
+  await playback.setPlaybackMode('reference', version, 90)
+  await playback.togglePlayback(version, 90)
+  const initialSeconds = audio?.currentTime
+  await playback.seekPlayback(version, 90, 0)
+  // Assert
+  expect(initialSeconds).toBeCloseTo(4.205, 5)
+  expect(audio?.currentTime).toBeCloseTo(2.89)
+  scope.stop()
+})

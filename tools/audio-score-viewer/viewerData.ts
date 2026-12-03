@@ -94,9 +94,11 @@ const ScoreKeySignatureSchema = z.enum([
 
 const ReferenceAudioSchema = z.object({
   src: z.string().trim().min(1),
-  scoreStartSeconds: z.number().nonnegative(),
+  // A full notated pickup bar may begin before the recording.
+  scoreStartSeconds: z.number(),
   sourceBpm: z.number().positive(),
-  beatSeconds: z.array(z.number().nonnegative()).min(1),
+  firstNoteSeconds: z.number().nonnegative().optional(),
+  beatSeconds: z.array(z.number()).min(1),
 })
 
 const ViewerScoreDataSchema = z.object({
@@ -104,6 +106,7 @@ const ViewerScoreDataSchema = z.object({
   tempo: z.number().int().positive(),
   version: z.object({
     level: z.enum(['easy', 'rich']),
+    playbackStartBeat: z.number().nonnegative().optional(),
     measures: z.array(ScoreMeasureSchema).min(1),
     keySignature: ScoreKeySignatureSchema.optional(),
     pedalIntervals: z.array(ScorePedalIntervalSchema).optional(),

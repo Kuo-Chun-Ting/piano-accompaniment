@@ -16,7 +16,8 @@ test('test_PlaybackControls_when_dragging_then_keeps_user_position_until_commit'
   await wrapper.setProps({ progress: 0.12, elapsedSeconds: 12 })
   // Assert
   expect(slider.element.value).toBe('0.8')
-  expect(wrapper.get('time').text()).toBe('01:20 / 01:40')
+  expect(wrapper.get('time[aria-label="Elapsed time"]').text()).toBe('01:20')
+  expect(wrapper.get('time[aria-label="Duration"]').text()).toBe('01:40')
   await slider.trigger('change')
   expect(wrapper.emitted('seek')?.at(-1)).toEqual([0.8])
   wrapper.unmount()
@@ -31,7 +32,8 @@ test('test_PlaybackControls_when_playing_then_exposes_pause_and_formatted_time',
   await wrapper.get('[aria-label="Pause"]').trigger('click')
   // Assert
   expect(wrapper.emitted('toggle')).toHaveLength(1)
-  expect(wrapper.get('time').text()).toBe('01:12 / 04:00')
+  expect(wrapper.get('time[aria-label="Elapsed time"]').text()).toBe('01:12')
+  expect(wrapper.get('time[aria-label="Duration"]').text()).toBe('04:00')
   expect(wrapper.find('[aria-label="Stop"]').exists()).toBe(false)
   await wrapper.setProps({ status: 'paused' })
   expect(wrapper.find('[aria-label="Play"]').exists()).toBe(true)

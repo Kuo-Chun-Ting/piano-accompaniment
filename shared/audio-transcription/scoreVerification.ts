@@ -1,3 +1,4 @@
+import { pitchToMidi } from '../arrangement/pitch'
 import type { ScoreVersion } from '../arrangement/types'
 import { buildPlaybackSchedule } from '../audio/playbackSchedule'
 import type { TranscribedNote, TranscribedPedalEvent } from './types'
@@ -396,24 +397,4 @@ function findAudibleEndBeatOffset(
   const pedal = intervals.find(interval =>
     interval.startBeatOffset <= noteEndBeatOffset && noteEndBeatOffset < interval.endBeatOffset)
   return pedal?.endBeatOffset ?? noteEndBeatOffset
-}
-
-function pitchToMidi(pitch: string): number {
-  const match = pitch.match(/^([A-G])([#b]?)(\d)$/)
-  if (!match) {
-    return Number.NaN
-  }
-
-  const semitones = {
-    C: 0,
-    D: 2,
-    E: 4,
-    F: 5,
-    G: 7,
-    A: 9,
-    B: 11,
-  } as const
-  const semitone = semitones[match[1] as keyof typeof semitones]
-  const accidental = match[2] === '#' ? 1 : match[2] === 'b' ? -1 : 0
-  return (Number(match[3]) + 1) * 12 + semitone + accidental
 }

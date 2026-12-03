@@ -14,9 +14,8 @@
 }
 .app-shell {
   min-height: 100vh;
-  background:
-    radial-gradient(circle at 15% -10%, rgba(0, 0, 0, .035), transparent 29rem),
-    #f5f5f7;
+  background: linear-gradient(125deg, #f3f3f5 12%, #e5e7eb 48%, #f4f3f1 88%);
+  background-attachment: fixed;
   color: #1d1d1f;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -30,12 +29,11 @@
   display: grid;
   width: calc(100% - 48px);
   gap: 18px;
-  margin: 30px auto 50px;
+  margin: 18px auto 0;
 }
 @media (max-width: 720px) {
   .workspace {
-    width: calc(100% - 20px);
-    margin-top: 18px;
+    width: calc(100% - 24px);
   }
 }
 </style>

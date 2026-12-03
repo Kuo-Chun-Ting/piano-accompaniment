@@ -13,15 +13,11 @@ import ProductIcon from './ProductIcon.vue'
 
 <style scoped>
 .studio-toolbar {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
   min-height: 58px;
   align-items: center;
-  gap: 18px;
-  padding: 8px 22px;
-  border-bottom: 1px solid rgba(0, 0, 0, .09);
-  background: rgba(249, 249, 251, .78);
-  backdrop-filter: saturate(180%) blur(22px);
+  padding: 8px 24px;
+  background: transparent;
 }
 .brand { display: flex; align-items: center; gap: 10px; }
 .app-icon {
@@ -33,15 +29,14 @@ import ProductIcon from './ProductIcon.vue'
 }
 h1 {
   margin: 0;
-  font-size: .88rem;
+  font-size: 15px;
   font-weight: 650;
   letter-spacing: -.01em;
 }
 @media (max-width: 780px) {
-  .studio-toolbar { grid-template-columns: 1fr auto; padding: 10px 12px; }
+  .studio-toolbar { padding: 10px 16px; }
 }
 @media (max-width: 560px) {
-  .brand { grid-column: 1 / -1; }
   .brand h1 { font-size: 13px; }
 }
 </style>

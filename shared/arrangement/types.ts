@@ -58,6 +58,7 @@ export type ScorePedalInterval = {
 }
 
 export type ScoreVersion = {
+  playbackStartBeat?: number
   level: ArrangementLevelName
   measures: ScoreMeasure[]
   keySignature?: ScoreKeySignature

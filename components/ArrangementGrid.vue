@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { analyzeScore, transposeVersion } from '~/shared/arrangement/transpose'
+import ScoreKeyControl from './ScoreKeyControl.vue'
+import StudioSurface from './StudioSurface.vue'
 import type { ArrangementLevelName, ArrangementSet, ScoreMetadata } from '~/shared/arrangement/types'
 import type { ReferenceAudio } from '~/shared/audio/referenceAudio'
 import { getMeasureSeekSeconds } from '~/shared/audio/playbackSchedule'
@@ -35,9 +38,13 @@ const playbackBpm = ref(DEFAULT_PLAYBACK_BPM)
 const exportingPdf = ref(false)
 const pdfError = ref('')
 
-const currentVersion = computed(() =>
+const originalVersion = computed(() =>
   props.arrangements?.versions.find(version => version.level === selectedLevel.value) || null,
 )
+const offset = ref(0)
+const tonality = computed(() => originalVersion.value && analyzeScore(originalVersion.value))
+const currentVersion = computed(() => originalVersion.value && tonality.value
+  && transposeVersion(originalVersion.value, offset.value, tonality.value))
 const sourceBpm = computed(() => props.chart?.tempo ?? null)
 const scoreDurationSeconds = computed(() =>
   currentVersion.value
@@ -56,7 +63,18 @@ const levelLabels: Record<ArrangementLevelName, string> = {
   rich: 'Rich',
 }
 
-watch(currentVersion, stopPlayback)
+watch(originalVersion, () => {
+  offset.value = 0
+  stopPlayback()
+}, { flush: 'sync' })
+
+async function changeKey(value: number) {
+  if (offset.value === value || playbackStatus.value === 'loading') return
+  offset.value = value
+  if (playbackMode.value === 'score' && playbackStatus.value === 'playing' && currentVersion.value) {
+    await changePlaybackTempo(currentVersion.value, playbackBpm.value)
+  }
+}
 watch(
   () => props.active,
   async (active) => {
@@ -156,92 +174,94 @@ async function handleExportPdf(): Promise<void> {
 
     <template v-else-if="props.arrangements && currentVersion">
       <header class="score-toolbar">
-        <strong>Score</strong>
+        <slot name="navigation"><strong>Score</strong></slot>
         <div class="score-actions">
           <button
             class="download-button"
             type="button"
-            :data-tooltip="exportingPdf ? 'Creating PDF…' : 'Download PDF'"
             :aria-label="exportingPdf ? 'Creating PDF' : 'Export score as PDF'"
             :disabled="exportingPdf"
             :aria-busy="exportingPdf"
             @click="handleExportPdf"
           >
-            ↓
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4" /></svg>
+            {{ exportingPdf ? 'Creating PDF…' : 'PDF' }}
           </button>
         </div>
       </header>
 
       <p v-if="pdfError" role="alert" class="playback-error">{{ pdfError }}</p>
 
-      <header class="score-controls">
-        <div class="player-controls">
-          <PlaybackControls
-            class="score-playback" :status="playbackStatus" :progress="playbackPosition.progress"
-            :elapsed-seconds="playbackPosition.elapsedSeconds"
-            :duration-seconds="playbackPosition.totalDurationSeconds || scoreDurationSeconds"
-            show-stop :stop-disabled="playbackStatus === 'idle' && playbackPosition.elapsedSeconds === 0"
-            @toggle="handlePlayback" @stop="stopPlayback" @seek="handleOverallSeek"
+      <div ref="scoreStage" class="score-stage" data-workspace-scroll>
+        <StudioSurface as="header" class="score-controls" data-score-controls>
+          <div class="player-controls">
+            <PlaybackControls
+              class="score-playback" :status="playbackStatus" :progress="playbackPosition.progress"
+              :elapsed-seconds="playbackPosition.elapsedSeconds"
+              :duration-seconds="playbackPosition.totalDurationSeconds || scoreDurationSeconds"
+              show-stop :stop-disabled="playbackStatus === 'idle' && playbackPosition.elapsedSeconds === 0"
+              @toggle="handlePlayback" @stop="stopPlayback" @seek="handleOverallSeek"
+            />
+
+            <details
+              v-if="props.referenceAudio"
+              ref="playbackSourceMenu"
+              class="playback-source-menu"
+              aria-label="Playback source menu"
+            >
+              <summary aria-label="Playback source">{{ playbackSourceLabel }}</summary>
+              <div class="playback-source-options" role="menu">
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-label="Score"
+                  :aria-checked="playbackMode === 'score'"
+                  @click="handlePlaybackMode('score')"
+                >
+                  <span aria-hidden="true">{{ playbackMode === 'score' ? '✓' : '' }}</span>
+                  Score
+                </button>
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-label="Original Piano"
+                  :aria-checked="playbackMode === 'reference'"
+                  @click="handlePlaybackMode('reference')"
+                >
+                  <span aria-hidden="true">{{ playbackMode === 'reference' ? '✓' : '' }}</span>
+                  Original Piano
+                </button>
+              </div>
+            </details>
+            <span v-else class="playback-source-label" aria-label="Playback source">Score</span>
+          </div>
+
+          <ScoreKeyControl v-if="tonality" :source="tonality" :model-value="offset"
+            :disabled="playbackStatus === 'loading'" @update:model-value="changeKey" />
+
+          <PlaybackTempoControl
+            :model-value="playbackBpm"
+            :source-bpm="sourceBpm"
+            :disabled="playbackStatus === 'loading'"
+            @update:model-value="handleTempoChange"
           />
 
-          <details
-            v-if="props.referenceAudio"
-            ref="playbackSourceMenu"
-            class="playback-source-menu"
-            aria-label="Playback source menu"
+          <div
+            v-if="props.showVersionSwitcher"
+            class="version-switcher"
+            aria-label="Arrangement versions"
           >
-            <summary aria-label="Playback source">{{ playbackSourceLabel }}</summary>
-            <div class="playback-source-options" role="menu">
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-label="Score"
-                :aria-checked="playbackMode === 'score'"
-                @click="handlePlaybackMode('score')"
-              >
-                <span aria-hidden="true">{{ playbackMode === 'score' ? '✓' : '' }}</span>
-                Score
-              </button>
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-label="Original Piano"
-                :aria-checked="playbackMode === 'reference'"
-                @click="handlePlaybackMode('reference')"
-              >
-                <span aria-hidden="true">{{ playbackMode === 'reference' ? '✓' : '' }}</span>
-                Original Piano
-              </button>
-            </div>
-          </details>
-          <span v-else class="playback-source-label" aria-label="Playback source">Score</span>
-        </div>
-
-        <PlaybackTempoControl
-          :model-value="playbackBpm"
-          :source-bpm="sourceBpm"
-          :disabled="playbackStatus === 'loading'"
-          @update:model-value="handleTempoChange"
-        />
-
-        <div
-          v-if="props.showVersionSwitcher"
-          class="version-switcher"
-          aria-label="Arrangement versions"
-        >
-          <button
-            v-for="version in props.arrangements.versions"
-            :key="version.level"
-            type="button"
-            :class="{ active: selectedLevel === version.level }"
-            @click="selectedLevel = version.level"
-          >
-            {{ levelLabels[version.level] }}
-          </button>
-        </div>
-      </header>
-
-      <div ref="scoreStage" class="score-stage" data-workspace-scroll>
+            <button
+              v-for="version in props.arrangements.versions"
+              :key="version.level"
+              type="button"
+              :class="{ active: selectedLevel === version.level }"
+              @click="selectedLevel = version.level"
+            >
+              {{ levelLabels[version.level] }}
+            </button>
+          </div>
+        </StudioSurface>
         <p v-if="playbackErrorMessage" class="playback-error">{{ playbackErrorMessage }}</p>
         <ClientOnly>
           <PianoScore
@@ -267,70 +287,55 @@ async function handleExportPdf(): Promise<void> {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: #ececee;
+  background: transparent;
 }
 .score-workspace.ready {
-  display: grid;
-  grid-template-rows: 52px 70px minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
 }
 .score-toolbar {
   display: flex;
-  height: 52px;
+  flex-shrink: 0;
+  min-height: 40px;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid rgba(0,0,0,.09);
-  background: rgba(250,250,252,.86);
-  padding: 8px 16px;
+  padding: 0 0 14px;
 }
 .score-toolbar strong { font-weight: 620; }
 .score-actions { display: flex; align-items: center; gap: 2px; }
 .download-button {
   position: relative;
-  display: grid;
-  width: 30px;
-  height: 30px;
-  place-items: center;
-  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #dedee2;
   border-radius: 8px;
-  background: transparent;
-  color: #515154;
-  font-size: 17px;
+  background: #ffffffb3;
+  color: #1d1d1f;
+  font: inherit;
+  font-size: 14px;
   cursor: pointer;
 }
-.download-button:hover { background: rgba(0,0,0,.055); }
-.download-button::after {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 7px);
-  left: 50%;
-  padding: 5px 8px;
-  border-radius: 6px;
-  background: rgba(36,36,38,.94);
-  color: #fff;
-  content: attr(data-tooltip);
-  font-size: 11px;
-  line-height: 1;
-  opacity: 0;
-  pointer-events: none;
-  transform: translate(-50%, -3px);
-  transition: opacity 120ms ease, transform 120ms ease;
-  white-space: nowrap;
-}
-.download-button:hover::after,
-.download-button:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
+.download-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.download-button:not(:disabled):hover { background: #fff; }
+.download-button:disabled { opacity: .55; cursor: wait; }
 .score-controls {
   position: sticky;
-  top: 0;
+  top: 12px;
+  left: 12px;
   z-index: 5;
-  display: grid;
-  height: 70px;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  display: flex;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: min(100%, 1040px);
+  min-height: 58px;
   align-items: center;
-  gap: 10px;
-  border-bottom: 1px solid rgba(0,0,0,.09);
-  background: rgba(250,250,252,.94);
-  padding: 10px 16px;
-  backdrop-filter: blur(18px);
+  gap: 16px;
+  margin: 0 auto 20px;
+  padding: 12px 18px;
 }
 .version-switcher {
   display: flex;
@@ -360,36 +365,40 @@ async function handleExportPdf(): Promise<void> {
   outline-offset: 2px;
 }
 .player-controls {
-  display: grid;
+  display: flex;
+  flex: 1;
   min-width: 0;
-  grid-template-columns: auto minmax(120px, 1fr) auto;
-  grid-template-rows: 32px 18px;
   align-items: center;
-  column-gap: 10px;
+  gap: 16px;
 }
-.score-playback { grid-column: 1 / -1; }
+.score-playback { flex: 1; }
 .playback-source-menu,
 .playback-source-label {
   position: relative;
-  grid-row: 2;
-  grid-column: 1 / -1;
-  justify-self: center;
-  color: #6e6e73;
-  font-size: .7rem;
+  flex-shrink: 0;
+  color: #3a3a3c;
+  font-size: 12px;
   line-height: 18px;
 }
 .playback-source-menu summary {
-  border-radius: 5px;
-  padding: 0 16px 0 6px;
+  border: 1px solid #00000010;
+  border-radius: 8px;
+  padding: 6px 28px 6px 10px;
+  background: #ffffff80;
   cursor: pointer;
   list-style: none;
 }
 .playback-source-menu summary::-webkit-details-marker { display: none; }
 .playback-source-menu summary::after {
   position: absolute;
-  top: 0;
-  right: 5px;
-  content: '⌄';
+  top: 12px;
+  right: 12px;
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  content: '';
 }
 .playback-source-menu summary:hover { background: rgba(0,0,0,.055); color: #1d1d1f; }
 .playback-source-options {
@@ -434,23 +443,22 @@ async function handleExportPdf(): Promise<void> {
 }
 .blocking p { margin: 0; }
 .loading { color: #6e6e73; }
-.score-stage { min-height: 0; overflow: auto; padding: 20px; }
-@media (max-width: 1080px) {
-  .score-controls { height: auto; grid-template-columns: minmax(0, 1fr) auto; }
-  .score-controls :deep(.tempo-control) { grid-column: 2; }
-  .version-switcher { grid-column: 1 / -1; }
-}
+.score-stage { flex: 1; min-height: 0; overflow: auto; padding: 12px 12px 24px; }
+.score-stage :deep(.score-sheet) { box-shadow: 0 2px 16px #00000008; }
 @media (max-width: 620px) {
-  .score-workspace.ready {
-    height: 100%;
-    min-height: 0;
-    grid-template-rows: 52px auto minmax(0, 1fr);
-  }
-  .score-controls { height: auto; grid-template-columns: minmax(0, 1fr) auto; }
-  .player-controls { grid-column: 1 / -1; grid-template-columns: auto minmax(64px, 1fr) auto; }
-  .score-controls :deep(.tempo-control) { grid-column: 1; grid-row: 2; justify-self: start; }
-  .version-switcher { grid-column: 2; grid-row: 2; justify-self: end; }
-  .score-stage { padding: 12px; }
+  .score-controls { left: 0; flex-wrap: wrap; gap: 10px; padding: 12px; }
+  .player-controls { display: contents; }
+  .score-playback { flex-basis: 100%; }
+  .score-controls :deep(.tempo-control) { margin-left: auto; }
+  .playback-source-options { left: 0; transform: none; }
+  .version-switcher { flex-basis: 100%; }
+  .score-stage { padding: 12px 0 16px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .playback-source-menu summary { background: #fff; }
+}
+@media (prefers-contrast: more) {
+  .download-button, .playback-source-menu summary { border-color: #636368; background: #fff; }
 }
 </style>
 

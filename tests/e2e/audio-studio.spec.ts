@@ -9,7 +9,7 @@ test('test_audio_studio_when_file_selected_then_previews_locally_and_clears_with
   await page.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
   const create = page.getByRole('button', { name: 'Transcribe', exact: true })
   const target = page.locator('.file-picker')
-  await expect(create).toHaveCount(0)
+  await expect(create).toBeDisabled()
   await expect(target).toContainText('Max 100 MB')
   // Act: choose a real WAV, without submitting it to the server.
   const chooserPromise = page.waitForEvent('filechooser')
@@ -73,7 +73,7 @@ test('test_audio_studio_when_file_selected_then_previews_locally_and_clears_with
   page.on('filechooser', () => { pickersOpened++ })
   await page.getByRole('button', { name: 'Remove file', exact: true }).click()
   await expect(target).toContainText('Choose a WAV file')
-  await expect(create).toHaveCount(0)
+  await expect(create).toBeDisabled()
   await expect(preview).toHaveCount(0)
   expect(pickersOpened).toBe(0)
   expect(uploads).toEqual([])
@@ -95,6 +95,9 @@ test('test_audio_studio_when_phases_advance_then_updates_segments_without_moving
   await page.getByLabel('Audio file', { exact: true }).setInputFiles({ name: 'song.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(8) })
   const preview = page.getByRole('region', { name: 'Audio preview' })
   const before = await preview.boundingBox()
+  const panel = page.locator('.import-panel')
+  await expect(panel).toBeVisible()
+  const panelBefore = await panel.boundingBox()
   // Act & Assert
   await page.getByRole('button', { name: 'Transcribe', exact: true }).click()
   for (const [nextStage, label, completed] of [
@@ -108,6 +111,9 @@ test('test_audio_studio_when_phases_advance_then_updates_segments_without_moving
     await expect(page.locator('.phase-progress .complete')).toHaveCount(completed)
     await expect(page.locator('.phase-progress [aria-current=step]')).toHaveCount(1)
     expect((await preview.boundingBox())?.y).toBe(before?.y)
+    expect(await panel.boundingBox()).toEqual(panelBefore)
+    await expect(panel.getByRole('status')).toContainText(label)
+    await expect(panel.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible()
   }
   await page.screenshot({ path: testInfo.outputPath('progress-desktop.png') })
   await page.setViewportSize({ width: 390, height: 844 })
@@ -175,7 +181,7 @@ test('test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_ref
   // Assert: transport stays together and tempo does not cover the time on a narrow screen.
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
-  const playerBox = await page.locator('.player-controls').boundingBox()
+  const playerBox = await page.locator('.score-playback').boundingBox()
   const tempoBox = await page.locator('.tempo-control').boundingBox()
   expect(playerBox!.x + playerBox!.width).toBeLessThanOrEqual(390)
   expect(tempoBox!.y).toBeGreaterThanOrEqual(playerBox!.y + playerBox!.height)
@@ -185,7 +191,7 @@ test('test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_ref
   await expect(page.getByRole('button', { name: 'Chord Sheet Image' })).toHaveCount(0)
 })
 
-test('test_audio_studio_when_transcription_fails_then_can_retry_and_cancel', async ({ page }) => {
+test('test_audio_studio_when_transcription_fails_then_can_retry_and_cancel', async ({ page }, testInfo) => {
   // Arrange
   let submissions = 0
   let cancelled = false
@@ -207,11 +213,25 @@ test('test_audio_studio_when_transcription_fails_then_can_retry_and_cancel', asy
   // Act & Assert
   await page.getByRole('button', { name: 'Transcribe', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('Transcription failed')
+  await expect(page.locator('.import-panel').getByRole('alert')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('failed-desktop.png') })
   await page.getByRole('button', { name: 'Retry', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Recognizing notes')
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(page.getByRole('status')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Transcribe', exact: true })).toBeEnabled()
+  // Reload retains the job, not the browser's local File. Provide a working next action.
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Choose file again', exact: true })).toBeEnabled()
+  await expect(page.getByText('Select the WAV file again to continue.')).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.screenshot({ path: testInfo.outputPath('restored-mobile.png') })
+  const chooserPromise = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Choose file again', exact: true }).click()
+  await (await chooserPromise).setFiles({ name: 'song.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(1) })
+  await expect(page.getByRole('button', { name: 'Transcribe', exact: true })).toBeEnabled()
+  await expect(page.getByRole('region', { name: 'Audio preview' })).toBeVisible()
+  expect(submissions).toBe(2)
 })
 
 test('test_audio_studio_when_dragging_during_transcription_then_keeps_preview_interactive', async ({ page }) => {
@@ -246,4 +266,79 @@ test('test_audio_studio_when_dragging_during_transcription_then_keeps_preview_in
   // Assert: pause is still available while the job runs.
   await preview.getByRole('button', { name: 'Pause', exact: true }).click()
   expect(await media.evaluate((a: HTMLAudioElement) => a.paused)).toBe(true)
+})
+
+test('test_audio_studio_when_viewport_changes_then_keeps_import_and_result_controls_readable', async ({ page }, testInfo) => {
+  // Arrange: use real UI and notation; only the transcription response is stubbed.
+  const result = buildAudioScoreFixture()
+  await page.route('**/api/audio-scores', route => route.fulfill({ status: 202, json: {
+    id: 'layout', title: '楓', status: 'running', stage: 'build-score',
+  } }))
+  await page.route('**/api/audio-scores/layout', route => route.fulfill({ json: {
+    id: 'layout', title: '楓', status: 'succeeded', stage: 'build-score', result,
+  } }))
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/')
+  await page.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
+  await expect(page.getByRole('button', { name: 'Transcribe', exact: true })).toBeDisabled()
+  await page.screenshot({ path: testInfo.outputPath('home-empty.png') })
+
+  // Act & Assert: the primary action is centered, and times sit beneath the preview track.
+  await page.getByLabel('Audio file', { exact: true }).setInputFiles({
+    name: '楓.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(8),
+  })
+  const zone = (await page.locator('.drop-zone').boundingBox())!
+  const action = (await page.getByRole('button', { name: 'Transcribe', exact: true }).boundingBox())!
+  expect(zone.width).toBeLessThanOrEqual(400)
+  expect(Math.abs(action.x + action.width / 2 - zone.x - zone.width / 2)).toBeLessThan(2)
+  const preview = page.getByRole('region', { name: 'Audio preview' })
+  const track = (await preview.getByLabel('Playback progress').boundingBox())!
+  const elapsed = (await preview.locator('time[aria-label="Elapsed time"]').boundingBox())!
+  const duration = (await preview.locator('time[aria-label="Duration"]').boundingBox())!
+  expect(elapsed.y).toBeGreaterThanOrEqual(track.y + track.height)
+  expect(duration.x).toBeGreaterThan(elapsed.x + elapsed.width)
+  await page.screenshot({ path: testInfo.outputPath('home-selected.png') })
+  await page.getByRole('button', { name: 'Transcribe', exact: true }).click()
+  await expect(page.locator('.score-system[data-layout-ready=true]')).toHaveCount(3)
+
+  // Actions share one row; desktop playback, source and tempo share another.
+  const back = (await page.getByRole('button', { name: 'New Upload' }).boundingBox())!
+  const pdf = (await page.getByRole('button', { name: 'Export score as PDF' }).boundingBox())!
+  expect(Math.abs(back.y + back.height / 2 - pdf.y - pdf.height / 2)).toBeLessThan(2)
+  const play = (await page.getByRole('button', { name: 'Play', exact: true }).boundingBox())!
+  const source = (await page.getByLabel('Playback source', { exact: true }).boundingBox())!
+  expect(Math.abs(play.y + play.height / 2 - source.y - source.height / 2)).toBeLessThan(2)
+  const sheet = (await page.locator('.score-sheet').boundingBox())!
+  const controls = (await page.locator('.score-controls').boundingBox())!
+  expect(sheet.y).toBeGreaterThanOrEqual(controls.y + controls.height)
+  const stageBox = (await page.locator('[data-workspace-scroll]').boundingBox())!
+  expect(controls.y).toBeGreaterThanOrEqual(stageBox.y)
+  await page.screenshot({ path: testInfo.outputPath('score-desktop.png') })
+
+  // The document scrolls, but playback and navigation remain available.
+  await page.locator('[data-workspace-scroll]').evaluate(element => element.scrollTo(0, 400))
+  expect(await page.locator('.score-controls').boundingBox()).toEqual(controls)
+  expect((await page.locator('.score-sheet').boundingBox())!.y).toBeLessThan(controls.y + controls.height)
+  await page.screenshot({ path: testInfo.outputPath('score-scrolled.png') })
+  await page.getByLabel('Playback source', { exact: true }).click()
+  await expect(page.getByRole('menuitemradio', { name: 'Original Piano', exact: true })).toBeVisible()
+  await page.getByLabel('Playback source', { exact: true }).click()
+
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    for (const label of ['Play', 'Stop', 'New Upload', 'Export score as PDF']) {
+      const box = (await page.getByRole('button', { name: label, exact: true }).boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+    }
+    await expect(page.getByLabel('Playback BPM')).toBeVisible()
+    const toolbarBefore = await page.locator('.score-controls').boundingBox()
+    await page.locator('[data-workspace-scroll]').evaluate(element => { element.scrollLeft = 200 })
+    expect(await page.locator('.score-controls').boundingBox()).toEqual(toolbarBefore)
+    await page.screenshot({ path: testInfo.outputPath(`score-${width}.png`) })
+  }
+  await page.getByRole('button', { name: 'New Upload' }).click()
+  await expect(page.getByRole('button', { name: 'Transcribe', exact: true })).toBeDisabled()
+  await page.screenshot({ path: testInfo.outputPath('home-mobile.png') })
 })

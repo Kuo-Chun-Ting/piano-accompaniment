@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { performance } from 'node:perf_hooks'
 import { parseAudioScoreArgs } from '../shared/audio-transcription/cli'
+import { buildScoreTimeline } from '../shared/audio-transcription/scoreTimeline'
 import { convertTranscriptionToScore } from '../shared/audio-transcription/midiToScore'
 import {
   cleanTranscribedNotes,
@@ -127,7 +128,7 @@ export async function runAudioScoreCli(args = process.argv.slice(2)): Promise<vo
   const structureFile = parseStructure(await readJson(paths.structure))
   const lyricsFile = parseLyrics(await readJson(paths.lyrics))
   const firstDownbeatSeconds = structureFile.downbeats[0] ?? structureFile.beats[0] ?? 0
-  const version = convertTranscriptionToScore({
+  const transcription = {
     notes: cleanedNotesFile.notes,
     pedalEvents,
     lyricSegments: lyricsFile.segments,
@@ -137,16 +138,19 @@ export async function runAudioScoreCli(args = process.argv.slice(2)): Promise<vo
     beatSeconds: structureFile.beats,
     downbeatSeconds: structureFile.downbeats,
     measureCount: structureFile.downbeats.length || undefined,
-  })
+  }
+  const timeline = buildScoreTimeline(transcription)
+  const version = convertTranscriptionToScore(transcription, timeline)
   const scoreData = parseViewerData({
     title: options.title,
     tempo: structureFile.bpm,
     version,
     referenceAudio: {
       src: 'piano.wav',
-      scoreStartSeconds: firstDownbeatSeconds,
+      scoreStartSeconds: timeline.scoreStartSeconds,
+      firstNoteSeconds: timeline.firstNoteSeconds,
       sourceBpm: structureFile.bpm,
-      beatSeconds: structureFile.beats,
+      beatSeconds: timeline.beatSeconds,
     },
   })
   const renderedNoteEvents = version.measures.flatMap(measure => measure.staves.flatMap(staff =>

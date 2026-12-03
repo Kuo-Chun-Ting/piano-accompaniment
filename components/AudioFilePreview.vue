@@ -68,7 +68,7 @@ function onError(): void {
 <template>
   <section class="audio-preview" aria-label="Audio preview">
     <audio ref="audio" :src="src" preload="metadata" @loadedmetadata="syncTime" @durationchange="syncTime" @timeupdate="syncTime" @play="playing = true" @pause="playing = false" @ended="playing = false" @error="onError" />
-    <PlaybackControls :status="playing ? 'playing' : 'paused'" :progress="progress" :elapsed-seconds="elapsed" :duration-seconds="duration" :disabled="disabled || !duration" @toggle="toggle" @seek="seek" />
+    <PlaybackControls time-layout="below" :status="playing ? 'playing' : 'paused'" :progress="progress" :elapsed-seconds="elapsed" :duration-seconds="duration" :disabled="disabled || !duration" @toggle="toggle" @seek="seek" />
     <p v-if="error" role="alert">{{ error }}</p>
   </section>
 </template>

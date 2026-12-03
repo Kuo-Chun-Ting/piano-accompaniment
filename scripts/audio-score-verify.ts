@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
+import type { ReferenceAudio } from '../shared/audio/referenceAudio'
 import type { ScoreVersion } from '../shared/arrangement/types'
 import {
   verifyScoreNotation,
@@ -26,6 +27,7 @@ type StructureFile = {
 }
 
 type ScoreFile = {
+  referenceAudio?: ReferenceAudio
   tempo: number
   version: ScoreVersion
 }
@@ -58,12 +60,12 @@ async function verifyCase(testCase: VerificationCase) {
     readJson<MidiNotesFile>(resolve(outputDirectory, 'work', 'cleaned-notes.json')),
     readJson<StructureFile>(resolve(outputDirectory, 'work', 'structure', 'normalized.json')),
   ])
-  const originSeconds = structure.downbeats[0] ?? structure.beats[0] ?? 0
+  const originSeconds = score.referenceAudio?.scoreStartSeconds ?? structure.downbeats[0] ?? structure.beats[0] ?? 0
   const playback = verifyScorePlayback({
     version: score.version,
     bpm: score.tempo,
     originSeconds,
-    beatSeconds: structure.beats,
+    beatSeconds: score.referenceAudio?.beatSeconds ?? structure.beats,
     notes: notes.notes,
     pedalEvents: notes.pedalEvents,
   })

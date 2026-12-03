@@ -37,6 +37,12 @@
       </tr>
     </thead>
     <tbody>
+      <tr><td class="type">Unit</td><td class="file"><code>tests/unit/audio-transcription/pickup.test.ts</code></td>
+        <td class="scope">弱起小節、錄音與樂譜的拍點對齊。</td><td class="count">4</td>
+        <td class="function"><code>test_convertTranscriptionToScore_when_recording_starts_with_four_pickup_notes_then_keeps_downbeat_and_rests</code><br><code>test_buildScoreTimeline_when_recording_starts_on_beat_four_then_supports_virtual_beats_before_audio</code><br><code>test_buildScoreTimeline_when_attack_is_slightly_early_on_downbeat_then_avoids_empty_pickup_measure</code><br><code>test_convertTranscriptionToScore_when_intro_spans_multiple_bars_then_keeps_all_notes_and_measure_count</code></td>
+        <td class="io">兩拍弱起、錄音從第四拍開始、稍早觸鍵及跨多小節前奏。</td>
+        <td class="io">保留前奏、休止符與後續重拍，歌詞與踏板同步；稍早觸鍵不多補一小節。</td></tr>
+      <tr><td class="type">Unit</td><td class="file"><code>tests/unit/arrangement/transpose.test.ts</code></td><td class="scope">樂譜移調與原調還原</td><td class="count">5</td><td class="function"><code>test_transpose_when_D_moves_to_Db_then_spells_both_hands_and_slash_chord</code><br><code>test_transpose_when_source_is_C_sharp_then_keeps_signature_and_plays_enharmonics</code><br><code>test_transpose_when_minor_then_keeps_mode_and_prefers_simpler_signature</code><br><code>test_transpose_when_register_is_limited_then_uses_in_range_direction_or_disables</code><br><code>test_transpose_when_no_notes_then_no_named_keys_and_steps_preserve_rests</code></td><td class="io">大調、小調、等音、音域邊界與休止符。</td><td class="io">兩手音高、和弦、調號及可選調性一致。</td></tr>
       <tr>
         <td class="type">Unit</td>
         <td class="file" rowspan="8"><code>tests/unit/audio-transcription/prepareModels.test.ts</code></td>
@@ -88,6 +94,15 @@
         <td class="io">Bad snapshot download and existing reference</td>
         <td class="io">Leaves the previous reference unchanged.</td>
       </tr>
+      <tr>
+        <td class="type">Unit</td>
+        <td class="file" rowspan="2"><code>tests/unit/audio-transcription/detectKey.test.ts</code></td>
+        <td class="scope" rowspan="2">依音高與時長判斷調性。</td><td class="count" rowspan="2">2</td>
+        <td class="function"><code>test_detectKey_when_durations_favor_relative_keys_then_distinguishes_the_modes</code></td>
+        <td class="io">相同白鍵，不同音長</td><td class="io">分別選出 C 大調和 A 小調。</td>
+      </tr>
+      <tr><td class="type">Unit</td><td class="function"><code>test_detectKey_when_no_pitch_evidence_then_returns_null</code></td>
+        <td class="io">空白、無效或均勻分布</td><td class="io">無法判定。</td></tr>
       <tr>
         <td class="type">Unit</td>
         <td class="file" rowspan="34"><code>tests/unit/audio-transcription/midiToScore.test.ts</code></td>
@@ -693,9 +708,12 @@
       </tr>
       <tr>
         <td class="type">Unit</td>
-        <td class="file" rowspan="2"><code>tests/unit/audio/pianoPlaybackReference.test.ts</code></td>
-        <td class="scope" rowspan="2">輸入原曲鋼琴同步資料；預期切換模式、播放、跳轉與改速度時沿用同一條樂譜時間軸。</td>
-        <td class="count" rowspan="2">2</td>
+        <td class="file" rowspan="3"><code>tests/unit/audio/pianoPlaybackReference.test.ts</code></td>
+        <td class="scope" rowspan="3">輸入原曲鋼琴同步資料；預期切換模式、播放、跳轉與改速度時沿用同一條樂譜時間軸。</td>
+        <td class="count" rowspan="3">3</td>
+        <td class="function"><code>test_usePianoPlayback_when_starting_pickup_then_plays_first_attack_and_preserves_explicit_seeks</code></td>
+        <td class="io">從頭播放含弱起的原音，再手動跳回第一拍。</td><td class="io">第一次播放從音符起音開始，手動跳轉則依譜面拍點。</td>
+      </tr><tr><td class="type">Unit</td>
         <td class="function"><code>test_usePianoPlayback_when_reference_mode_plays_seeks_and_changes_tempo_then_keeps_shared_timeline</code></td>
         <td class="io">輸入逐拍時間並跳到樂譜第 2 拍、將 120 BPM 改為 96 BPM</td>
         <td class="io">預期原曲跳到對應秒數、倍率為 0.8 且保持音高。</td>
@@ -1053,9 +1071,13 @@
       </tr>
       <tr>
         <td class="type">Component</td>
-        <td class="file" rowspan="6"><code>tests/component/ArrangementGrid.test.ts</code></td>
-        <td class="scope" rowspan="6">輸入 arrangement、tempo、原始鋼琴音軌、版本切換設定與播放操作；預期兩種播放模式正確顯示。</td>
-        <td class="count" rowspan="6">6</td>
+        <td class="file" rowspan="7"><code>tests/component/ArrangementGrid.test.ts</code></td>
+        <td class="scope" rowspan="7">輸入 arrangement、tempo、原始鋼琴音軌、版本切換設定與播放操作；預期兩種播放模式正確顯示。</td>
+        <td class="count" rowspan="7">7</td>
+        <td class="function"><code>test_ArrangementGrid_when_transposed_then_renders_plays_and_exports_same_notes</code></td>
+        <td class="io">D 大調切到 C，再回到原調。</td><td class="io">畫面、播放與 PDF 收到相同的移調音符。</td>
+      </tr>
+      <tr><td class="type">Component</td>
         <td class="function"><code>test_ArrangementGrid_when_play_is_clicked_then_plays_rich_version_at_source_tempo</code></td>
         <td class="io">輸入 rich arrangement 與 source tempo</td>
         <td class="io">預期點 play 後 emit rich version 與 source bpm。</td>
@@ -1074,8 +1096,8 @@
       </tr>
       <tr>
         <td class="type">Component</td>
-        <td class="function"><code>test_ArrangementGrid_when_reference_audio_is_available_then_selects_source_below_transport</code></td>
-        <td class="io">輸入原曲鋼琴同步資料，從 Player 下方選擇 Original Piano</td>
+        <td class="function"><code>test_ArrangementGrid_when_reference_audio_is_available_then_selects_source_from_transport</code></td>
+        <td class="io">輸入原曲鋼琴同步資料，從 Player 選擇 Original Piano</td>
         <td class="io">預期只有一組播放控制，來源選單位於 Player 內並切到原曲鋼琴。</td>
       </tr>
       <tr>
@@ -1093,11 +1115,11 @@
       <tr>
         <td class="type">Component</td>
         <td class="file" rowspan="1"><code>tests/component/PianoScore.test.ts</code></td>
-        <td class="scope" rowspan="1">輸入五線譜與 system 點擊座標；預期輸出精確的小節與小節內進度。</td>
-        <td class="count" rowspan="1">1</td>
-        <td class="function"><code>test_PianoScore_when_system_is_clicked_then_emits_exact_measure_position</code></td>
-        <td class="io">點擊四小節 system 的第二小節中央</td>
-        <td class="io">預期 emit 第二小節與 50% 小節進度。</td>
+        <td class="scope" rowspan="1">五線譜點擊與播放追蹤；判斷可見範圍時排除浮動工具列及捲動區之外的範圍。</td>
+        <td class="count" rowspan="1">4</td>
+        <td class="function"><code>test_PianoScore_when_system_is_clicked_then_emits_exact_measure_position</code><br><code>test_PianoScore_when_playback_row_is_%s_then_scrolls_only_if_obscured</code>（behind_toolbar、below_scroll_area、fully_visible）</td>
+        <td class="io">點擊第二小節中央；播放行在工具列後方、捲動区底部之外或完整可見。</td>
+        <td class="io">emit 第二小節與 50% 進度；被遮住時重新捲入可見範圍，完整可見時不捲動。</td>
       </tr>
       <tr>
         <td class="type">Component</td>
@@ -1240,7 +1262,7 @@
         <td class="count" rowspan="1">1</td>
         <td class="function"><code>generated audio score renders and plays with existing controls</code></td>
         <td class="io">預設輸入含八分音符 beam、跨音延音、踏板、歌詞與多系統的 fixture；可用 AUDIO_SCORE_VIEWER_PATH 改驗真實 MVP 產物</td>
-        <td class="io">預期五線譜、踏板線與歌詞依序分層且至少間隔 8px；音符與內部小節線至少間隔 8px；沒有符桿溢出、多餘旗標或 page error；來源名稱置中於 Player 下方，Original Piano 首次載入後可由前段直接跳至後段小節，雙模式共用播放鍵、進度跳轉與速度。</td>
+        <td class="io">預期五線譜、踏板線與歌詞依序分層且至少間隔 8px；音符與內部小節線至少間隔 8px；沒有符桿溢出、多餘旗標或 page error；桌面版來源選單與進度條同列，Original Piano 首次載入後可由前段直接跳至後段小節，雙模式共用播放鍵、進度跳轉與速度。</td>
       </tr>
       <tr>
         <td class="type">Unit</td><td class="file"><code>tests/unit/server/audioScoreJobs.test.ts</code></td>
@@ -1268,13 +1290,13 @@
       </tr>
       <tr>
         <td class="type">Component</td><td class="file"><code>tests/component/AudioScoreWorkspace.test.ts</code></td>
-        <td class="scope">檔名與試聽同組，選檔與提交分離；無效替換保留原檔；轉譜不鎖試聽；取消等待背景結束。五階段映射、目前階段與已完成分段；取消及斷線停止動畫。新增 <code>test_AudioScoreWorkspace_when_stage_is_%s_then_shows_current_phase</code>（9 種階段）及 <code>test_AudioScoreWorkspace_when_upload_pending_then_shows_first_phase_and_keeps_preview</code>。</td><td class="count">27</td>
-        <td class="function"><code>test_AudioScoreWorkspace_when_empty_then_shows_file_picker_without_submit</code><br><code>test_AudioScoreWorkspace_when_file_selected_then_keeps_picker_separate_from_submit</code><br><code>test_AudioScoreWorkspace_when_wav_dropped_then_selects_file_without_starting_transcription</code><br><code>test_AudioScoreWorkspace_when_non_wav_selected_then_blocks_submit</code><br><code>test_AudioScoreWorkspace_when_upload_fails_then_shows_error_and_allows_retry</code><br><code>test_AudioScoreWorkspace_when_existing_job_restored_then_displays_processing_and_can_cancel</code><br><code>test_AudioScoreWorkspace_when_poll_connection_fails_then_keeps_active_job_recoverable</code><br><code>test_AudioScoreWorkspace_when_saved_job_no_longer_exists_then_allows_new_upload</code><br><code>test_AudioScoreWorkspace_when_restored_job_is_%s_then_can_clear_and_choose_again</code>（failed、cancelled）<br><code>test_AudioScoreWorkspace_when_invalid_replacement_dropped_then_preserves_selected_file</code><br><code>test_AudioScoreWorkspace_when_transcribing_then_keeps_preview_enabled_and_cancel_acknowledged</code><br><code>test_AudioScoreWorkspace_when_restoring_pending_job_then_shows_processing_feedback</code><br><code>test_AudioScoreWorkspace_when_cancel_accepted_but_worker_running_then_waits_for_terminal_status</code></td>
-        <td class="io">選檔、拖放、移除、上傳錯誤、工作恢復、暫時斷線與 404。</td><td class="io">選檔不提交；移除恢復選檔；處理中不能替換；恢復失敗或取消工作後仍能清除重選。另含 <code>test_AudioScoreWorkspace_when_file_removed_then_returns_to_empty_without_submitting</code>、<code>test_AudioScoreWorkspace_when_busy_then_blocks_replacement_and_removal</code>、<code>test_AudioScoreWorkspace_when_drag_leaves_picker_then_clears_highlight</code>。</td>
+        <td class="scope">檔名與試聽同組，選檔與提交分離；無效替換保留原檔；轉譜不鎖試聽；取消等待背景結束。五階段映射、目前階段與已完成分段；取消及斷線停止動畫。<code>test_AudioScoreWorkspace_when_stage_is_%s_then_shows_current_phase</code>（9 種階段）及 <code>test_AudioScoreWorkspace_when_upload_pending_then_shows_first_phase_and_keeps_preview</code>。<code>test_AudioScoreWorkspace_when_%s_job_restored_without_file_then_offers_reselection</code>（failed、cancelled）確認缺少本機檔案時提供可用的重選入口，重選不自動提交。</td><td class="count">29</td>
+        <td class="function"><code>test_AudioScoreWorkspace_when_empty_then_disables_transcribe_until_file_selected</code><br><code>test_AudioScoreWorkspace_when_file_selected_then_keeps_picker_separate_from_submit</code><br><code>test_AudioScoreWorkspace_when_wav_dropped_then_selects_file_without_starting_transcription</code><br><code>test_AudioScoreWorkspace_when_non_wav_selected_then_blocks_submit</code><br><code>test_AudioScoreWorkspace_when_upload_fails_then_shows_error_and_allows_retry</code><br><code>test_AudioScoreWorkspace_when_existing_job_restored_then_displays_processing_and_can_cancel</code><br><code>test_AudioScoreWorkspace_when_poll_connection_fails_then_keeps_active_job_recoverable</code><br><code>test_AudioScoreWorkspace_when_saved_job_no_longer_exists_then_allows_new_upload</code><br><code>test_AudioScoreWorkspace_when_restored_job_is_%s_then_can_clear_and_choose_again</code>（failed、cancelled）<br><code>test_AudioScoreWorkspace_when_invalid_replacement_dropped_then_preserves_selected_file</code><br><code>test_AudioScoreWorkspace_when_transcribing_then_keeps_preview_enabled_and_cancel_acknowledged</code><br><code>test_AudioScoreWorkspace_when_restoring_pending_job_then_shows_processing_feedback</code><br><code>test_AudioScoreWorkspace_when_cancel_accepted_but_worker_running_then_waits_for_terminal_status</code></td>
+        <td class="io">選檔、拖放、移除、上傳錯誤、工作恢復、暫時斷線與 404。</td><td class="io">空白或無效檔案時顯示停用的 Transcribe；選檔不提交；移除恢復停用；處理中不能替換；恢復失敗或取消工作後仍能清除重選。另含 <code>test_AudioScoreWorkspace_when_file_removed_then_returns_to_empty_without_submitting</code>、<code>test_AudioScoreWorkspace_when_busy_then_blocks_replacement_and_removal</code>、<code>test_AudioScoreWorkspace_when_drag_leaves_picker_then_clears_highlight</code>。</td>
       </tr>
       <tr>
         <td class="type">Component</td><td class="file"><code>tests/component/PlaybackControls.test.ts</code></td>
-        <td class="scope">共用播放控制；拖曳草稿位置不被播放更新覆蓋，放開提交；時間與選用停止。</td><td class="count">4</td>
+        <td class="scope">共用播放控制；拖曳草稿位置不被播放更新覆蓋，放開提交；分開標示已播放時間與總長度，支援選用停止。</td><td class="count">4</td>
         <td class="function"><code>test_PlaybackControls_when_dragging_then_keeps_user_position_until_commit</code><br><code>test_PlaybackControls_when_playing_then_exposes_pause_and_formatted_time</code><br><code>test_PlaybackControls_when_seek_committed_then_emits_fraction</code><br><code>test_PlaybackControls_when_score_requests_stop_then_exposes_stop_action</code></td>
         <td class="io">播放狀態、時間、seek、停止與停用 props。</td><td class="io">播放／暫停切換、時間格式、比例事件、選用停止與停用控制。</td>
       </tr>
@@ -1282,11 +1304,11 @@
         <td class="type">Component</td><td class="file"><code>tests/component/AudioFilePreview.test.ts</code></td>
         <td class="scope">本機音訊試聽與資源生命週期；隔離瀏覽器 media API。</td><td class="count">7</td>
         <td class="function"><code>test_AudioFilePreview_when_file_loaded_then_waits_for_play_and_supports_pause_seek</code><br><code>test_AudioFilePreview_when_play_rejected_then_shows_recoverable_error</code><br><code>test_AudioFilePreview_when_disabled_then_pauses_preview</code><br><code>test_AudioFilePreview_when_removed_then_releases_audio_and_object_url</code><br><code>test_AudioFilePreview_when_media_invalid_then_disables_preview_without_transcription_side_effect</code><br><code>test_AudioFilePreview_when_pending_play_interrupted_by_%s_then_ignores_stale_error</code>（replace、disable）</td>
-        <td class="io">File、metadata、播放／暫停／seek、錯誤、替換、停用與卸載。</td><td class="io">不自動播放；正確 seek；明確停用時暫停（轉譜不傳入停用）；清除來源與 object URL；忽略已中斷播放的過期錯誤。</td>
+        <td class="io">File、metadata、播放／暫停／seek、錯誤、替換、停用與卸載。</td><td class="io">不自動播放；分開顯示已播放時間與總長度；正確 seek；明確停用時暫停（轉譜不傳入停用）；清除來源與 object URL；忽略已中斷播放的過期錯誤。</td>
       </tr>
       <tr>
         <td class="type">E2E</td><td class="file"><code>tests/e2e/audio-studio.spec.ts</code></td>
-        <td class="scope">選檔／鍵盤／拖放／清除；本機試聽不 POST、不自動播放；長檔名不溢出；轉譜中真實滑鼠按住拖曳 1.2 秒，前後跳轉與暫停仍可用。模型 API stub，真實 VexFlow 與 HTMLAudioElement。新增 <code>test_audio_studio_when_phases_advance_then_updates_segments_without_moving_preview</code>：階段依輪詢更新、試聽位置不變、390px 不溢出，擷取桌面與手機畫面。</td><td class="count">5</td>
+        <td class="scope">選檔／鍵盤／拖放／清除；本機試聽不 POST、不自動播放；長檔名不溢出；轉譜中真實滑鼠按住拖曳 1.2 秒，前後跳轉與暫停仍可用。模型 API stub，真實 VexFlow 與 HTMLAudioElement。<code>test_audio_studio_when_phases_advance_then_updates_segments_without_moving_preview</code> 驗證階段依輪詢更新、試聽位置及面板尺寸不變，進度與取消在同一面板內。<code>test_audio_studio_when_viewport_changes_then_keeps_import_and_result_controls_readable</code> 驗證首頁按鈕置中、時間位於進度條下方、結果導覽與 PDF 同列、桌面 Player 同列、樂譜從固定工具列下方捲過，以及 390px／320px 水平捲動不移走控制。失敗重試測項另驗證重新整理後能重選檔案恢復試聽；擷取選檔、處理、失敗、恢復與結果畫面。</td><td class="count">6</td>
         <td class="function"><code>test_audio_studio_when_file_selected_then_previews_locally_and_clears_without_upload</code><br><code>test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_reference_audio</code><br><code>test_audio_studio_when_transcription_fails_then_can_retry_and_cancel</code><br><code>test_audio_studio_when_dragging_during_transcription_then_keeps_preview_interactive</code></td>
         <td class="io">本機 WAV、上傳、工作輪詢、重新整理、原曲前後跳轉、失敗重試與取消、390px 窄螢幕。</td><td class="io">blob 試聽／seek；清除停止播放並恢復入口；正確轉譜結果與雙模式 Player；共用播放控制保留 Score 停止與原曲跳轉；Tempo 不遮住時間。</td>
       </tr>
@@ -1312,7 +1334,7 @@
         <td class="type">E2E</td><td class="file"><code>tests/e2e/score-pdf.spec.ts</code></td>
         <td class="scope">瀏覽器直接下載 PDF。</td><td class="count">1</td>
         <td class="function"><code>test_scorePdf_when_downloaded_then_exports_all_measures_without_changing_screen_layout</code></td>
-        <td class="io">中文曲名、多排樂譜與長歌詞；stub 已完成工作。</td><td class="io">下載有效 PDF、完整排數與嵌入字型，螢幕尺寸不變，移除匯出暫存元件。</td>
+        <td class="io">中文曲名、多排樂譜與長歌詞；stub 已完成工作。</td><td class="io">下載換成 G 大調的 PDF，包含升記號、完整排數與嵌入字型，螢幕尺寸不變，移除匯出暫存元件。</td>
       </tr>
     </tbody>
   </table>

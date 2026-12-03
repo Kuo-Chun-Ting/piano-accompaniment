@@ -15,5 +15,7 @@ const chart = computed<ScoreMetadata>(() => ({
   <ArrangementGrid
     active :arrangements="arrangements" :chart="chart"
     :show-version-switcher="false" :reference-audio="data.referenceAudio"
-  />
+  >
+    <template v-if="$slots.navigation" #navigation><slot name="navigation" /></template>
+  </ArrangementGrid>
 </template>

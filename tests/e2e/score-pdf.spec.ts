@@ -23,6 +23,23 @@ test('test_scorePdf_when_downloaded_then_exports_all_measures_without_changing_s
   } }))
   await page.goto('/')
   await expect(page.locator('.score-system[data-layout-ready=true]')).toHaveCount(3)
+  const key = page.getByRole('button', { name: 'Score key' })
+  await page.setViewportSize({ width: 320, height: 700 })
+  await key.click()
+  const menu = page.getByRole('group', { name: 'Transpose score' })
+  const bounds = (await menu.boundingBox())!
+  expect(bounds.x).toBeGreaterThanOrEqual(0)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(320)
+  await key.press('Escape')
+  await expect(menu).toBeHidden()
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await key.focus()
+  await key.press('Enter')
+  await page.getByRole('button', { name: 'G major', exact: true }).press('Enter')
+  await expect(key).toContainText('G major')
+  await expect(key).toBeFocused()
+  // Bravura's sharp glyph appears in the new one-sharp key signature.
+  await expect(page.locator('.score-system svg').first()).toContainText('')
   const screen = await page.locator('.score-sheet').boundingBox()
   // Act
   const downloading = page.waitForEvent('download')
@@ -37,7 +54,10 @@ test('test_scorePdf_when_downloaded_then_exports_all_measures_without_changing_s
   expect(bytes.length).toBeGreaterThan(10000)
   const systems = await page.evaluate(() => Promise.all((window as unknown as { exportedSystems: Promise<string>[] }).exportedSystems))
   expect(systems).toHaveLength(buildScoreSystems(result.version.measures, 3).length)
-  systems.forEach(svg => expect(svg).toContain('data:font/woff2'))
+  for (const svg of systems) {
+    expect(svg).toContain('data:font/woff2')
+    expect(svg).toContain('')
+  }
   await expect(page.getByRole('button', { name: 'Export score as PDF' })).toBeEnabled()
   expect(await page.locator('.score-sheet').boundingBox()).toEqual(screen)
   expect(await page.locator('[style*="-20000px"]').count()).toBe(0)

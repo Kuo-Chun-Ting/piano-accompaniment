@@ -61,12 +61,13 @@ function emitTempoWhileTyping(event: Event): void {
   min-height: 32px;
   align-items: center;
   gap: 6px;
-  border: 1px solid rgba(0,0,0,.16);
+  border: 1px solid transparent;
   border-radius: 8px;
-  background: #fff;
-  padding: 0 9px;
+  background: transparent;
+  padding: 0 4px;
 }
-.tempo-control > label { color: #6e6e73; font-size: .72rem; font-weight: 600; }
+.tempo-control > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tempo-control:focus-within { outline: 2px solid #007aff; outline-offset: 2px; background: #fff; }
 .tempo-number {
   width: 38px;
   border: 0;
@@ -77,7 +78,7 @@ function emitTempoWhileTyping(event: Event): void {
   text-align: right;
   font: inherit;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .tempo-control > span { color: #6e6e73; font-size: 11px; }
 input:disabled { cursor: wait; opacity: .55; }
