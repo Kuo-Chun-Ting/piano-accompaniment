@@ -40,9 +40,9 @@ function onDragLeave(event: DragEvent): void {
 <template>
   <section class="audio-workspace" :class="{ 'has-result': result }" aria-label="Audio transcription">
     <template v-if="result">
-      <AudioScoreResult class="audio-score-panel" :data="result">
-        <template #navigation>
-          <button class="back" @click="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>New Upload</button>
+      <AudioScoreResult :key="job?.id" class="audio-score-panel" :data="result" :job-id="job?.id" :lyrics-revision="job?.lyricsRevision">
+        <template #navigation="{ disabled }">
+          <button class="back" :disabled="disabled" @click="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>New Upload</button>
         </template>
       </AudioScoreResult>
       <footer class="audio-credit">
@@ -133,7 +133,8 @@ button:disabled, input:disabled, .disabled .file-picker { cursor: default; }
 .error { color: #b42318; line-height: 1.5; font-size: 13px; margin: 12px 0 0; }
 .back { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px 0 8px; background: #ffffffb3; border-color: #dedee2; }
 .back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.back:hover { background: #fff; }
+.back:disabled { opacity: .45; cursor: default; }
+.back:not(:disabled):hover { background: #fff; }
 .has-result { height: calc(100dvh - 104px); min-height: 360px; display: flex; flex-direction: column; }
 .audio-score-panel { flex: 1; min-height: 0; overflow: hidden; }
 .audio-credit { text-align: right; font-size: 10px; margin-top: 10px; }

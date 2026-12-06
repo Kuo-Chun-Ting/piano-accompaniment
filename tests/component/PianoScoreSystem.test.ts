@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 
 import { DOMWrapper, mount } from '@vue/test-utils'
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import PianoScoreSystem from '../../components/PianoScoreSystem.vue'
 import type { ScoreEvent, ScoreMeasure } from '../../shared/arrangement/types'
+import { buildScoreSystems } from '../../shared/ui/scoreSystems'
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class {
@@ -25,20 +26,90 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals())
 
-test('test_PianoScoreSystem_when_export_has_short_lyric_cues_then_preserves_beat_positions', async () => {
+test('test_PianoScoreSystem_when_syllables_span_barlines_and_systems_then_each_hyphen_follows_its_left_syllable', async () => {
+  // Arrange
+  const measures = Array.from({ length: 3 }, () => buildMeasure([[buildEvent(1, 4, ['C4'])]]))
+  measures[0]!.lyrics = [{ startBeat: 4, text: 'for' }]
+  measures[1]!.lyrics = [{ startBeat: 1, text: 'ev', joinPrevious: '' }]
+  measures[2]!.lyrics = [{ startBeat: 1, text: 'er', joinPrevious: '' }, { startBeat: 3, text: 'more' }]
+  const systems = buildScoreSystems(measures, 2)
+
+  // Act
+  const rows = systems.map(system => mount(PianoScoreSystem, { props: { system } }))
+  await nextTick()
+
+  // Assert
+  expect(rows.map(row => row.findAll('.vf-score-lyrics text').map(text => text.text())))
+    .toEqual([['for', '-', 'ev', '-'], ['er', 'more']])
+  rows.forEach(row => row.unmount())
+})
+
+test('test_PianoScoreSystem_when_a_cue_falls_on_a_bass_attack_or_sustain_then_anchors_to_the_formatted_notes', async () => {
+  // Arrange
+  const treble = [buildEvent(1, 4, ['C4'])]
+  const bass = [buildEvent(1, 1, ['G3']), buildEvent(2, 1, ['F3']), buildEvent(3, 2, ['C3'])]
+  const system = buildSystem(treble, bass)
+  system.measures[0]!.lyrics = [{ startBeat: 2, text: '想' }, { startBeat: 2.5, text: '你' }]
+
+  // Act
+  const wrapper = mount(PianoScoreSystem, { props: { system } })
+  await nextTick()
+
+  // Assert
+  const notes = wrapper.findAll('.vf-stavenote')
+  const beatTwo = getNoteheadX(notes[2]!)
+  const beatThree = getNoteheadX(notes[3]!)
+  const [attack, sustain] = wrapper.findAll('.vf-score-lyrics text')
+  expect(Number(attack!.attributes('x'))).toBeCloseTo(beatTwo, 2)
+  expect(Number(sustain!.attributes('x'))).toBeCloseTo((beatTwo + beatThree) / 2, 2)
+  wrapper.unmount()
+})
+
+test('test_PianoScoreSystem_when_editing_toggles_then_exposes_eight_anchored_slots_and_restores_reading_lyrics', async () => {
   // Arrange
   const system = buildSystem([buildEvent(1, 4, ['C4'])])
-  system.measures[0]!.lyrics = [{ startBeat: 1, text: 'one' }, { startBeat: 3, text: 'two' }]
-  const screen = mount(PianoScoreSystem, { props: { system } })
-  // Act
-  const printed = mount(PianoScoreSystem, { props: { system, wrapLyrics: true } })
+  system.startMeasureIndex = 6
+  system.measures[0]!.lyrics = [{ startBeat: 1, text: '安靜' }]
+  const editing = ref(false)
+  const wrapper = mount(defineComponent(() => () => h(PianoScoreSystem, { system }, editing.value ? {
+    lyrics: ({ anchors }: { anchors: Array<{ measureIndex: number; beat: number; x: number }> }) =>
+      anchors.map(anchor => h('button', { style: { left: anchor.x + 'px' } }, anchor.measureIndex + '/' + anchor.beat)),
+  } : {})))
   await nextTick()
+  const x = wrapper.get('.vf-score-lyrics text').attributes('x')
+
+  // Act
+  editing.value = true
+  await nextTick()
+  await nextTick()
+
   // Assert
-  const positions = (wrapper: typeof screen) => wrapper.findAll('.vf-score-lyrics text').map(text => [text.attributes('x'), text.attributes('y')])
-  expect(positions(printed)).toEqual(positions(screen))
-  expect(positions(printed)).toHaveLength(2)
-  screen.unmount()
-  printed.unmount()
+  expect(wrapper.findAll('button').map(button => button.text())).toEqual(['6/1', '6/1.5', '6/2', '6/2.5', '6/3', '6/3.5', '6/4', '6/4.5'])
+  expect(parseFloat(wrapper.get('button').element.style.left)).toBeCloseTo(Number(x), 2)
+  expect(wrapper.find('.vf-score-lyrics').exists()).toBe(false)
+  editing.value = false
+  await nextTick()
+  expect(wrapper.get('.vf-score-lyrics').text()).toBe('安靜')
+  wrapper.unmount()
+})
+
+test('test_PianoScoreSystem_when_playback_moves_then_highlights_only_the_current_lyric_without_replacing_staves', async () => {
+  // Arrange
+  const system = buildSystem([buildEvent(1, 4, ['C4'])])
+  system.measures[0]!.lyrics = [{ startBeat: 1, text: '我' }, { startBeat: 3, text: '你' }]
+  const wrapper = mount(PianoScoreSystem, { props: { system } })
+  await nextTick()
+  const notation = wrapper.get('.vf-score-notation').element
+
+  // Act
+  await wrapper.setProps({ activeLyric: { measureIndex: 0, beat: 3 } })
+
+  // Assert
+  expect(wrapper.get('.vf-lyric-cue.is-active').text()).toBe('你')
+  await wrapper.setProps({ activeLyric: null })
+  expect(wrapper.find('.vf-lyric-cue.is-active').exists()).toBe(false)
+  expect(wrapper.get('.vf-score-notation').element).toBe(notation)
+  wrapper.unmount()
 })
 
 test('test_PianoScoreSystem_when_eighth_notes_are_beamed_then_does_not_render_flags_on_beamed_notes', async () => {

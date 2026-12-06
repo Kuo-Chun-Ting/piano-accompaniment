@@ -3,5 +3,5 @@ import { audioScoreJobs } from '../../utils/audioScoreJobs'
 
 export default defineEventHandler((event) => {
   setHeader(event, 'Cache-Control', 'no-store')
-  return audioScoreJobs().get(getRouterParam(event, 'id') ?? '')
+  return audioScoreJobs().load(getRouterParam(event, 'id') ?? '')
 })

@@ -1,4 +1,5 @@
-import type { ScoreMeasure } from '../arrangement/types'
+import { normalizeMeasureLyrics } from '../arrangement/lyrics'
+import type { ScoreLyricCue, ScoreMeasure } from '../arrangement/types'
 import type { PlaybackPosition } from '../audio/playbackSchedule'
 
 export type ScoreSystem = {
@@ -7,6 +8,7 @@ export type ScoreSystem = {
   measureLayoutUnits: number[]
   isFinalSystem: boolean
   layoutUnitsPerSystem?: number
+  followingLyric?: ScoreLyricCue
 }
 
 export type ScoreSeekTarget = {
@@ -22,7 +24,7 @@ export function buildScoreSystems(measures: ScoreMeasure[], layoutUnitsPerSystem
   let currentUnits: number[] = []
 
   measures.forEach((measure, measureIndex) => {
-    const measureUnits = getMeasureLayoutUnits(measure)
+    const measureUnits = Math.min(layoutUnitsPerSystem, getMeasureLayoutUnits(measure))
     if (currentMeasures.length > 0
       && sum(currentUnits) + measureUnits > layoutUnitsPerSystem) {
       systems.push(buildSystem(measureIndex - currentMeasures.length, currentMeasures, currentUnits))
@@ -36,7 +38,7 @@ export function buildScoreSystems(measures: ScoreMeasure[], layoutUnitsPerSystem
   if (currentMeasures.length > 0) {
     systems.push(buildSystem(measures.length - currentMeasures.length, currentMeasures, currentUnits))
   }
-  return markFinalSystem(systems).map(system => ({ ...system, layoutUnitsPerSystem }))
+  return finishSystems(systems).map(system => ({ ...system, layoutUnitsPerSystem }))
 }
 
 export function groupScoreMeasures(
@@ -58,7 +60,7 @@ export function groupScoreMeasures(
       isFinalSystem: false,
     })
   }
-  return markFinalSystem(systems)
+  return finishSystems(systems)
 }
 
 export function getScoreSystemMeasureWidths(
@@ -70,25 +72,21 @@ export function getScoreSystemMeasureWidths(
   return system.measureLayoutUnits.map(units => units * unitWidth)
 }
 
-export function fitTextWithinBounds(
-  preferredX: number,
-  textWidth: number,
-  minimumX: number,
-  maximumX: number,
-): number {
-  const maximumStartX = Math.max(minimumX, maximumX - textWidth)
-  return Math.min(Math.max(preferredX, minimumX), maximumStartX)
-}
-
 function getMeasureLayoutUnits(measure: ScoreMeasure): number {
   const rhythmicPositionCount = new Set(measure.staves.flatMap(staff =>
     staff.voices.flatMap(voice => voice.events
       .filter(event => !event.isSpacer)
       .map(event => event.startBeat)))).size
-  if (rhythmicPositionCount > 18) {
-    return 3
-  }
-  return rhythmicPositionCount > 8 ? 2 : 1
+  const rhythmUnits = rhythmicPositionCount > 18 ? 3 : rhythmicPositionCount > 8 ? 2 : 1
+  const cues = normalizeMeasureLyrics(measure.lyrics)
+  // One layout unit is about 180px on the narrow score. Use the fraction of
+  // the bar available per cue; final wrapping uses the formatted note spacing.
+  const lyricUnits = cues.reduce((maximum, cue, index) => {
+    const beatSpan = (cues[index + 1]?.startBeat ?? 5) - cue.startBeat
+    const textWidth = Array.from(cue.text).reduce((width, char) => width + (/^[\x00-\x7f]$/.test(char) ? 8 : 17), 4)
+    return Math.max(maximum, Math.ceil(textWidth * 4 / beatSpan / 180))
+  }, 1)
+  return Math.max(rhythmUnits, lyricUnits)
 }
 
 function buildSystem(
@@ -104,11 +102,21 @@ function buildSystem(
   }
 }
 
-function markFinalSystem(systems: ScoreSystem[]): ScoreSystem[] {
-  return systems.map((system, index) => ({
-    ...system,
-    isFinalSystem: index === systems.length - 1,
-  }))
+function finishSystems(systems: ScoreSystem[]): ScoreSystem[] {
+  let followingLyric: ScoreLyricCue | undefined
+  for (let index = systems.length - 1; index >= 0; index--) {
+    const system = systems[index]!
+    system.isFinalSystem = index === systems.length - 1
+    system.followingLyric = followingLyric
+    for (const measure of system.measures) {
+      const first = normalizeMeasureLyrics(measure.lyrics)[0]
+      if (first) {
+        followingLyric = first
+        break
+      }
+    }
+  }
+  return systems
 }
 
 function sum(values: number[]): number {

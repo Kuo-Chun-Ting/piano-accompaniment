@@ -21,22 +21,31 @@ import type {
   ScorePedalInterval,
   ScoreStaff,
 } from '~/shared/arrangement/types'
+import { hasLyricHyphen, normalizeMeasureLyrics, type LyricAnchor, type LyricPosition } from '~/shared/arrangement/lyrics'
 import {
   getScoreCueX,
   SCORE_SYSTEM_LAYOUT,
+  type ScoreBeatPosition,
 } from '~/shared/ui/scoreLayout'
 import type { ScoreSystem } from '~/shared/ui/scoreSystems'
-import { fitTextWithinBounds, getScoreSystemMeasureWidths } from '~/shared/ui/scoreSystems'
+import { getScoreSystemMeasureWidths } from '~/shared/ui/scoreSystems'
 import { wrapScoreText } from '~/shared/ui/scorePdfLayout'
 
 const props = defineProps<{
   system: ScoreSystem
   keySignature?: ScoreKeySignature
   pedalIntervals?: ScorePedalInterval[]
-  wrapLyrics?: boolean
+  activeLyric?: LyricPosition | null
 }>()
 
+const slots = defineSlots<{
+  lyrics?: (props: { anchors: LyricAnchor[] }) => unknown
+}>()
 const container = ref<HTMLDivElement | null>(null)
+const svgHost = ref<HTMLDivElement | null>(null)
+const anchors = shallowRef<LyricAnchor[]>([])
+let renderedWithEditor = false
+let renderedWidth = 0
 let resizeObserver: ResizeObserver | null = null
 let layoutFrame: number | null = null
 
@@ -48,9 +57,15 @@ type RenderedVoice = {
   beams: Beam[]
 }
 
-onMounted(() => {
-  resizeObserver = new ResizeObserver(renderSystem)
-  resizeObserver.observe(container.value!)
+onMounted(async () => {
+  // VexFlow registers its notation fonts asynchronously. Both note spacing
+  // and SVG bounds must use the loaded glyphs, including in the offline viewer.
+  if (document.fonts?.status === 'loading') await document.fonts.ready
+  if (!container.value) return
+  resizeObserver = new ResizeObserver(() => {
+    if (container.value?.clientWidth !== renderedWidth) renderSystem()
+  })
+  resizeObserver.observe(container.value)
   renderSystem()
 })
 
@@ -60,20 +75,34 @@ onBeforeUnmount(() => {
     cancelAnimationFrame(layoutFrame)
   }
 })
-watch(() => props.system, () => nextTick(renderSystem), { deep: true })
+watch([() => props.system, () => props.keySignature, () => props.pedalIntervals], renderSystem, { deep: true, flush: 'post' })
+onUpdated(() => {
+  if (Boolean(slots.lyrics) !== renderedWithEditor) renderSystem()
+})
+watch([() => props.activeLyric?.measureIndex, () => props.activeLyric?.beat], highlightActiveLyric)
+
+function highlightActiveLyric(): void {
+  const groups = svgHost.value?.querySelectorAll<SVGGElement>('.vf-lyric-cue') ?? []
+  for (const group of groups) {
+    group.classList.toggle('is-active', Number(group.dataset.measureIndex) === props.activeLyric?.measureIndex
+      && Number(group.dataset.beat) === props.activeLyric?.beat)
+  }
+}
 
 function renderSystem(): void {
-  if (!container.value || props.system.measures.length === 0) {
+  if (!resizeObserver || !container.value || !svgHost.value || props.system.measures.length === 0) {
     return
   }
 
-  container.value.innerHTML = ''
+  svgHost.value.replaceChildren()
+  renderedWithEditor = Boolean(slots.lyrics)
   container.value.dataset.layoutReady = 'false'
   if (layoutFrame !== null) {
     cancelAnimationFrame(layoutFrame)
   }
-  const width = Math.max(container.value.clientWidth, 760)
-  const renderer = new Renderer(container.value, Renderer.Backends.SVG)
+  renderedWidth = container.value.clientWidth
+  const width = renderedWidth || 760
+  const renderer = new Renderer(svgHost.value, Renderer.Backends.SVG)
   renderer.resize(width, SCORE_SYSTEM_LAYOUT.height)
   const context = renderer.getContext()
   const outerPadding = 16
@@ -108,9 +137,10 @@ function renderSystem(): void {
       bassStaff,
       measureWidth,
     )
-    drawChordSymbols(context, treble, trebleStaff, measureWidth, x)
+    const positions = getBeatPositions([...trebleVoices, ...bassVoices], treble)
+    drawChordSymbols(context, trebleStaff, positions)
 
-    return { treble, bass, trebleVoices, bassVoices, measure, measureWidth, x }
+    return { treble, bass, trebleVoices, bassVoices, measure, positions }
   })
 
   drawStaffTies(context, staves.map(stave => stave.trebleVoices))
@@ -135,25 +165,33 @@ function renderSystem(): void {
     )
     const pedalBottom = drawPedalMarkings(
       context,
-      staves.map(stave => stave.bass),
+      staves.map(stave => stave.positions),
       notationBottom + 20,
     )
       ? getSvgContentBottom('.vf-pedal-marking', notationBottom)
       : notationBottom
-    const lyricBaselineY = Math.max(notationBottom, pedalBottom) + 28
-    staves.forEach(stave => drawLyrics(
-      context,
-      stave.bass,
-      stave.measure.lyrics,
-      stave.measureWidth,
-      stave.x,
-      lyricBaselineY,
-    ))
-    const contentBottom = getSvgContentBottom(
-      '.vf-score-lyrics',
-      Math.max(notationBottom, pedalBottom),
-    )
-    renderer.resize(width, Math.max(SCORE_SYSTEM_LAYOUT.height, contentBottom + 20))
+    const markingsBottom = Math.max(notationBottom, pedalBottom)
+    if (renderedWithEditor) {
+      anchors.value = staves.flatMap(({ positions }, measureOffset) => Array.from({ length: 8 }, (_, index) => {
+        const beat = 1 + index / 2
+        return { measureIndex: props.system.startMeasureIndex + measureOffset, beat,
+          x: getScoreCueX(beat, positions), endX: positions.at(-1)!.x }
+      }))
+      const editorTop = Math.ceil(markingsBottom + 8)
+      renderer.resize(width, editorTop)
+    } else {
+      const cues = staves.flatMap(({ measure, positions }, index) =>
+        normalizeMeasureLyrics(measure.lyrics).map(cue => ({
+          cue,
+          measureIndex: props.system.startMeasureIndex + index,
+          x: getScoreCueX(cue.startBeat, positions),
+          barEnd: positions.at(-1)!.x,
+        })))
+      drawLyrics(context, cues, markingsBottom + 28)
+      const contentBottom = getSvgContentBottom('.vf-score-lyrics', markingsBottom)
+      renderer.resize(width, Math.max(SCORE_SYSTEM_LAYOUT.height, contentBottom + 20))
+      highlightActiveLyric()
+    }
     if (container.value) {
       container.value.dataset.layoutReady = 'true'
     }
@@ -162,64 +200,81 @@ function renderSystem(): void {
 
 function drawLyrics(
   context: ReturnType<Renderer['getContext']>,
-  bass: Stave,
-  lyrics: ScoreLyricCue[],
-  staveWidth: number,
-  staveX: number,
+  lyrics: Array<{ cue: ScoreLyricCue; measureIndex: number; x: number; barEnd: number }>,
   baselineY: number,
 ): void {
-  if (lyrics.length === 0) {
-    return
-  }
-
-  const noteStartX = bass.getNoteStartX()
-  const noteEndX = staveX + staveWidth - 12
-  context.openGroup('score-lyrics')
+  if (!lyrics.length) return
+  const lyricRow: SVGGElement = context.openGroup('score-lyrics')
+  lyricRow.style.whiteSpace = 'pre'
   context.setFont('Iowan Old Style, "Noto Serif TC", serif', 13, 400)
-  let nextLyricY = baselineY
-  lyrics.forEach((lyric) => {
-    const preferredX = getScoreCueX(lyric.startBeat, noteStartX, noteEndX)
-    const textWidth = context.measureText(lyric.text).width
-    if (props.wrapLyrics) {
-      const x = fitTextWithinBounds(preferredX, textWidth, staveX + 12, noteEndX)
-      const lines = wrapScoreText(lyric.text, noteEndX - x, text => context.measureText(text).width)
-      lines.forEach((line, index) => {
-        context.fillText(line, x, nextLyricY + index * 18)
-      })
-      if (lines.length > 1) nextLyricY += lines.length * 18
-      return
+  const measureText = (text: string) => context.measureText(text).width
+  const hyphenWidth = measureText('-')
+  lyrics.forEach(({ cue, measureIndex, x, barEnd }, index) => {
+    const next = lyrics[index + 1]
+    const nextCue = next?.cue ?? props.system.followingLyric
+    const linked = nextCue && hasLyricHyphen(nextCue, cue)
+    const endX = next?.x ?? barEnd
+    const reserve = linked ? Math.min(hyphenWidth + 8, (endX - x) / 2) : 4
+    const width = Math.max(1, Math.min(barEnd - x - 4, endX - x - reserve))
+    const lines = wrapScoreText(cue.text, width, measureText)
+    const group: SVGGElement = context.openGroup('lyric-cue')
+    group.dataset.measureIndex = String(measureIndex)
+    group.dataset.beat = String(cue.startBeat)
+    let lineEnd = x
+    lines.forEach((line, lineIndex) => {
+      context.fillText(line, x, baselineY + lineIndex * 22)
+      lineEnd = x + fitText(group, width, measureText(line))
+    })
+    context.closeGroup()
+    if (linked) {
+      const gap = endX - lineEnd
+      const width = Math.min(hyphenWidth, gap / 2)
+      // Across a system break, keep the outgoing hyphen close to its syllable.
+      const padding = next ? (gap - width) / 2 : Math.min(4, (gap - width) / 2)
+      const hyphen: SVGGElement = context.openGroup('lyric-hyphen')
+      context.fillText('-', lineEnd + padding, baselineY + (lines.length - 1) * 22)
+      fitText(hyphen, width, hyphenWidth)
+      context.closeGroup()
     }
-    context.fillText(
-      lyric.text,
-      fitTextWithinBounds(preferredX, textWidth, staveX + 12, noteEndX),
-      baselineY,
-    )
   })
   context.closeGroup()
 }
 
+function fitText(group: SVGGElement, maxWidth: number, measuredWidth: number): number {
+  const element = group.lastElementChild as SVGTextElement
+  const width = element.getComputedTextLength?.() ?? measuredWidth
+  if (width <= maxWidth) return width
+  element.setAttribute('textLength', String(maxWidth))
+  element.setAttribute('lengthAdjust', 'spacingAndGlyphs')
+  return maxWidth
+}
+
+function getBeatPositions(voices: RenderedVoice[], stave: Stave): ScoreBeatPosition[] {
+  const byBeat = new Map<number, number>()
+  for (const { notes, events } of voices) {
+    notes.forEach((note, index) => {
+      if (!note) return
+      const beat = events[index]!.startBeat
+      const x = note.getNoteHeadBeginX()
+      if (!byBeat.has(beat)) byBeat.set(beat, x)
+    })
+  }
+  if (!byBeat.has(1)) byBeat.set(1, stave.getNoteStartX())
+  byBeat.set(5, stave.getX() + stave.getWidth())
+  return Array.from(byBeat, ([beat, x]) => ({ beat, x })).sort((a, b) => a.beat - b.beat)
+}
+
 function drawChordSymbols(
   context: ReturnType<Renderer['getContext']>,
-  treble: Stave,
   staff: ScoreStaff,
-  staveWidth: number,
-  staveX: number,
+  positions: ScoreBeatPosition[],
 ): void {
   const chordEvents = staff.voices.flatMap(voice => voice.events)
     .filter(event => event.chordSymbol)
-  if (chordEvents.length === 0) {
-    return
-  }
-
-  const noteStartX = treble.getNoteStartX()
-  const noteEndX = staveX + staveWidth - 12
+  if (chordEvents.length === 0) return
   context.setFont('Iowan Old Style, "Times New Roman", serif', 13, 500)
-  chordEvents.forEach((event) => {
-    context.fillText(
-      event.chordSymbol!,
-      getScoreCueX(event.startBeat, noteStartX, noteEndX),
-      SCORE_SYSTEM_LAYOUT.chordBaselineY,
-    )
+  chordEvents.forEach(event => {
+    context.fillText(event.chordSymbol!, getScoreCueX(event.startBeat, positions), SCORE_SYSTEM_LAYOUT.chordBaselineY)
   })
 }
 
@@ -249,8 +304,10 @@ function drawGrandStaffVoices(
     .joinVoices(trebleVoices.map(voice => voice.voice))
     .joinVoices(bassVoices.map(voice => voice.voice))
   const noteStartX = Math.max(treble.getNoteStartX(), bass.getNoteStartX())
+  treble.setNoteStartX(noteStartX)
+  bass.setNoteStartX(noteStartX)
   const noteEndX = treble.getX() + staveWidth - 16
-  const formattingWidth = Math.max(noteEndX - noteStartX, 100)
+  const formattingWidth = Math.max(noteEndX - noteStartX, 1)
   formatter.format(voices, formattingWidth)
 
   trebleVoices.forEach(voice => drawRenderedVoice(context, treble, voice))
@@ -355,7 +412,7 @@ function drawTie(
 
 function drawPedalMarkings(
   context: ReturnType<Renderer['getContext']>,
-  bassStaves: Stave[],
+  beatPositions: ScoreBeatPosition[][],
   baselineY: number,
 ): boolean {
   const systemStartBeat = props.system.startMeasureIndex * 4
@@ -375,8 +432,8 @@ function drawPedalMarkings(
       continue
     }
 
-    const startX = getPedalX(visibleStartBeat, bassStaves)
-    const endX = getPedalX(visibleEndBeat, bassStaves)
+    const startX = getPedalX(visibleStartBeat, beatPositions)
+    const endX = getPedalX(visibleEndBeat, beatPositions, true)
     context.openGroup('pedal-marking')
     context.setLineWidth(1.25)
     context.beginPath()
@@ -407,14 +464,10 @@ function getSvgContentBottom(selector: string, fallback: number): number {
   return bottom
 }
 
-function getPedalX(absoluteBeatOffset: number, bassStaves: Stave[]): number {
-  const relativeBeat = absoluteBeatOffset - props.system.startMeasureIndex * 4
-  const measureIndex = Math.min(Math.floor(relativeBeat / 4), bassStaves.length - 1)
-  const beatInMeasure = measureIndex === bassStaves.length - 1 && relativeBeat === bassStaves.length * 4
-    ? 5
-    : relativeBeat - measureIndex * 4 + 1
-  const stave = bassStaves[measureIndex]!
-  return getScoreCueX(beatInMeasure, stave.getNoteStartX(), stave.getX() + stave.getWidth() - 12)
+function getPedalX(absoluteBeatOffset: number, measures: ScoreBeatPosition[][], isEnd = false): number {
+  const offset = absoluteBeatOffset - props.system.startMeasureIndex * 4
+  const measureIndex = isEnd ? Math.max(0, Math.ceil(offset / 4) - 1) : Math.floor(offset / 4)
+  return getScoreCueX(1 + offset - measureIndex * 4, measures[measureIndex]!)
 }
 
 function buildStaveNote(
@@ -487,10 +540,14 @@ function toVexDuration(durationBeats: number): string {
     class="score-system"
     :style="{ minHeight: `${SCORE_SYSTEM_LAYOUT.height}px` }"
     aria-label="Piano grand staff"
-  />
+  >
+    <div ref="svgHost" />
+    <slot v-if="slots.lyrics" name="lyrics" :anchors="anchors" />
+  </div>
 </template>
 
 <style scoped>
-.score-system { overflow: hidden; }
+.score-system { position: relative; }
+.score-system :deep(.vf-lyric-cue.is-active text) { fill: #1766a5; }
 .score-system :deep(svg) { display: block; }
 </style>

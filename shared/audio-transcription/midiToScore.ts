@@ -1,4 +1,5 @@
 import { buildScoreTimeline, isValidNote, SCORE_CELLS_PER_BEAT, type ScoreTimeline } from './scoreTimeline'
+import { normalizeMeasureLyrics } from '../arrangement/lyrics'
 export { SCORE_CELLS_PER_BEAT } from './scoreTimeline'
 import type {
   ScoreEvent,
@@ -11,6 +12,7 @@ import type {
 } from '../arrangement/types'
 import type {
   TranscribedLyricSegment,
+  TranscribedLyricWord,
   TranscribedNote,
   TranscribedPedalEvent,
   TranscriptionInput,
@@ -73,12 +75,15 @@ export function convertTranscriptionToScore(input: TranscriptionInput, timeline?
   const staffNotes = assignNotesToStaves(quantizedNotes)
   const normalizedNotes = normalizeChordDurations(staffNotes)
   const assignedNotes = truncateNotesAtRepeatedAttack(normalizedNotes)
+  const downbeats = grid.downbeatSeconds
+  const lyricBeatOffset = !input.beatSeconds?.length && downbeats?.length
+    ? (seconds: number) => lyricOffsetFromDownbeats(seconds, downbeats, input.bpm)
+    : toBeatOffset
   const lyricsByMeasure = buildLyricsByMeasure(
     input.lyricSegments ?? [],
-    input.bpm,
     originSeconds,
     measureCount,
-    grid.downbeatSeconds,
+    lyricBeatOffset,
   )
 
   return {
@@ -98,76 +103,67 @@ export function convertTranscriptionToScore(input: TranscriptionInput, timeline?
 
 function buildLyricsByMeasure(
   segments: TranscribedLyricSegment[],
-  bpm: number,
   originSeconds: number,
   measureCount: number,
-  downbeatSeconds: number[] | undefined,
+  toBeatOffset: (seconds: number) => number,
 ): Map<number, ScoreLyricCue[]> {
   const result = new Map<number, ScoreLyricCue[]>()
-
-  for (const segment of [...segments].sort((left, right) => left.startSeconds - right.startSeconds)) {
-    const text = segment.text.trim()
-    const position = locateLyricPosition(
-      segment.startSeconds,
-      bpm,
-      originSeconds,
-      measureCount,
-      downbeatSeconds,
-    )
-    if (!text
-      || !Number.isFinite(segment.startSeconds)
-      || !Number.isFinite(segment.endSeconds)
-      || segment.endSeconds <= segment.startSeconds
-      || !position) {
-      continue
-    }
-
-    const cues = result.get(position.measureIndex) ?? []
+  const fragments = segments.filter(isTimedLyric).flatMap(segmentLyricFragments)
+    .sort((a, b) => a.startSeconds - b.startSeconds)
+  for (const { startSeconds, text, joinPrevious } of fragments) {
+    if (startSeconds < originSeconds) continue
+    const beats = Math.round(toBeatOffset(startSeconds) * LYRIC_CELLS_PER_BEAT) / LYRIC_CELLS_PER_BEAT
+    const measureIndex = Math.floor(beats / BEATS_PER_MEASURE)
+    if (measureIndex < 0 || measureIndex >= measureCount) continue
+    const cues = result.get(measureIndex) ?? []
     cues.push({
-      startBeat: position.startBeat,
+      startBeat: 1 + beats % BEATS_PER_MEASURE,
       text,
+      ...(joinPrevious !== undefined && { joinPrevious }),
     })
-    result.set(position.measureIndex, cues)
+    result.set(measureIndex, cues)
   }
 
+  for (const [index, cues] of result) result.set(index, normalizeMeasureLyrics(cues))
   return result
 }
 
-function locateLyricPosition(
-  startSeconds: number,
-  bpm: number,
-  originSeconds: number,
-  measureCount: number,
-  downbeatSeconds: number[] | undefined,
-): { measureIndex: number, startBeat: number } | null {
-  if (!Number.isFinite(startSeconds) || startSeconds < originSeconds) {
-    return null
+function isTimedLyric(lyric: TranscribedLyricWord): boolean {
+  return typeof lyric?.text === 'string' && lyric.text.trim().length > 0
+    && Number.isFinite(lyric.startSeconds)
+    && Number.isFinite(lyric.endSeconds)
+    && lyric.endSeconds > lyric.startSeconds
+}
+
+function segmentLyricFragments(segment: TranscribedLyricSegment): {
+  startSeconds: number, text: string, joinPrevious?: string
+}[] {
+  const { words } = segment
+  const hasTiming = Array.isArray(words) && words.length > 0 && words.every((word, i) =>
+    isTimedLyric(word)
+    && word.startSeconds >= (words[i - 1]?.endSeconds ?? segment.startSeconds)
+    && word.endSeconds <= segment.endSeconds,
+  )
+  if (!hasTiming || words.map(word => word.text).join('').trim().replace(/\s+/g, ' ') !== segment.text.trim()) {
+    return [{ startSeconds: segment.startSeconds, text: segment.text.trim() }]
   }
 
-  const detectedMeasureIndex = downbeatSeconds
-    ? findLatestTimeIndex(downbeatSeconds, startSeconds)
-    : 0
-  if (detectedMeasureIndex < 0) {
-    return null
-  }
+  return words.map((word, i) => {
+    const previous = words[i - 1]
+    const fragment = { startSeconds: word.startSeconds, text: word.text.trim() }
+    if (!previous) return fragment
+    const separated = /\s$/.test(previous.text) || /^\s/.test(word.text)
+    return { ...fragment, joinPrevious: separated ? ' ' : '' }
+  })
+}
 
-  const measureStartSeconds = downbeatSeconds?.[detectedMeasureIndex] ?? originSeconds
-  const nextMeasureSeconds = downbeatSeconds?.[detectedMeasureIndex + 1]
-  const beatOffset = nextMeasureSeconds === undefined
-    ? (startSeconds - measureStartSeconds) * bpm / 60
-    : (startSeconds - measureStartSeconds) / (nextMeasureSeconds - measureStartSeconds)
-      * BEATS_PER_MEASURE
-  const quantizedBeatOffset = Math.round(beatOffset * LYRIC_CELLS_PER_BEAT) / LYRIC_CELLS_PER_BEAT
-  const measureIndex = detectedMeasureIndex
-    + Math.floor(quantizedBeatOffset / BEATS_PER_MEASURE)
-  if (measureIndex >= measureCount) {
-    return null
-  }
-
-  return {
-    measureIndex,
-    startBeat: 1 + quantizedBeatOffset % BEATS_PER_MEASURE,
-  }
+function lyricOffsetFromDownbeats(start: number, downbeats: number[], bpm: number): number {
+  const measure = findLatestTimeIndex(downbeats, start)
+  if (measure < 0) return -1
+  const elapsed = start - downbeats[measure]!
+  const next = downbeats[measure + 1]
+  const beats = next === undefined ? elapsed * bpm / 60 : elapsed / (next - downbeats[measure]!) * BEATS_PER_MEASURE
+  return measure * BEATS_PER_MEASURE + beats
 }
 
 function findLatestTimeIndex(times: number[], target: number): number {

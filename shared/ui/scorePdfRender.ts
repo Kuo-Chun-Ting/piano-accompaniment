@@ -3,28 +3,29 @@ import bravura from '@vexflow-fonts/bravura/bravura.woff2?inline'
 import academico from '@vexflow-fonts/academico/academico.woff2?inline'
 import PianoScoreSystem from '../../components/PianoScoreSystem.vue'
 import type { ScoreVersion } from '../arrangement/types'
+import { splitPdfSystem } from './scorePdfLayout'
 import { buildScoreSystems, type ScoreSystem } from './scoreSystems'
 
 export const PDF_RENDER_WIDTH = 1000
 export type PdfSystemImage = { svg: string; height: number }
 
-export async function renderPdfSystems(version: ScoreVersion): Promise<PdfSystemImage[]> {
+export async function renderPdfSystems(version: ScoreVersion, pageHeight: number): Promise<PdfSystemImage[]> {
   await document.fonts.ready
   const images: PdfSystemImage[] = []
   const pending = buildScoreSystems(version.measures, 3)
   for (const system of pending) {
-    images.push(await renderSystem(system, version))
+    images.push(...await renderSystem(system, version, pageHeight))
   }
   return images
 }
 
-async function renderSystem(system: ScoreSystem, version: ScoreVersion): Promise<PdfSystemImage> {
+async function renderSystem(system: ScoreSystem, version: ScoreVersion, pageHeight: number): Promise<PdfSystemImage[]> {
   const host = document.createElement('div')
   host.style.cssText = `position:fixed;left:-20000px;top:0;width:${PDF_RENDER_WIDTH}px;pointer-events:none`
   host.setAttribute('aria-hidden', 'true')
   document.body.append(host)
   const app = createApp({ render: () => h(PianoScoreSystem, {
-    system, keySignature: version.keySignature, pedalIntervals: version.pedalIntervals, wrapLyrics: true,
+    system, keySignature: version.keySignature, pedalIntervals: version.pedalIntervals,
   }) })
   try {
     app.mount(host)
@@ -37,20 +38,42 @@ async function renderSystem(system: ScoreSystem, version: ScoreVersion): Promise
     const top = bounds.y - 12
     const height = bounds.height + 24
     svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
-    svg.setAttribute('viewBox', `0 ${top} ${PDF_RENDER_WIDTH} ${height}`)
-    svg.setAttribute('width', String(PDF_RENDER_WIDTH))
-    svg.setAttribute('height', String(height))
     // SVG images cannot access the document's loaded web fonts.
     const style = document.createElementNS('http://www.w3.org/2000/svg', 'style')
     style.textContent = Object.entries({ Bravura: bravura, Academico: academico }).map(([name, url]) => {
       return `@font-face{font-family:"${name}";src:url("${url}")}`
     }).join('\n')
     svg.prepend(style)
-    return { svg: new XMLSerializer().serializeToString(svg), height }
+    const lineTops = height > pageHeight ? getLyricLineTops(svg) : []
+    return splitPdfSystem(top, height, pageHeight, lineTops).map(slice => {
+      const fragment = height === slice.height ? svg : (svg.cloneNode(true) as SVGSVGElement)
+      if (slice.top > top) {
+        fragment.querySelectorAll('.vf-score-notation, .vf-pedal-marking').forEach(element => element.remove())
+      }
+      if (height !== slice.height) {
+        for (const line of fragment.querySelectorAll('.vf-score-lyrics text')) {
+          const y = Number(line.getAttribute('y'))
+          if (y < slice.top || y >= slice.top + slice.height) line.remove()
+        }
+      }
+      fragment.setAttribute('viewBox', `0 ${slice.top} ${PDF_RENDER_WIDTH} ${slice.height}`)
+      fragment.setAttribute('width', String(PDF_RENDER_WIDTH))
+      fragment.setAttribute('height', String(slice.height))
+      return { svg: new XMLSerializer().serializeToString(fragment), height: slice.height }
+    })
   } finally {
     app.unmount()
     host.remove()
   }
+}
+
+function getLyricLineTops(svg: SVGSVGElement): number[] {
+  const tops = new Map<number, number>()
+  for (const text of svg.querySelectorAll<SVGTextElement>('.vf-score-lyrics text')) {
+    const baseline = Number(text.getAttribute('y'))
+    tops.set(baseline, Math.min(tops.get(baseline) ?? Infinity, text.getBBox().y))
+  }
+  return [...tops.values()].sort((a, b) => a - b)
 }
 
 function waitForLayout(host: HTMLElement): Promise<void> {

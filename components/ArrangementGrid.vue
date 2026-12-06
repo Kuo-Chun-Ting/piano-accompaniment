@@ -4,6 +4,7 @@ import ScoreKeyControl from './ScoreKeyControl.vue'
 import StudioSurface from './StudioSurface.vue'
 import type { ArrangementLevelName, ArrangementSet, ScoreMetadata } from '~/shared/arrangement/types'
 import type { ReferenceAudio } from '~/shared/audio/referenceAudio'
+import type { SaveLyrics } from '~/composables/useLyricDraft'
 import { getMeasureSeekSeconds } from '~/shared/audio/playbackSchedule'
 import {
   DEFAULT_PLAYBACK_BPM,
@@ -16,6 +17,7 @@ const props = withDefaults(defineProps<{
   chart: ScoreMetadata | null
   showVersionSwitcher?: boolean
   referenceAudio?: ReferenceAudio
+  saveLyrics?: SaveLyrics
 }>(), {
   showVersionSwitcher: true,
 })
@@ -37,14 +39,23 @@ const {
 const playbackBpm = ref(DEFAULT_PLAYBACK_BPM)
 const exportingPdf = ref(false)
 const pdfError = ref('')
+const { editing, saving, saved, draft, error: lyricError, canUndo, canRedo, dirty, begin, change, step, close, finish } = useLyricDraft()
+const focusedMeasure = ref(0)
+const replayingBar = ref<number | null>(null)
 
 const originalVersion = computed(() =>
   props.arrangements?.versions.find(version => version.level === selectedLevel.value) || null,
 )
 const offset = ref(0)
 const tonality = computed(() => originalVersion.value && analyzeScore(originalVersion.value))
-const currentVersion = computed(() => originalVersion.value && tonality.value
+const transposed = computed(() => originalVersion.value && tonality.value
   && transposeVersion(originalVersion.value, offset.value, tonality.value))
+const currentVersion = computed(() => {
+  const version = transposed.value
+  const lyrics = saved.value
+  if (!version || !lyrics) return version
+  return { ...version, measures: version.measures.map((measure, i) => ({ ...measure, lyrics: lyrics[i]! })) }
+})
 const sourceBpm = computed(() => props.chart?.tempo ?? null)
 const scoreDurationSeconds = computed(() =>
   currentVersion.value
@@ -64,9 +75,81 @@ const levelLabels: Record<ArrangementLevelName, string> = {
 }
 
 watch(originalVersion, () => {
+  close()
+  saved.value = null
+  focusedMeasure.value = 0
   offset.value = 0
   stopPlayback()
 }, { flush: 'sync' })
+
+async function replayMeasure() {
+  if (replayingBar.value !== null && playbackStatus.value === 'playing') {
+    stopPlayback()
+    return
+  }
+  replayingBar.value = focusedMeasure.value
+  await handleSeekMeasure(focusedMeasure.value, 0)
+}
+watch(() => playbackPosition.value.measureIndex, index => {
+  if (replayingBar.value !== null && index > replayingBar.value) stopPlayback()
+})
+watch(playbackStatus, status => {
+  if (status === 'idle' || status === 'paused') replayingBar.value = null
+})
+watch(editing, enabled => { if (!enabled) replayingBar.value = null })
+
+function beginEdit() {
+  if (!currentVersion.value) return
+  focusedMeasure.value = showPlaybackPosition.value ? playbackPosition.value.measureIndex : 0
+  begin(currentVersion.value.measures.map(measure => measure.lyrics))
+}
+
+function flushLyricField() {
+  const field = document.activeElement
+  if (field instanceof HTMLElement && field.matches('.score-lyric-editor [role="textbox"]')) field.blur()
+}
+
+function cancelEdit() {
+  flushLyricField()
+  if (!dirty.value || window.confirm('Discard your lyric changes?')) close()
+}
+
+function saveEdit() {
+  flushLyricField()
+  if (props.saveLyrics) void finish(props.saveLyrics)
+}
+
+const historyDirection = ref<-1 | 1>(-1)
+function stepHistory(direction: -1 | 1) {
+  historyDirection.value = direction
+  step(direction)
+}
+
+function handleHistoryKey(event: KeyboardEvent) {
+  if (!editing.value || saving.value || event.isComposing || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return
+  // Keep the browser's typing history while the text field contains an uncommitted edit.
+  const target = event.target
+  if (target instanceof HTMLElement && target.matches('input, textarea')) return
+  const field = target instanceof HTMLElement ? target.closest<HTMLElement>('[contenteditable="plaintext-only"]') : null
+  if (field && field.textContent !== field.dataset.savedText) return
+  event.preventDefault()
+  stepHistory(event.shiftKey ? 1 : -1)
+}
+function guardUnload(event: BeforeUnloadEvent) {
+  if (!editing.value) return
+  const field = document.activeElement
+  const pending = field instanceof HTMLElement && field.matches('.score-lyric-editor [role="textbox"]')
+    && (field.textContent ?? '').trim() !== (field.dataset.savedText ?? '')
+  if (dirty.value || pending) event.preventDefault()
+}
+onMounted(() => {
+  window.addEventListener('keydown', handleHistoryKey)
+  window.addEventListener('beforeunload', guardUnload)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleHistoryKey)
+  window.removeEventListener('beforeunload', guardUnload)
+})
 
 async function changeKey(value: number) {
   if (offset.value === value || playbackStatus.value === 'loading') return
@@ -141,7 +224,7 @@ async function handlePlaybackMode(mode: 'score' | 'reference'): Promise<void> {
 }
 
 async function handleExportPdf(): Promise<void> {
-  if (exportingPdf.value || !currentVersion.value) return
+  if (import.meta.server || exportingPdf.value || !currentVersion.value) return
   const version = currentVersion.value
   const scoreTitle = props.chart?.title || 'Piano accompaniment'
   const tempo = playbackBpm.value
@@ -174,26 +257,15 @@ async function handleExportPdf(): Promise<void> {
 
     <template v-else-if="props.arrangements && currentVersion">
       <header class="score-toolbar">
-        <slot name="navigation"><strong>Score</strong></slot>
-        <div class="score-actions">
-          <button
-            class="download-button"
-            type="button"
-            :aria-label="exportingPdf ? 'Creating PDF' : 'Export score as PDF'"
-            :disabled="exportingPdf"
-            :aria-busy="exportingPdf"
-            @click="handleExportPdf"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4" /></svg>
-            {{ exportingPdf ? 'Creating PDF…' : 'PDF' }}
-          </button>
-        </div>
+        <slot name="navigation" :disabled="editing"><strong>Score</strong></slot>
       </header>
 
       <p v-if="pdfError" role="alert" class="playback-error">{{ pdfError }}</p>
+      <p v-if="lyricError" role="alert" class="playback-error">{{ lyricError }}</p>
 
       <div ref="scoreStage" class="score-stage" data-workspace-scroll>
-        <StudioSurface as="header" class="score-controls" data-score-controls>
+        <StudioSurface as="header" class="score-controls" :class="{ 'editing-controls': editing }" data-score-controls>
+          <strong v-if="editing" class="edit-mode">Lyrics</strong>
           <div class="player-controls">
             <PlaybackControls
               class="score-playback" :status="playbackStatus" :progress="playbackPosition.progress"
@@ -236,7 +308,11 @@ async function handleExportPdf(): Promise<void> {
             <span v-else class="playback-source-label" aria-label="Playback source">Score</span>
           </div>
 
-          <ScoreKeyControl v-if="tonality" :source="tonality" :model-value="offset"
+          <button v-if="editing" class="tool-button replay-bar" type="button"
+            :disabled="playbackStatus === 'loading'" :aria-label="`Replay bar ${focusedMeasure + 1}`" @click="replayMeasure">
+            {{ replayingBar !== null && playbackStatus === 'playing' ? '■' : '▶' }} Bar {{ focusedMeasure + 1 }}
+          </button>
+          <ScoreKeyControl v-if="tonality && !editing" :source="tonality" :model-value="offset"
             :disabled="playbackStatus === 'loading'" @update:model-value="changeKey" />
 
           <PlaybackTempoControl
@@ -245,6 +321,25 @@ async function handleExportPdf(): Promise<void> {
             :disabled="playbackStatus === 'loading'"
             @update:model-value="handleTempoChange"
           />
+
+          <div class="score-actions">
+            <template v-if="editing">
+              <button class="tool-button history" type="button" aria-label="Undo lyric edit" title="Undo" :disabled="!canUndo || saving" @click="stepHistory(-1)">↶</button>
+              <button class="tool-button history" type="button" aria-label="Redo lyric edit" title="Redo" :disabled="!canRedo || saving" @click="stepHistory(1)">↷</button>
+              <button class="tool-button" type="button" :disabled="saving" @click="cancelEdit">Cancel</button>
+              <button class="tool-button save-lyrics" type="button" aria-label="Save lyrics" :disabled="saving" @click="saveEdit">{{ saving ? 'Saving…' : 'Save' }}</button>
+            </template>
+            <template v-else>
+              <button v-if="props.saveLyrics" class="tool-button" type="button" aria-label="Edit lyrics" title="Edit lyrics" @click="beginEdit">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12z" /></svg>
+                Lyrics
+              </button>
+              <button class="tool-button export" type="button" aria-label="Export score as PDF" title="Export score as PDF" :disabled="exportingPdf" :aria-busy="exportingPdf" @click="handleExportPdf">
+                <span v-if="exportingPdf" class="pdf-spinner" aria-hidden="true"></span>
+                <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4" /></svg>
+              </button>
+            </template>
+          </div>
 
           <div
             v-if="props.showVersionSwitcher"
@@ -270,6 +365,13 @@ async function handleExportPdf(): Promise<void> {
             :version="currentVersion"
             :playback-position="playbackPosition"
             :show-playback-position="showPlaybackPosition"
+            :playing="playbackStatus === 'playing'"
+            :editing-lyrics="editing"
+            :lyric-history-direction="historyDirection"
+            :draft-lyrics="draft"
+            :inert="saving"
+            @change-lyrics="change"
+            @focus-measure="focusedMeasure = $event"
             @seek-measure="handleSeekMeasure"
           />
           <template #fallback>
@@ -302,26 +404,36 @@ async function handleExportPdf(): Promise<void> {
   padding: 0 0 14px;
 }
 .score-toolbar strong { font-weight: 620; }
-.score-actions { display: flex; align-items: center; gap: 2px; }
-.download-button {
+.score-actions { display: flex; flex: none; align-items: center; gap: 2px; padding-left: 8px; border-left: 1px solid #d4d4d8; }
+.score-actions .save-lyrics { background: #27272a; color: white; }
+.score-actions .save-lyrics:not(:disabled):hover { background: #37373a; }
+.replay-bar { white-space: nowrap; }
+.tool-button {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-height: 36px;
-  padding: 0 12px;
-  border: 1px solid #dedee2;
+  padding: 0 8px;
+  border: 0;
   border-radius: 8px;
-  background: #ffffffb3;
+  background: transparent;
   color: #1d1d1f;
   font: inherit;
   font-size: 14px;
   cursor: pointer;
 }
-.download-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.download-button:not(:disabled):hover { background: #fff; }
-.download-button:disabled { opacity: .55; cursor: wait; }
+.tool-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.tool-button:not(:disabled):hover { background: #0000000b; }
+.tool-button:disabled { opacity: .4; cursor: default; }
+.tool-button.history { width: 32px; font-size: 18px; }
+.tool-button.export { width: 36px; }
+.pdf-spinner { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pdf-spinner { animation: none; } }
+.score-controls.editing-controls { outline: 1px solid #1269b2; }
+.edit-mode { color: #145c9e; font-size: 13px; }
 .score-controls {
   position: sticky;
   top: 12px;
@@ -360,7 +472,7 @@ async function handleExportPdf(): Promise<void> {
 .version-switcher button:focus-visible,
 .playback-source-menu summary:focus-visible,
 .playback-source-options button:focus-visible,
-.download-button:focus-visible {
+.tool-button:focus-visible {
   outline: 2px solid #007aff;
   outline-offset: 2px;
 }
@@ -445,11 +557,23 @@ async function handleExportPdf(): Promise<void> {
 .loading { color: #6e6e73; }
 .score-stage { flex: 1; min-height: 0; overflow: auto; padding: 12px 12px 24px; }
 .score-stage :deep(.score-sheet) { box-shadow: 0 2px 16px #00000008; }
+@media (max-width: 860px) {
+  .editing-controls { flex-wrap: wrap; gap: 8px; }
+  .editing-controls .edit-mode { order: -2; }
+  .editing-controls .score-actions { order: -1; margin-left: auto; border: 0; }
+  .editing-controls .player-controls { flex-basis: 100%; }
+}
+@media (min-width: 621px) and (max-width: 860px) {
+  .editing-controls { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; }
+  .editing-controls .score-actions { grid-column: 2 / -1; }
+  .editing-controls .player-controls { grid-column: span 2; }
+}
 @media (max-width: 620px) {
   .score-controls { left: 0; flex-wrap: wrap; gap: 10px; padding: 12px; }
   .player-controls { display: contents; }
   .score-playback { flex-basis: 100%; }
-  .score-controls :deep(.tempo-control) { margin-left: auto; }
+  .editing-controls :deep(.tempo-control) { margin-left: auto; }
+  .score-controls:not(.editing-controls) .score-actions { margin-left: auto; }
   .playback-source-options { left: 0; transform: none; }
   .version-switcher { flex-basis: 100%; }
   .score-stage { padding: 12px 0 16px; }
@@ -458,7 +582,7 @@ async function handleExportPdf(): Promise<void> {
   .playback-source-menu summary { background: #fff; }
 }
 @media (prefers-contrast: more) {
-  .download-button, .playback-source-menu summary { border-color: #636368; background: #fff; }
+  .tool-button, .playback-source-menu summary { border-color: #636368; background: #fff; }
 }
 </style>
 

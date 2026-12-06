@@ -40,6 +40,10 @@ export type ScoreStaff = {
 export type ScoreLyricCue = {
   startBeat: number
   text: string
+  /** Original separator when this cue and the preceding lyric were split. */
+  joinPrevious?: string
+  /** A linked syllable restores this spelling when merged with its left neighbor. */
+  wordLink?: '' | '-'
 }
 
 export type ScoreMeasure = {

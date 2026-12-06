@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue'
-import type { ScoreVersion } from '~/shared/arrangement/types'
+import type { ScoreLyricCue, ScoreVersion } from '~/shared/arrangement/types'
 import type { PlaybackPosition } from '~/shared/audio/playbackSchedule'
+import { normalizeLyrics, type LyricFocus, type LyricPosition } from '~/shared/arrangement/lyrics'
 import {
   buildScoreSystems,
   getScoreSystemProgress,
@@ -14,13 +15,81 @@ const props = defineProps<{
   version: ScoreVersion
   playbackPosition: PlaybackPosition
   showPlaybackPosition: boolean
+  lyricHistoryDirection?: -1 | 1
+  editingLyrics?: boolean
+  draftLyrics?: ScoreLyricCue[][]
+  playing?: boolean
 }>()
 
 const emit = defineEmits<{
   seekMeasure: [measureIndex: number, progress: number]
+  changeLyrics: [lyrics: ScoreLyricCue[][]]
+  focusMeasure: [index: number]
 }>()
 
-const systems = computed(() => buildScoreSystems(props.version.measures))
+const lyricFocus = shallowRef<LyricFocus | null>(null)
+type Lyrics = ScoreLyricCue[][]
+const beatRange = ref<{anchor: number; end: number} | null>(null)
+const layoutLyrics = shallowRef<Lyrics>()
+let editorChange: Lyrics | undefined
+const moveFocusByDraft = new WeakMap<Lyrics, { before: LyricFocus; after: LyricFocus }>()
+
+function changeDraft(next: Lyrics) {
+  editorChange = next
+  emit('changeLyrics', next)
+}
+
+function rememberMove(move: {before: LyricFocus; after: LyricFocus}) {
+  if (editorChange) moveFocusByDraft.set(toRaw(editorChange), move)
+}
+
+function clearAppliedFocus(request: LyricFocus) {
+  if (lyricFocus.value === request) lyricFocus.value = null
+}
+
+function commitLayout() {
+  // A field can commit and lose focus before Vue delivers its new props.
+  layoutLyrics.value = editorChange ?? props.draftLyrics
+}
+
+watch(() => props.editingLyrics, () => {
+  lyricFocus.value = null
+  beatRange.value = null
+  editorChange = undefined
+  layoutLyrics.value = props.editingLyrics ? props.draftLyrics : undefined
+})
+watch(() => props.draftLyrics, (next, previous) => {
+  if (!props.editingLyrics || !next) return
+  const isEditorChange = editorChange && toRaw(next) === toRaw(editorChange)
+  editorChange = undefined
+  if (isEditorChange) return
+  // The parent replaced the draft from Undo/Redo. Reflow immediately.
+  layoutLyrics.value = next
+  beatRange.value = null
+  if (previous && props.lyricHistoryDirection) {
+    const undo = props.lyricHistoryDirection === -1
+    const move = moveFocusByDraft.get(toRaw(undo ? previous : next))
+    lyricFocus.value = move ? { ...(undo ? move.before : move.after) } : null
+  }
+})
+const readingLyrics = computed(() => normalizeLyrics(props.version.measures.map(measure => measure.lyrics)))
+const activeLyric = computed<LyricPosition | null>(previous => {
+  if (!props.playing) return null
+  const { measureIndex, measureProgress } = props.playbackPosition
+  const lyrics = props.editingLyrics ? props.draftLyrics?.[measureIndex] : readingLyrics.value[measureIndex]
+  const position = 1 + 4 * measureProgress
+  const cue = lyrics?.filter(item => item.startBeat <= position).at(-1)
+  if (!cue) return null
+  if (previous?.measureIndex === measureIndex && previous.beat === cue.startBeat) return previous
+  return { measureIndex, beat: cue.startBeat }
+})
+const systems = computed(() => {
+  const layout = props.editingLyrics && layoutLyrics.value
+  const measures = props.version.measures
+  return buildScoreSystems(layout
+    ? measures.map((measure, i) => ({ ...measure, lyrics: layout[i] ?? measure.lyrics }))
+    : measures)
+})
 const systemElements = new Map<number, HTMLElement>()
 
 watch(
@@ -65,7 +134,7 @@ function getProgressStyle(systemIndex: number): Record<string, string> {
 
 function handleSystemClick(event: MouseEvent, systemIndex: number): void {
   const target = event.target as HTMLElement
-  if (target.closest('[data-progress-control]')) {
+  if (props.editingLyrics || target.closest('[data-progress-control]')) {
     return
   }
 
@@ -132,7 +201,13 @@ function isVisible(element: HTMLElement): boolean {
         :system="system"
         :key-signature="props.version.keySignature"
         :pedal-intervals="props.version.pedalIntervals"
-      />
+        :active-lyric="activeLyric"
+      >
+        <template v-if="editingLyrics && draftLyrics" #lyrics="{ anchors }">
+          <ScoreLyricEditor v-model:beat-range="beatRange" :lyrics="draftLyrics" :anchors="anchors" :focus-request="lyricFocus" :active-lyric="activeLyric"
+            @change="changeDraft" @layout-commit="commitLayout" @move-focus="rememberMove" @focus-request="lyricFocus = $event" @focus-applied="clearAppliedFocus" @focus-measure="emit('focusMeasure', $event)" />
+        </template>
+      </PianoScoreSystem>
     </article>
   </div>
 </template>

@@ -125,3 +125,30 @@ test('test_submit_when_processing_times_out_then_aborts_worker_and_reports_failu
     expect(jobs.get(job.id).error).toContain('30 minutes')
   } finally { vi.useRealTimers() }
 })
+
+test('test_saved_lyrics_survive_restart_and_reject_stale_or_invalid_replacements', async () => {
+  const jobs = await createJobs(async ({ outputDirectory }) => {
+    await mkdir(outputDirectory, { recursive: true })
+    await writeFile(join(outputDirectory, 'score.json'), JSON.stringify(score))
+    await writeFile(join(outputDirectory, 'piano.wav'), wav)
+  })
+  const { id } = await jobs.submit('song.wav', [wav])
+  await vi.waitFor(() => expect(jobs.get(id).status).toBe('succeeded'))
+  const lyrics = [[
+    { startBeat: 1, text: 'well' }, { startBeat: 2, text: 'known', wordLink: '-' },
+    { startBeat: 2.5, text: 'some', joinPrevious: '   ' }, { startBeat: 3, text: 'where', wordLink: '' },
+    { startBeat: 3.5, text: 'else', joinPrevious: '-' },
+  ]]
+  expect(await jobs.saveLyrics(id, { revision: 0, lyrics })).toBe(1)
+  const restarted = createAudioScoreJobs({ root: directories.at(-1)!, worker: vi.fn() })
+  const restored = await restarted.load(id)
+  expect(restored.lyricsRevision).toBe(1)
+  expect(restored.result?.version.measures[0]?.lyrics).toEqual(lyrics[0])
+  expect(restored.result?.version.measures[0]?.staves).toEqual(score.version.measures[0]?.staves)
+  expect(await restarted.audioPath(id)).toContain(id)
+  await expect(restarted.saveLyrics(id, { revision: 0, lyrics: [[]] })).rejects.toMatchObject({ statusCode: 409 })
+  await expect(restarted.saveLyrics(id, { revision: 1, lyrics: [[{ startBeat: 1.25, text: 'x' }]] })).rejects.toMatchObject({ statusCode: 400 })
+  await expect(restarted.saveLyrics(id, { revision: 1, lyrics: [] })).rejects.toMatchObject({ statusCode: 400 })
+  await expect(restarted.saveLyrics(id, { revision: 1, lyrics: [[{ startBeat: 1, text: 'word', wordLink: '.' }]] })).rejects.toMatchObject({ statusCode: 400 })
+  await expect(restarted.load('../unsafe')).rejects.toMatchObject({ statusCode: 404 })
+})

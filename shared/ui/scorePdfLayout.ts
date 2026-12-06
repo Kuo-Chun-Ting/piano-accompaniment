@@ -19,22 +19,43 @@ export function paginateScoreSystems(
   return pages
 }
 
+export function splitPdfSystem(
+  top: number, height: number, pageHeight: number, lineTops: number[],
+): Array<{ top: number; height: number }> {
+  const bottom = top + height
+  const slices = []
+  let start = top
+  let previous = top
+  for (const next of [...lineTops, bottom]) {
+    if (next - start > pageHeight) {
+      if (previous === start || next - previous > pageHeight) throw new Error('Score system is too tall for an A4 page.')
+      slices.push({ top: start, height: previous - start })
+      start = previous
+    }
+    previous = next
+  }
+  slices.push({ top: start, height: bottom - start })
+  return slices
+}
+
 export function wrapScoreText(text: string, width: number, measure: (text: string) => number): string[] {
   const lines: string[] = []
   let line = ''
-  for (const token of text.match(/\S+\s*|\s+/gu) ?? []) {
-    if (line && measure(line + token.trimEnd()) > width) {
-      lines.push(line.trimEnd())
-      line = ''
+  for (const token of text.match(/\s*\S+/gu) ?? []) {
+    if (line && measure(line + token) <= width) {
+      line += token
+      continue
     }
-    for (const character of token) {
+    if (line) lines.push(line)
+    line = ''
+    for (const character of token.trimStart()) {
       if (line && measure(line + character) > width) {
-        lines.push(line.trimEnd())
+        lines.push(line)
         line = ''
       }
       line += character
     }
   }
-  if (line.trim()) lines.push(line.trimEnd())
+  if (line) lines.push(line)
   return lines
 }

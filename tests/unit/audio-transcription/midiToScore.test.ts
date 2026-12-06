@@ -679,6 +679,63 @@ describe('midiToScore', () => {
     expect(pitches).toContain('Eb4')
   })
 
+  test('test_convertTranscriptionToScore_when_words_share_half_beats_then_preserves_word_boundaries_and_spelling', () => {
+    // Arrange
+    const input = {
+      ...buildInput([]),
+      lyricSegments: [{ startSeconds: 0, endSeconds: 1.5, text: 'sing somewhere 我們', words: [
+        { startSeconds: 0, endSeconds: 0.04, text: 'sing' },
+        { startSeconds: 0.04, endSeconds: 0.08, text: ' some' },
+        { startSeconds: 0.08, endSeconds: 0.3, text: 'where' },
+        { startSeconds: 0.3, endSeconds: 0.6, text: ' 我' },
+        { startSeconds: 0.6, endSeconds: 1.5, text: '們' },
+      ] }],
+    }
+    // Act
+    const score = convertTranscriptionToScore(input)
+    // Assert
+    expect(score.measures[0]?.lyrics).toEqual([
+      { startBeat: 1, text: 'sing somewhere' },
+      { startBeat: 1.5, text: '我', joinPrevious: ' ' },
+      { startBeat: 2, text: '們', joinPrevious: '' },
+    ])
+  })
+
+  test.each([
+    [{ startSeconds: 0, endSeconds: 0.3, text: '唱' }],
+    [{ startSeconds: 0.3, endSeconds: 0.5, text: '唱' }, { startSeconds: 0.1, endSeconds: 0.2, text: '歌' }],
+    [{ startSeconds: 0, endSeconds: 0, text: '唱' }, { startSeconds: 0.5, endSeconds: 0.8, text: '歌' }],
+  ].map(words => ({ words })))('test_convertTranscriptionToScore_when_word_timing_is_incomplete_or_invalid_then_keeps_whole_segment', ({ words }) => {
+    // Arrange
+    const input = { ...buildInput([]), lyricSegments: [{ startSeconds: 0, endSeconds: 1, text: '唱歌', words }] }
+    // Act
+    const score = convertTranscriptionToScore(input)
+    // Assert
+    expect(score.measures[0]?.lyrics).toEqual([{ startBeat: 1, text: '唱歌' }])
+  })
+
+  test('test_convertTranscriptionToScore_when_vocals_span_pickup_and_irregular_beats_then_aligns_each_word_to_score_beats', () => {
+    // Arrange
+    const input = {
+      ...buildInput([{ midi: 60, startSeconds: 0, endSeconds: 1.5, velocity: 80 }], 3, 0.5),
+      beatSeconds: [0, 0.5, 1.3, 1.6, 2, 2.5],
+      downbeatSeconds: [0.5, 2.5],
+      lyricSegments: [{ startSeconds: 0.25, endSeconds: 1.5, text: '去唱歌', words: [
+        { startSeconds: 0.25, endSeconds: 0.5, text: '去' },
+        { startSeconds: 0.5, endSeconds: 1.3, text: '唱' },
+        { startSeconds: 1.3, endSeconds: 1.5, text: '歌' },
+      ] }],
+    }
+    // Act
+    const score = convertTranscriptionToScore(input)
+    // Assert
+    expect(score.measures[0]?.lyrics).toEqual([{ startBeat: 4.5, text: '去' }])
+    expect(score.measures[1]?.lyrics).toEqual([
+      { startBeat: 1, text: '唱', joinPrevious: '' },
+      { startBeat: 2, text: '歌', joinPrevious: '' },
+    ])
+  })
+
   test('test_convertTranscriptionToScore_when_lyric_starts_after_downbeat_then_places_it_in_matching_measure', () => {
     // Arrange
     const input = {

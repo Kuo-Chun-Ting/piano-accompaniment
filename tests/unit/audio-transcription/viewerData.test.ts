@@ -158,7 +158,7 @@ function buildPayload(): ViewerScoreData {
         sectionLabel: 'Transcription',
         index: 1,
         chordSymbols: [],
-        lyrics: [],
+        lyrics: [{ startBeat: 1, text: 'well' }, { startBeat: 3, text: 'known', wordLink: '-' }],
         intensity: 'medium' as const,
         staves: [
           {

@@ -11,7 +11,7 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true }))
 })
 
-test('test_transcribeLyrics_when_model_returns_segments_then_writes_timed_lyrics', () => {
+test('test_transcribeLyrics_when_model_returns_word_timestamps_then_writes_words_and_segment_fallback', () => {
   // Arrange
   const directory = createTemporaryDirectory()
   const stubDirectory = join(directory, 'stubs')
@@ -43,6 +43,14 @@ test('test_transcribeLyrics_when_model_returns_segments_then_writes_timed_lyrics
       startSeconds: 8.25,
       endSeconds: 10.5,
       text: '只剩下鋼琴陪我談了一天',
+      words: [
+        { startSeconds: 8.25, endSeconds: 9.25, text: ' 只剩下鋼琴' },
+        { startSeconds: 9.25, endSeconds: 10.5, text: '陪我談了一天' },
+      ],
+    }, {
+      startSeconds: 13,
+      endSeconds: 14,
+      text: '沒有詞時間',
     }],
   })
 })
@@ -86,11 +94,16 @@ function createTemporaryDirectory(): string {
 function buildFasterWhisperStub(): string {
   return `
 class Segment:
-    def __init__(self, start, end, text, no_speech_prob):
+    def __init__(self, start, end, text, no_speech_prob, words=None):
         self.start = start
         self.end = end
         self.text = text
         self.no_speech_prob = no_speech_prob
+        self.words = words
+
+class Word:
+    def __init__(self, start, end, word):
+        self.start, self.end, self.word = start, end, word
 
 class Info:
     language = "zh"
@@ -111,11 +124,13 @@ class WhisperModel:
             "temperature": 0,
             "vad_filter": True,
             "vad_parameters": {"min_silence_duration_ms": 500},
-            "word_timestamps": False,
+            "word_timestamps": True,
         }
         return iter([
-            Segment(8.25, 10.5, " 只剩下钢琴陪我谈了一天 ", 0.05),
+            Segment(8.25, 10.5, " 只剩下钢琴陪我谈了一天 ", 0.05,
+                    [Word(8.25, 9.25, " 只剩下钢琴"), Word(9.25, 10.5, "陪我谈了一天")]),
             Segment(11.0, 12.0, "不該出現", 0.95),
+            Segment(13.0, 14.0, "沒有詞時間", 0.2),
         ]), Info()
 `
 }

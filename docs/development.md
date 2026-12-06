@@ -67,4 +67,4 @@ docker compose logs -f web
 
 The server stores uploads, results, and logs in `.data/audio-scores/<job-id>/`. Docker stores this directory in the `audio-score-data` volume and models in `audio-score-models`. Stopping or rebuilding the container keeps both volumes. **`docker compose down -v` deletes both the data and downloaded models.**
 
-The job list is held in memory. Keeping the files does not restore jobs after a server restart.
+Completed scores reopen from their bookmarked URLs while their files remain in the data directory. Saved lyric edits are stored in each job's `lyrics.json`.

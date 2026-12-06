@@ -10,10 +10,14 @@ export type TranscribedPedalEvent = {
   value: number
 }
 
-export type TranscribedLyricSegment = {
+export type TranscribedLyricWord = {
   startSeconds: number
   endSeconds: number
   text: string
+}
+
+export type TranscribedLyricSegment = TranscribedLyricWord & {
+  words?: TranscribedLyricWord[]
 }
 
 export type TranscriptionInput = {

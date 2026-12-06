@@ -33,6 +33,7 @@ Let users specify a song title and artist, then have the application find the so
 - Upload a WAV file up to 100 MB and follow transcription progress.
 - Preview the selected recording before uploading.
 - View the piano score and export it as PDF.
+- Edit lyrics directly on the score in half-beat steps. Save your changes and bookmark the score to return to it.
 - Play the score or the separated piano audio (**Original Piano**), with seeking and tempo control.
 - Cancel transcription or reconnect after refreshing while the server remains running.
 
@@ -79,7 +80,7 @@ Nuxt serves the website and starts the Python models. TypeScript prepares the no
 
 - One recording is processed at a time. Additional requests are rejected rather than queued.
 - Transcription can misidentify notes, repeated strikes, and sustain. Note editing is not available yet.
-- Jobs time out after 30 minutes. Restarting the server clears the job list; previous jobs no longer open in the website.
+- Jobs time out after 30 minutes. A server restart interrupts jobs still running.
 - Uploads, results, and logs are not automatically deleted. See [data storage](docs/development.md#docker-data-and-logs).
 - This is a local, single-server MVP without user authentication or cross-device job history. Docker exposes the website only on localhost.
 - Score playback loads piano samples from an external CDN.

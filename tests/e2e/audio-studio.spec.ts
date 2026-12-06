@@ -301,10 +301,10 @@ test('test_audio_studio_when_viewport_changes_then_keeps_import_and_result_contr
   await page.getByRole('button', { name: 'Transcribe', exact: true }).click()
   await expect(page.locator('.score-system[data-layout-ready=true]')).toHaveCount(3)
 
-  // Actions share one row; desktop playback, source and tempo share another.
+  // Document actions live with playback, below the upload navigation.
   const back = (await page.getByRole('button', { name: 'New Upload' }).boundingBox())!
   const pdf = (await page.getByRole('button', { name: 'Export score as PDF' }).boundingBox())!
-  expect(Math.abs(back.y + back.height / 2 - pdf.y - pdf.height / 2)).toBeLessThan(2)
+  expect(pdf.y).toBeGreaterThan(back.y + back.height)
   const play = (await page.getByRole('button', { name: 'Play', exact: true }).boundingBox())!
   const source = (await page.getByLabel('Playback source', { exact: true }).boundingBox())!
   expect(Math.abs(play.y + play.height / 2 - source.y - source.height / 2)).toBeLessThan(2)

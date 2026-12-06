@@ -600,9 +600,9 @@
         <td class="file" rowspan="2"><code>tests/unit/audio-transcription/transcribeLyrics.test.ts</code></td>
         <td class="scope" rowspan="2">執行真實 Python 歌詞腳本並隔離 ONNX Runtime、faster-whisper 與 OpenCC；預期先停用 telemetry，再輸出有效繁體中文句子時間並排除無人聲片段。</td>
         <td class="count" rowspan="2">2</td>
-        <td class="function"><code>test_transcribeLyrics_when_model_returns_segments_then_writes_timed_lyrics</code></td>
+        <td class="function"><code>test_transcribeLyrics_when_model_returns_word_timestamps_then_writes_words_and_segment_fallback</code></td>
         <td class="io">輸入一段有效歌詞與一段高 no-speech 機率結果</td>
-        <td class="io">預期 JSON 只保留轉為繁體中文的有效歌詞與時間。</td>
+        <td class="io">保留繁體歌詞與有效的詞時間。詞時間不足時保留整段歌詞與起點。</td>
       </tr>
       <tr>
         <td class="type">Unit</td>
@@ -1017,9 +1017,9 @@
       </tr>
       <tr>
         <td class="type">Unit</td>
-        <td class="function"><code>test_fitTextWithinBounds_when_text_would_overflow_right_edge_then_shifts_it_left</code></td>
+        <td class="function"><code>test_buildScoreSystems_when_lyrics_share_little_beat_space_then_widens_the_measure_within_row_capacity</code></td>
         <td class="io">輸入靠近右界的長歌詞</td>
-        <td class="io">預期向左移動，完整保留在譜面內。</td>
+        <td class="io">預期小節在排寬允許的範圍內加寬，保留歌詞起拍。</td>
       </tr>
       <tr>
         <td class="type">Unit</td>
@@ -1308,7 +1308,7 @@
       </tr>
       <tr>
         <td class="type">E2E</td><td class="file"><code>tests/e2e/audio-studio.spec.ts</code></td>
-        <td class="scope">選檔／鍵盤／拖放／清除；本機試聽不 POST、不自動播放；長檔名不溢出；轉譜中真實滑鼠按住拖曳 1.2 秒，前後跳轉與暫停仍可用。模型 API stub，真實 VexFlow 與 HTMLAudioElement。<code>test_audio_studio_when_phases_advance_then_updates_segments_without_moving_preview</code> 驗證階段依輪詢更新、試聽位置及面板尺寸不變，進度與取消在同一面板內。<code>test_audio_studio_when_viewport_changes_then_keeps_import_and_result_controls_readable</code> 驗證首頁按鈕置中、時間位於進度條下方、結果導覽與 PDF 同列、桌面 Player 同列、樂譜從固定工具列下方捲過，以及 390px／320px 水平捲動不移走控制。失敗重試測項另驗證重新整理後能重選檔案恢復試聽；擷取選檔、處理、失敗、恢復與結果畫面。</td><td class="count">6</td>
+        <td class="scope">選檔／鍵盤／拖放／清除；本機試聽不 POST、不自動播放；長檔名不溢出；轉譜中真實滑鼠按住拖曳 1.2 秒，前後跳轉與暫停仍可用。模型 API stub，真實 VexFlow 與 HTMLAudioElement。<code>test_audio_studio_when_phases_advance_then_updates_segments_without_moving_preview</code> 驗證階段依輪詢更新、試聽位置及面板尺寸不變，進度與取消在同一面板內。<code>test_audio_studio_when_viewport_changes_then_keeps_import_and_result_controls_readable</code> 驗證首頁按鈕置中、時間位於進度條下方、PDF 位於 New Upload 導覽列下方，與播放控制共用樂譜工具列、桌面 Player 同列、樂譜從固定工具列下方捲過，以及 390px／320px 水平捲動不移走控制。失敗重試測項另驗證重新整理後能重選檔案恢復試聽；擷取選檔、處理、失敗、恢復與結果畫面。</td><td class="count">6</td>
         <td class="function"><code>test_audio_studio_when_file_selected_then_previews_locally_and_clears_without_upload</code><br><code>test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_reference_audio</code><br><code>test_audio_studio_when_transcription_fails_then_can_retry_and_cancel</code><br><code>test_audio_studio_when_dragging_during_transcription_then_keeps_preview_interactive</code></td>
         <td class="io">本機 WAV、上傳、工作輪詢、重新整理、原曲前後跳轉、失敗重試與取消、390px 窄螢幕。</td><td class="io">blob 試聽／seek；清除停止播放並恢復入口；正確轉譜結果與雙模式 Player；共用播放控制保留 Score 停止與原曲跳轉；Tempo 不遮住時間。</td>
       </tr>
@@ -1327,8 +1327,8 @@
       <tr>
         <td class="type">Component</td><td class="file"><code>tests/component/PianoScoreSystem.test.ts</code>（新增）</td>
         <td class="scope">匯出歌詞拍點。</td><td class="count">1</td>
-        <td class="function"><code>test_PianoScoreSystem_when_export_has_short_lyric_cues_then_preserves_beat_positions</code></td>
-        <td class="io">第一拍與第三拍的短歌詞。</td><td class="io">PDF 與螢幕的歌詞座標相同。</td>
+        <td class="function"><code>test_PianoScoreSystem_when_a_cue_falls_on_a_bass_attack_or_sustain_then_anchors_to_the_formatted_notes</code></td>
+        <td class="io">落在低音觸鍵與延音期間的歌詞。</td><td class="io">PDF 與螢幕的歌詞座標相同。</td>
       </tr>
       <tr>
         <td class="type">E2E</td><td class="file"><code>tests/e2e/score-pdf.spec.ts</code></td>
@@ -1336,6 +1336,29 @@
         <td class="function"><code>test_scorePdf_when_downloaded_then_exports_all_measures_without_changing_screen_layout</code></td>
         <td class="io">中文曲名、多排樂譜與長歌詞；stub 已完成工作。</td><td class="io">下載換成 G 大調的 PDF，包含升記號、完整排數與嵌入字型，螢幕尺寸不變，移除匯出暫存元件。</td>
       </tr>
+    </tbody>
+  </table>
+  <h2>半拍歌詞編輯</h2>
+  <p>ScoreLyricEditor 元件測試確認正向與反向選取第二小節時的按鈕位置。lyrics-editing 端對端測試涵蓋桌面、平板與手機的工具列、試聽選取小節、編輯期間停用 New Upload，以及離開後恢復 PDF 匯出。</p>
+  <p>元件測試驗證 Link、Unlink 的按鈕文字與操作；端對端測試透過無障礙名稱 Link syllables、Unlink syllables 操作兩顆按鈕。</p>
+  <p>版本相容性的測試同時涵蓋存檔、檢視器與既有中文歌詞。PDF 測試另檢查同行、跨譜行的連字號以及分頁後的歌詞。</p>
+  <table>
+    <thead><tr><th>Type</th><th>File</th><th>Test function</th></tr></thead>
+    <tbody>
+      <tr><td>Component</td><td><code>tests/component/ArrangementGrid.test.ts</code></td><td><code>test_ArrangementGrid_when_lyrics_saved_then_editor_undo_and_pdf_use_same_lyrics</code></td></tr>
+      <tr><td>Component</td><td><code>tests/component/PianoScoreSystem.test.ts</code></td><td><code>test_PianoScoreSystem_when_editing_toggles_then_exposes_eight_anchored_slots_and_restores_reading_lyrics</code><br><code>test_PianoScoreSystem_when_playback_moves_then_highlights_only_the_current_lyric_without_replacing_staves</code></td></tr>
+      <tr><td>Unit</td><td><code>tests/unit/audio-transcription/midiToScore.test.ts</code></td><td><code>test_convertTranscriptionToScore_when_words_share_half_beats_then_preserves_word_boundaries_and_spelling</code><br><code>test_convertTranscriptionToScore_when_vocals_span_pickup_and_irregular_beats_then_aligns_each_word_to_score_beats</code></td></tr>
+      <tr><td>Unit</td><td><code>tests/unit/server/audioScoreJobs.test.ts</code></td><td><code>test_saved_lyrics_survive_restart_and_reject_stale_or_invalid_replacements</code></td></tr>
+      <tr><td>Unit</td><td><code>tests/unit/ui/scorePdfLayout.test.ts</code></td><td><code>test_splitPdfSystem_when_lyrics_span_pages_then_breaks_between_lines_and_preserves_all_content</code></td></tr>
+      <tr><td>Unit</td><td><code>tests/unit/arrangement/lyrics.test.ts</code></td><td><code>normalizes duplicate starts in their original order and skips empty cues</code><br><code>restores the exact spelling and spacing of %s after a split, an independent edit and a reload</code><br><code>can reverse two successive splits in the same word independently</code><br><code>moves a suffix across a bar into an occupied start, preserves selection, and reverses the merge</code><br><code>stops at a neighboring lyric and at the ends of the score</code></td></tr>
+      <tr><td>Component</td><td><code>tests/component/ScoreLyricEditor.test.ts</code></td><td><code>shows eight named counts and discards an untouched empty beat without a change</code><br><code>commits typed lyrics on blur and leaves the Chinese IME in control of Enter</code><br><code>first selects the full moving suffix visibly, then applies the move as one change</code><br><code>focuses a selected phrase arriving from another score system</code><br><code>deleting all text and focusing Save commits the deletion even after the move controls close</code><br><code>keeps the moved selection and controls ready for a second move into an empty beat</code><br><code>drags the selected suffix within the row and cancels a drop outside it</code><br><code>the next tab stop after a selected lyric is its move control</code><br><code>previewing a keyboard move keeps pending typing and selection in the same edit</code></td></tr>
+      <tr><td>E2E</td><td><code>tests/e2e/lyrics-editing.spec.ts</code></td><td><code>test_lyrics_when_edited_then_retries_save_and_reopens_the_same_score</code></td></tr>
+      <tr><td>Unit</td><td><code>tests/unit/arrangement/lyrics.test.ts</code></td><td><code>joins the English words at selected boundaries across empty beats and bars</code><br><code>keeps syllables linked through spelling edits until they are explicitly unlinked</code><br><code>inserting a new lyric or deleting a linked syllable never transfers its relationship to a different neighbor</code><br><code>recognizes legacy separators using both adjacent languages and retains genuine links after editing</code><br><code>compares lyrics by text, beat and effective word boundaries after moving out and back</code><br><code>preserves a literal hyphen when splitting well-known at character %i</code></td></tr>
+      <tr><td>Unit</td><td><code>tests/unit/ui/scorePdfLayout.test.ts</code></td><td><code>test_wrapScoreText_when_lyrics_have_extra_spaces_then_preserves_them_inside_a_line_and_omits_them_at_a_wrap</code></td></tr>
+      <tr><td>Component</td><td><code>tests/component/ScoreLyricEditor.test.ts</code></td><td><code>commits layout on Enter or leaving the row, keeping typing and consecutive moves in place</code><br><code>selects a range by dragging the beat row and applies or removes links only on command</code><br><code>leaving via a beat or range action commits the pending row layout</code><br><code>extends a selection backwards across score systems by keyboard and removes a saved link</code><br><code>on touch a horizontal swipe leaves the range alone and a stationary hold arms the first beat</code><br><code>moving a selection from a field with uncommitted outer spaces preserves the selected syllable</code></td></tr>
+      <tr><td>Component</td><td><code>tests/component/ArrangementGrid.test.ts</code></td><td><code>opening the lyrics editor previews the current playback bar on each visit</code></td></tr>
+      <tr><td>Component</td><td><code>tests/component/PianoScoreSystem.test.ts</code></td><td><code>test_PianoScoreSystem_when_syllables_span_barlines_and_systems_then_each_hyphen_follows_its_left_syllable</code></td></tr>
+      <tr><td>E2E</td><td><code>tests/e2e/lyrics-editing.spec.ts</code></td><td><code>long lyrics reflow after leaving the field and undo restores the original row</code><br><code>dragging beats across a score line links three syllables and reopens them for unlinking</code><br><code>undoing a move across a score line restores the selected syllable and leaves no changes to discard</code><br><code>reflowing an earlier bar keeps a previous syllable move from reclaiming focus</code><br><code>clicking an empty beat in another row keeps the chosen field after a long lyric reflows</code></td></tr>
     </tbody>
   </table>
 </body>

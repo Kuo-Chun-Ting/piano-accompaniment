@@ -1,5 +1,6 @@
 import argparse
 import json
+from math import isfinite
 from pathlib import Path
 from collections.abc import Iterable
 from typing import Protocol
@@ -15,11 +16,18 @@ from opencc import OpenCC
 TRADITIONAL_CHINESE = OpenCC("s2t")
 
 
+class WhisperWord(Protocol):
+    start: float
+    end: float
+    word: str
+
+
 class WhisperSegment(Protocol):
     start: float
     end: float
     text: str
     no_speech_prob: float
+    words: list[WhisperWord] | None
 
 
 def main() -> int:
@@ -42,7 +50,7 @@ def main() -> int:
         temperature=0,
         vad_filter=True,
         vad_parameters={"min_silence_duration_ms": 500},
-        word_timestamps=False,
+        word_timestamps=True,
     )
     result = {
         "language": info.language,
@@ -53,17 +61,24 @@ def main() -> int:
     return 0
 
 
-def build_segments(segments: Iterable[WhisperSegment]) -> list[dict[str, float | str]]:
-    result: list[dict[str, float | str]] = []
+def build_segments(segments: Iterable[WhisperSegment]) -> list[dict]:
+    result = []
     for segment in segments:
         text = TRADITIONAL_CHINESE.convert(" ".join(segment.text.split()))
         if not text or segment.end <= segment.start or segment.no_speech_prob >= 0.6:
             continue
-        result.append({
+        item = {
             "startSeconds": round(segment.start, 3),
             "endSeconds": round(segment.end, 3),
             "text": text,
-        })
+        }
+        if segment.words and all(isfinite(w.start) and isfinite(w.end) for w in segment.words):
+            item["words"] = [{
+                "startSeconds": round(word.start, 3),
+                "endSeconds": round(word.end, 3),
+                "text": TRADITIONAL_CHINESE.convert(word.word),
+            } for word in segment.words]
+        result.append(item)
     return result
 
 

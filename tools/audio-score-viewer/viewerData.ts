@@ -66,6 +66,8 @@ const ScoreMeasureSchema = z.object({
   lyrics: z.array(z.object({
     startBeat: z.number().min(1).max(4.5),
     text: z.string(),
+    joinPrevious: z.string().optional(),
+    wordLink: z.enum(['', '-']).optional(),
   })),
   intensity: z.enum(['soft', 'medium', 'strong']),
   staves: z.array(ScoreStaffSchema).length(2),

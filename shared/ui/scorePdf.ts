@@ -8,13 +8,13 @@ const MARGIN = 40
 const RASTER_SCALE = 3
 
 export async function exportScoreAsPdf(input: ExportScoreAsPdfInput): Promise<void> {
-  const systems = await renderPdfSystems(input.version)
-  if (!systems.length) throw new Error('There are no measures to export.')
   const pdf = new jsPDF({ unit: 'pt', format: 'a4', compress: true })
   pdf.setProperties({ title: input.scoreTitle, creator: 'Piano Accompaniment Studio' })
   const width = pdf.internal.pageSize.getWidth() - MARGIN * 2
   const height = pdf.internal.pageSize.getHeight() - MARGIN * 2 - 20
   const scale = width / PDF_RENDER_WIDTH
+  const systems = await renderPdfSystems(input.version, height / scale)
+  if (!systems.length) throw new Error('There are no measures to export.')
   const heading = renderHeading(input.scoreTitle, input.tempo)
   const heights = systems.map(system => system.height * scale)
   const headingHeight = heading.height / RASTER_SCALE * scale

@@ -21,6 +21,13 @@ export function useAudioScoreWorkspace() {
     } catch { /* Storage may be unavailable in private browsing. */ }
   }
 
+  function setScoreUrl(id?: string) {
+    const url = new URL(window.location.href)
+    if (id) url.searchParams.set('score', id)
+    else url.searchParams.delete('score')
+    window.history.replaceState(window.history.state, '', url)
+  }
+
   function selectFile(value: File | undefined): void {
     if (busy.value || !value) return
     if (!value.name.toLowerCase().endsWith('.wav')) {
@@ -44,6 +51,7 @@ export function useAudioScoreWorkspace() {
       const next = await $fetch<AudioScoreJob>(`/api/audio-scores/${id}`, { signal })
       if (disposed || signal.aborted) return
       job.value = next
+      if (next.status === 'succeeded') setScoreUrl(id)
       error.value = next.error ?? ''
       reconnecting.value = false
       if (next.status === 'running' || next.status === 'uploading') timer = setTimeout(() => void poll(id), 1000)
@@ -55,6 +63,7 @@ export function useAudioScoreWorkspace() {
       if ((cause as { statusCode?: number })?.statusCode === 404) {
         job.value = null
         remember()
+        setScoreUrl()
         reconnecting.value = false
       } else reconnecting.value = true
     }
@@ -102,6 +111,7 @@ export function useAudioScoreWorkspace() {
     clearTimeout(timer)
     request?.abort()
     remember()
+    setScoreUrl()
     job.value = null
     file.value = null
     error.value = ''
@@ -110,7 +120,7 @@ export function useAudioScoreWorkspace() {
 
   onMounted(() => {
     try {
-      const id = sessionStorage.getItem(STORAGE_KEY)
+      const id = new URL(window.location.href).searchParams.get('score') || sessionStorage.getItem(STORAGE_KEY)
       if (id) {
         job.value = { id, title: '', status: 'running', stage: 'starting' }
         void poll(id)

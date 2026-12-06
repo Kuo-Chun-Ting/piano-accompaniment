@@ -3,7 +3,6 @@ import type { ScoreMeasure } from '../../../shared/arrangement/types'
 import type { PlaybackPosition } from '../../../shared/audio/playbackSchedule'
 import {
   buildScoreSystems,
-  fitTextWithinBounds,
   getScoreSystemMeasureWidths,
   getScoreSystemProgress,
   getScoreSystemSeekTarget,
@@ -177,12 +176,18 @@ test('test_getScoreSystemMeasureWidths_when_non_final_system_wraps_early_then_fi
   expect(widths.reduce((total, width) => total + width, 0)).toBe(1000)
 })
 
-test('test_fitTextWithinBounds_when_text_would_overflow_right_edge_then_shifts_it_left', () => {
-  // Arrange & Act
-  const x = fitTextWithinBounds(900, 280, 40, 1000)
+test('test_buildScoreSystems_when_lyrics_share_little_beat_space_then_widens_the_measure_within_row_capacity', () => {
+  // Arrange
+  const measures = Array.from({ length: 4 }, (_, index) => buildMeasure(index))
+  measures[0]!.lyrics = [{ startBeat: 4.5, text: '我們在最後半拍唱一整段歌詞' }]
+
+  // Act
+  const screen = buildScoreSystems(measures)
+  const printed = buildScoreSystems(measures, 3)
 
   // Assert
-  expect(x).toBe(720)
+  expect(screen[0]!.measureLayoutUnits).toEqual([4])
+  expect(printed[0]!.measureLayoutUnits).toEqual([3])
 })
 
 test('test_getScoreSystemProgress_when_position_is_inside_system_then_returns_relative_progress', () => {

@@ -1,7 +1,7 @@
 // @vitest-environment nuxt
 import { beforeEach, expect, test, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import ArrangementGrid from '../../components/ArrangementGrid.vue'
 import type { ArrangementSet, ScoreMeasure, ScoreMetadata } from '../../shared/arrangement/types'
 
@@ -255,3 +255,41 @@ function buildScoreMeasure(index: number): ScoreMeasure {
 function buildScoreMetadata(): ScoreMetadata {
   return { title: 'Fixture Song', tempo: 72 }
 }
+
+test('test_ArrangementGrid_when_lyrics_saved_then_editor_undo_and_pdf_use_same_lyrics', async () => {
+  const saveLyrics = vi.fn().mockResolvedValue(undefined)
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveLyrics },
+    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version','editingLyrics','draftLyrics'], template: '<div />' } } },
+  })
+  const sheet = wrapper.getComponent({name: 'PianoScore'})
+  await wrapper.get('[aria-label="Edit lyrics"]').trigger('click')
+  const edited = sheet.props('draftLyrics').map(() => [{startBeat: 1.5, text: '陪你'}])
+  sheet.vm.$emit('changeLyrics', edited)
+  await nextTick()
+  await wrapper.get('[aria-label="Undo lyric edit"]').trigger('click')
+  expect(sheet.props('draftLyrics')).not.toEqual(edited)
+  await wrapper.get('[aria-label="Redo lyric edit"]').trigger('click')
+  await wrapper.get('[aria-label="Save lyrics"]').trigger('click')
+  expect(saveLyrics).toHaveBeenCalledWith(edited)
+  await wrapper.get('[aria-label="Export score as PDF"]').trigger('click')
+  await vi.waitFor(() => expect(exportPdf).toHaveBeenCalled())
+  expect(exportPdf.mock.calls[0][0].version.measures[0].lyrics).toEqual(edited[0])
+})
+
+test('opening the lyrics editor previews the current playback bar on each visit', async () => {
+  const playback = mockUsePianoPlayback()
+  playback.position.value.measureIndex = 1
+  playback.position.value.elapsedSeconds = 4
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveLyrics: vi.fn() },
+    global: { stubs: { PianoScore: true } },
+  })
+  await wrapper.get('[aria-label="Edit lyrics"]').trigger('click')
+  expect(wrapper.find('[aria-label="Replay bar 2"]').exists()).toBe(true)
+  await wrapper.get('.score-actions button:nth-child(3)').trigger('click')
+  playback.position.value.measureIndex = 0
+  playback.position.value.elapsedSeconds = 0
+  await wrapper.get('[aria-label="Edit lyrics"]').trigger('click')
+  expect(wrapper.find('[aria-label="Replay bar 1"]').exists()).toBe(true)
+})

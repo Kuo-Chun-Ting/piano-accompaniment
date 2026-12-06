@@ -180,14 +180,12 @@ test('generated audio score renders and plays with existing controls', async ({ 
   await expect(sourceMenu).toContainText('Original Piano')
 
   const firstSystem = page.locator('.system-row').first()
-  const firstSystemBounds = await firstSystem.boundingBox()
-  expect(firstSystemBounds).not.toBeNull()
-  await firstSystem.click({
-    position: {
-      x: firstSystemBounds!.width * 0.125,
-      y: 120,
-    },
+  const firstMeasureMidpoint = await firstSystem.evaluate(row => {
+    const barlines = [...row.querySelectorAll<SVGGraphicsElement>('.vf-stavebarline')]
+    const positions = [...new Set(barlines.map(barline => barline.getBBox().x))].sort((a, b) => a - b)
+    return (positions[0]! + positions[1]!) / 2
   })
+  await firstSystem.click({ position: { x: firstMeasureMidpoint, y: 120 } })
   if (!suppliedViewerPath) {
     const clickedReferenceSeconds = await page.evaluate(() =>
       (Reflect.get(globalThis, '__referenceAudio') as { currentTime: number }).currentTime)
