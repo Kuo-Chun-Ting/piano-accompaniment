@@ -1,0 +1,134 @@
+name: Publish and deploy piano-accompaniment
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/kuo-chun-ting/piano-accompaniment:${{ github.sha }}
+  RESOURCE_GROUP: DefaultResourceGroup-EA
+  CONTAINER_APP: piano-accompaniment
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx nuxt prepare
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
+  publish:
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=min
+
+  deploy:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: piano-accompaniment-azure
+      cancel-in-progress: false
+    steps:
+      - name: Check Azure configuration and main branch
+        id: target
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          if [[ -z "$AZURE_CLIENT_ID$AZURE_TENANT_ID$AZURE_SUBSCRIPTION_ID" ]]; then
+            echo "Image published. Azure deployment is not configured." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          : "${AZURE_CLIENT_ID:?Missing AZURE_CLIENT_ID}"
+          : "${AZURE_TENANT_ID:?Missing AZURE_TENANT_ID}"
+          : "${AZURE_SUBSCRIPTION_ID:?Missing AZURE_SUBSCRIPTION_ID}"
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$head_sha" == "$GITHUB_SHA" ]]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Image published. A newer commit is on main, so deployment was skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: azure/login@v2
+        if: steps.target.outputs.deploy == 'true'
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Update Azure Container App
+        if: steps.target.outputs.deploy == 'true'
+        run: |
+          az containerapp update \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "$CONTAINER_APP" \
+            --image "$IMAGE" \
+            --cpu 4 --memory 8Gi \
+            --min-replicas 0 --max-replicas 1 \
+            --output none
+
+      - name: Wait for the published image to be ready
+        if: steps.target.outputs.deploy == 'true'
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          app=(--resource-group "$RESOURCE_GROUP" --name "$CONTAINER_APP")
+          while true; do
+            state=$(az containerapp show "${app[@]}" --query properties --output json)
+            latest=$(jq -r '.latestRevisionName // empty' <<< "$state")
+            ready=$(jq -r '.latestReadyRevisionName // empty' <<< "$state")
+            if [[ -n "$latest" ]]; then
+              revision=$(az containerapp revision show "${app[@]}" --revision "$latest" --query properties --output json)
+              image=$(jq -r '.template.containers[0].image' <<< "$revision")
+              provisioning=$(jq -r '.provisioningState' <<< "$revision")
+              echo "Latest: $latest ($image, $provisioning). Ready: $ready"
+              if [[ "$image" == "$IMAGE" ]]; then
+                if [[ "$provisioning" == "Failed" || $(jq -r '.runningState' <<< "$revision") == "Failed" ]]; then
+                  echo "::error::Azure reported a failed revision: $latest"
+                  exit 1
+                fi
+                if [[ "$latest" == "$ready" && "$provisioning" == "Provisioned" ]]; then
+                  echo "Ready: $latest ($IMAGE)" >> "$GITHUB_STEP_SUMMARY"
+                  exit 0
+                fi
+              fi
+            fi
+            sleep 15
+          done

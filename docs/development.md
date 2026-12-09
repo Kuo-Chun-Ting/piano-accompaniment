@@ -1,5 +1,29 @@
 # Development Guide
 
+## Deploy the Azure demo
+
+Push to `main` to run tests and publish the Linux amd64 image to GHCR. The [deployment workflow](../.github/workflows/deploy.yml) tags the image with the full commit SHA. With all three Azure secrets unset, it stops after publishing.
+
+Before enabling deployment for the first time:
+
+1. Open the existing `piano-accompaniment` Container App in `DefaultResourceGroup-EA`. Use single revision mode and external HTTPS ingress. Change the Quickstart target port from 80 to **3200** when switching to the real image; this app-wide change can briefly interrupt the sample site.
+2. After the first publish, confirm the package is **Private** in [GitHub Packages](https://github.com/Kuo-Chun-Ting?tab=packages).
+   Create a [personal access token (classic)](https://github.com/settings/tokens/new) with only `read:packages`. Set a custom expiry one year from today and a reminder before it expires. This scope covers all packages the account can read. In the Container App's registry settings, enter `ghcr.io`, your GitHub username and the token as the password. [Azure GHCR setup](https://learn.microsoft.com/en-us/azure/container-apps/github-actions#deploy-images-from-non-acr-registries)
+3. Grant the deployment identity permission to update this app and read its revisions. Configure its GitHub federated credential for the `main` branch of this repo. Set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` in [Actions secrets](https://github.com/Kuo-Chun-Ting/piano-accompaniment/settings/secrets/actions). Run the workflow on `main` or push the next commit. [Azure OIDC setup](https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect)
+
+After the revision is ready, open the public Application URL on a phone, upload a WAV of up to one minute, play the score and download its PDF. Record the cold-start and transcription times separately.
+
+Before the pull token expires, create a separate token with the same settings and update the `ghcr.io` password in Azure. Deploy a newly published image and confirm its revision is ready and the site opens. Then revoke the old token in GitHub.
+
+To roll back, revert the faulty commit on `main` and push. For immediate recovery, redeploy the full SHA from a previously successful deploy in [Actions](https://github.com/Kuo-Chun-Ting/piano-accompaniment/actions):
+
+```bash
+az containerapp update -g DefaultResourceGroup-EA -n piano-accompaniment \
+  --image "ghcr.io/kuo-chun-ting/piano-accompaniment:<previous-successful-sha>"
+```
+
+Verify that revision is ready. The next deployment follows `main`; rerunning an older workflow skips deployment when its SHA differs from `main`.
+
 ## Models
 
 Docker downloads missing models into the `audio-score-models` volume before starting Nuxt. No host model directory or API key is needed. `AUDIO_SCORE_MODELS_DIR` is no longer used by Compose; existing host model files are left untouched.
