@@ -60,26 +60,29 @@ function emitTempoWhileTyping(event: Event): void {
   display: flex;
   min-height: 32px;
   align-items: center;
-  gap: 6px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  padding: 0 4px;
+  gap: 4px;
+  border-radius: 16px;
+  background: var(--fill);
+  padding: 0 12px 0 8px;
 }
 .tempo-control > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.tempo-control:focus-within { outline: 2px solid #007aff; outline-offset: 2px; background: #fff; }
+.tempo-control:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tempo-number {
-  width: 38px;
+  width: 30px;
+  appearance: textfield;
   border: 0;
   outline: 0;
   background: transparent;
-  color: #1d1d1f;
+  color: var(--label);
   padding: 0;
   text-align: right;
   font: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
-.tempo-control > span { color: #6e6e73; font-size: 11px; }
+.tempo-control > span { color: var(--label-2); font-size: 12px; }
 input:disabled { cursor: wait; opacity: .55; }
+.tempo-number::-webkit-inner-spin-button,
+.tempo-number::-webkit-outer-spin-button { margin: 0; appearance: none; }
 </style>

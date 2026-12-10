@@ -1308,8 +1308,8 @@
       </tr>
       <tr>
         <td class="type">E2E</td><td class="file"><code>tests/e2e/audio-studio.spec.ts</code></td>
-        <td class="scope">選檔／鍵盤／拖放／清除；本機試聽不 POST、不自動播放；長檔名不溢出；轉譜中真實滑鼠按住拖曳 1.2 秒，前後跳轉與暫停仍可用。模型 API stub，真實 VexFlow 與 HTMLAudioElement。<code>test_audio_studio_when_phases_advance_then_updates_segments_without_moving_preview</code> 驗證階段依輪詢更新、試聽位置及面板尺寸不變，進度與取消在同一面板內。<code>test_audio_studio_when_viewport_changes_then_keeps_import_and_result_controls_readable</code> 驗證首頁按鈕置中、時間位於進度條下方、PDF 位於 New Upload 導覽列下方，與播放控制共用樂譜工具列、桌面 Player 同列、樂譜從固定工具列下方捲過，以及 390px／320px 水平捲動不移走控制。失敗重試測項另驗證重新整理後能重選檔案恢復試聽；擷取選檔、處理、失敗、恢復與結果畫面。</td><td class="count">6</td>
-        <td class="function"><code>test_audio_studio_when_file_selected_then_previews_locally_and_clears_without_upload</code><br><code>test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_reference_audio</code><br><code>test_audio_studio_when_transcription_fails_then_can_retry_and_cancel</code><br><code>test_audio_studio_when_dragging_during_transcription_then_keeps_preview_interactive</code></td>
+        <td class="scope">選檔／鍵盤／拖放／清除；本機試聽不 POST、不自動播放；長檔名不溢出；轉譜中真實滑鼠按住拖曳 1.2 秒，前後跳轉與暫停仍可用。模型 API stub，真實 VexFlow 與 HTMLAudioElement。<code>test_audio_studio_when_phases_advance_then_updates_segments_without_moving_preview</code> 驗證階段依輪詢更新、試聽位置及面板尺寸不變，進度與取消在同一面板內。<code>test_audio_studio_when_viewport_changes_then_keeps_import_and_result_controls_readable</code> 驗證首頁按鈕置中、時間位於進度條下方、PDF 位於 New Upload 導覽列下方，與播放控制共用樂譜工具列、桌面 Player 同列、樂譜從固定工具列下方捲過，以及 390px／320px 水平捲動不移走控制。失敗重試測項另驗證重新整理後能重選檔案恢復試聽；擷取選檔、處理、失敗、恢復與結果畫面。選檔後上傳區音符與標頭 icon 同色，試聽 Play 與移除按鈕同為次要樣式，只有 Transcribe 使用強調色。</td><td class="count">7</td>
+        <td class="function"><code>test_audio_studio_when_file_selected_then_previews_locally_and_clears_without_upload</code><br><code>test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_reference_audio</code><br><code>test_audio_studio_when_transcription_fails_then_can_retry_and_cancel</code><br><code>test_audio_studio_when_dragging_during_transcription_then_keeps_preview_interactive</code><br><code>test_audio_studio_when_file_selected_then_brand_icon_matches_toolbar_and_only_transcribe_is_accented</code></td>
         <td class="io">本機 WAV、上傳、工作輪詢、重新整理、原曲前後跳轉、失敗重試與取消、390px 窄螢幕。</td><td class="io">blob 試聽／seek；清除停止播放並恢復入口；正確轉譜結果與雙模式 Player；共用播放控制保留 Score 停止與原曲跳轉；Tempo 不遮住時間。</td>
       </tr>
       <tr>
@@ -1318,6 +1318,21 @@
         <td class="function"><code>test_ProductIcon_when_toolbar_and_upload_render_then_share_icon_source</code></td>
         <td class="io">標頭、音訊上傳區。</td><td class="io">兩處使用同一 ProductIcon 元件，SVG 比例相同，裝飾圖示不重複朗讀。</td>
       </tr>
+      <tr><td class="type">Unit</td><td class="file"><code>tests/unit/ui/appearance.test.ts</code></td>
+        <td class="scope">深淺模式的決定與切換後要儲存的值。</td><td class="count">4</td>
+        <td class="function"><code>test_resolveAppearance_when_choice_is_stored_then_uses_stored_choice</code><br><code>test_resolveAppearance_when_stored_value_is_invalid_then_uses_system</code><br><code>test_toggleAppearance_when_result_differs_from_system_then_returns_value_to_store</code><br><code>test_toggleAppearance_when_result_matches_system_then_returns_null</code></td>
+        <td class="io">已存值（合法、不合法、無）與系統深淺。</td>
+        <td class="io">有合法存值就用它，否則跟系統；切換結果和系統相同時回傳 null。</td></tr>
+      <tr><td class="type">Component</td><td class="file"><code>tests/component/AppearanceToggle.test.ts</code></td>
+        <td class="scope">標題列深淺模式按鈕。stub <code>matchMedia</code>。</td><td class="count">3</td>
+        <td class="function"><code>test_AppearanceToggle_when_system_is_dark_and_nothing_stored_then_offers_light_mode</code><br><code>test_AppearanceToggle_when_system_is_light_and_clicked_then_switches_to_dark_and_remembers</code><br><code>test_AppearanceToggle_when_dark_is_stored_on_light_system_and_clicked_then_follows_system_again</code></td>
+        <td class="io">系統深色無存值；系統淺色點擊；已存 dark、系統淺色點擊。</td>
+        <td class="io">按鈕標籤對應下一個模式；和系統不同時寫入 <code>appearance</code> 與 <code>data-theme</code>，相同時兩者都清除。</td></tr>
+      <tr><td class="type">E2E</td><td class="file"><code>tests/e2e/appearance.spec.ts</code></td>
+        <td class="scope">深淺模式切換、重新整理不閃爍、回到跟系統。</td><td class="count">1</td>
+        <td class="function"><code>test_appearance_when_toggled_then_persists_without_flash_and_returns_to_system</code></td>
+        <td class="io">系統淺色；切到深色、重新整理（domcontentloaded）、再切回淺色。</td>
+        <td class="io">背景依序為 <code>rgb(242, 242, 247)</code>、<code>rgb(0, 0, 0)</code>、重新整理後立即仍為黑色、回到淺色；<code>data-theme</code> 與 storage 清除。</td></tr>
       <tr>
         <td class="type">Unit</td><td class="file"><code>tests/unit/ui/scoreSystems.test.ts</code>（新增）</td>
         <td class="scope">PDF 三單位排寬。</td><td class="count">1</td>

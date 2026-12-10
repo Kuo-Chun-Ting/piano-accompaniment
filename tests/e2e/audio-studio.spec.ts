@@ -342,3 +342,31 @@ test('test_audio_studio_when_viewport_changes_then_keeps_import_and_result_contr
   await expect(page.getByRole('button', { name: 'Transcribe', exact: true })).toBeDisabled()
   await page.screenshot({ path: testInfo.outputPath('home-mobile.png') })
 })
+
+test('test_audio_studio_when_file_selected_then_brand_icon_matches_toolbar_and_only_transcribe_is_accented', async ({ page }) => {
+  // Arrange
+  await page.goto('/')
+  await page.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
+  const chooserPromise = page.waitForEvent('filechooser')
+  await page.locator('.file-picker').click()
+  await (await chooserPromise).setFiles({ name: 'take.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(4) })
+  const preview = page.getByRole('region', { name: 'Audio preview' })
+  await expect(preview.getByRole('button', { name: 'Play', exact: true })).toBeEnabled()
+
+  // Act
+  const colors = await page.evaluate(() => {
+    const style = (selector: string) => getComputedStyle(document.querySelector(selector)!)
+    return {
+      toolbarIcon: style('.studio-toolbar .app-icon').color,
+      uploadIcon: style('.note-icon').color,
+      play: style('.audio-preview .play').backgroundColor,
+      remove: style('.remove-file').backgroundColor,
+      transcribe: style('.primary').backgroundColor,
+    }
+  })
+
+  // Assert
+  expect(colors.uploadIcon).toBe(colors.toolbarIcon)
+  expect(colors.play).toBe(colors.remove)
+  expect(colors.play).not.toBe(colors.transcribe)
+})

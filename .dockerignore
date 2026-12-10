@@ -5,6 +5,8 @@
 !package.json
 !package-lock.json
 !app.vue
+!assets/
+!assets/**
 !nuxt.config.ts
 !tsconfig.json
 !components/

@@ -76,5 +76,8 @@ function onError(): void {
 <style scoped>
 .audio-preview { width: 100%; margin: 16px auto 0; }
 audio { display: none; }
-p { color: #b42318; font-size: 12px; line-height: 1.5; margin: 10px 0 0; }
+/* Transcribe is the primary action on this card; preview playback stays secondary. */
+.audio-preview :deep(.transport .play) { background: var(--fill); color: var(--label); }
+.audio-preview :deep(.transport .play:not(:disabled):hover) { background: var(--fill-2); }
+p { color: var(--danger); font-size: 12px; line-height: 1.5; margin: 10px 0 0; }
 </style>

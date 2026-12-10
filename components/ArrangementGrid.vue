@@ -282,7 +282,7 @@ async function handleExportPdf(): Promise<void> {
               aria-label="Playback source menu"
             >
               <summary aria-label="Playback source">{{ playbackSourceLabel }}</summary>
-              <div class="playback-source-options" role="menu">
+              <div class="playback-source-options glass" role="menu">
                 <button
                   type="button"
                   role="menuitemradio"
@@ -401,12 +401,12 @@ async function handleExportPdf(): Promise<void> {
   min-height: 40px;
   align-items: center;
   justify-content: space-between;
-  padding: 0 0 14px;
+  padding: 4px 4px 14px;
 }
-.score-toolbar strong { font-weight: 620; }
-.score-actions { display: flex; flex: none; align-items: center; gap: 2px; padding-left: 8px; border-left: 1px solid #d4d4d8; }
-.score-actions .save-lyrics { background: #27272a; color: white; }
-.score-actions .save-lyrics:not(:disabled):hover { background: #37373a; }
+.score-toolbar strong { font-weight: 600; }
+.score-actions { display: flex; flex: none; align-items: center; gap: 2px; padding-left: 10px; border-left: 1px solid var(--separator); }
+.score-actions .save-lyrics { padding: 0 14px; border-radius: 16px; background: var(--accent-fill); color: #fff; font-weight: 600; }
+.score-actions .save-lyrics:not(:disabled):hover { background: var(--accent-fill-hover); }
 .replay-bar { white-space: nowrap; }
 .tool-button {
   position: relative;
@@ -414,26 +414,26 @@ async function handleExportPdf(): Promise<void> {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 36px;
-  padding: 0 8px;
+  min-height: 32px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 16px;
   background: transparent;
-  color: #1d1d1f;
+  color: var(--label);
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   cursor: pointer;
 }
-.tool-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.tool-button:not(:disabled):hover { background: #0000000b; }
+.tool-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tool-button:not(:disabled):hover { background: var(--fill); }
 .tool-button:disabled { opacity: .4; cursor: default; }
-.tool-button.history { width: 32px; font-size: 18px; }
-.tool-button.export { width: 36px; }
+.tool-button.history { width: 32px; padding: 0; font-size: 18px; }
+.tool-button.export { width: 32px; padding: 0; }
 .pdf-spinner { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .pdf-spinner { animation: none; } }
-.score-controls.editing-controls { outline: 1px solid #1269b2; }
-.edit-mode { color: #145c9e; font-size: 13px; }
+.score-controls.editing-controls { box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 2px var(--accent), var(--glass-shadow); }
+.edit-mode { color: var(--accent); font-size: 13px; font-weight: 600; }
 .score-controls {
   position: sticky;
   top: 12px;
@@ -443,37 +443,38 @@ async function handleExportPdf(): Promise<void> {
   flex-shrink: 0;
   box-sizing: border-box;
   width: min(100%, 1040px);
-  min-height: 58px;
+  min-height: 56px;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   margin: 0 auto 20px;
-  padding: 12px 18px;
+  padding: 10px 12px;
+  border-radius: 28px;
 }
 .version-switcher {
   display: flex;
   gap: 2px;
-  padding: 3px;
-  border-radius: 7px;
-  background: #e7e7ea;
+  padding: 2px;
+  border-radius: 16px;
+  background: var(--fill);
 }
 .version-switcher button {
-  height: 30px;
+  height: 28px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 14px;
   padding: 0 12px;
   background: transparent;
-  color: #636366;
+  color: var(--label-2);
   font: inherit;
-  font-size: .74rem;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
-.version-switcher button.active { background: #fff; color: #1d1d1f; box-shadow: 0 1px 3px rgba(0, 0, 0, .14); }
+.version-switcher button.active { background: var(--card); color: var(--label); box-shadow: 0 1px 3px #00000024; }
 .version-switcher button:focus-visible,
 .playback-source-menu summary:focus-visible,
 .playback-source-options button:focus-visible,
 .tool-button:focus-visible {
-  outline: 2px solid #007aff;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .player-controls {
@@ -481,22 +482,22 @@ async function handleExportPdf(): Promise<void> {
   flex: 1;
   min-width: 0;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
 }
 .score-playback { flex: 1; }
 .playback-source-menu,
 .playback-source-label {
   position: relative;
   flex-shrink: 0;
-  color: #3a3a3c;
-  font-size: 12px;
+  color: var(--label);
+  font-size: 13px;
   line-height: 18px;
 }
+.playback-source-label { padding: 0 4px; color: var(--label-2); }
 .playback-source-menu summary {
-  border: 1px solid #00000010;
-  border-radius: 8px;
-  padding: 6px 28px 6px 10px;
-  background: #ffffff80;
+  border-radius: 16px;
+  padding: 7px 28px 7px 12px;
+  background: var(--fill);
   cursor: pointer;
   list-style: none;
 }
@@ -504,61 +505,60 @@ async function handleExportPdf(): Promise<void> {
 .playback-source-menu summary::after {
   position: absolute;
   top: 12px;
-  right: 12px;
+  right: 13px;
   width: 5px;
   height: 5px;
-  border: solid currentColor;
+  border: solid var(--label-2);
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
   content: '';
 }
-.playback-source-menu summary:hover { background: rgba(0,0,0,.055); color: #1d1d1f; }
+.playback-source-menu summary:hover { background: var(--fill-2); }
 .playback-source-options {
   position: absolute;
   z-index: 20;
-  top: calc(100% + 5px);
+  top: calc(100% + 8px);
   left: 50%;
   display: grid;
   width: max-content;
-  min-width: 150px;
+  min-width: 170px;
   gap: 2px;
-  border: 1px solid rgba(0,0,0,.1);
-  border-radius: 9px;
-  background: rgba(250,250,252,.98);
-  padding: 4px;
-  box-shadow: 0 8px 24px rgba(0,0,0,.16);
+  border-radius: 14px;
+  background: var(--menu-bg);
+  padding: 5px;
   transform: translateX(-50%);
 }
 .playback-source-options button {
   display: grid;
-  height: 30px;
-  grid-template-columns: 16px 1fr;
+  height: 32px;
+  grid-template-columns: 18px 1fr;
   align-items: center;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
-  padding: 0 10px 0 6px;
-  color: #1d1d1f;
+  padding: 0 10px 0 8px;
+  color: var(--label);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
-.playback-source-options button:hover { background: #e8e8ed; }
+.playback-source-options button span { color: var(--accent); font-weight: 600; }
+.playback-source-options button:hover { background: var(--fill); }
 .blocking,
 .playback-error {
   margin: 0;
-  border-radius: 9px;
-  background: #fff0ed;
-  color: #b23c2f;
+  border-radius: 12px;
+  background: var(--danger-bg);
+  color: var(--danger);
   padding: 10px 12px;
-  font-size: .8rem;
+  font-size: 13px;
 }
 .blocking p { margin: 0; }
-.loading { color: #6e6e73; }
+.loading { color: var(--label-2); }
 .score-stage { flex: 1; min-height: 0; overflow: auto; padding: 12px 12px 24px; }
-.score-stage :deep(.score-sheet) { box-shadow: 0 2px 16px #00000008; }
+.score-stage :deep(.score-sheet) { border-radius: 4px; box-shadow: var(--paper-shadow); }
 @media (max-width: 860px) {
-  .editing-controls { flex-wrap: wrap; gap: 8px; }
+  .editing-controls { flex-wrap: wrap; gap: 8px; border-radius: 24px; }
   .editing-controls .edit-mode { order: -2; }
   .editing-controls .score-actions { order: -1; margin-left: auto; border: 0; }
   .editing-controls .player-controls { flex-basis: 100%; }
@@ -569,20 +569,20 @@ async function handleExportPdf(): Promise<void> {
   .editing-controls .player-controls { grid-column: span 2; }
 }
 @media (max-width: 620px) {
-  .score-controls { left: 0; flex-wrap: wrap; gap: 10px; padding: 12px; }
+  .score-controls { left: 0; flex-wrap: wrap; gap: 8px; padding: 12px; border-radius: 24px; }
   .player-controls { display: contents; }
   .score-playback { flex-basis: 100%; }
   .editing-controls :deep(.tempo-control) { margin-left: auto; }
-  .score-controls:not(.editing-controls) .score-actions { margin-left: auto; }
+  .score-controls:not(.editing-controls) .score-actions { margin-left: auto; padding-left: 0; border: 0; }
+  .score-controls:not(.editing-controls) .score-actions .tool-button:not(.export) { width: 32px; padding: 0; font-size: 0; gap: 0; }
+  .playback-source-menu summary { padding-left: 10px; padding-right: 24px; }
+  .playback-source-menu summary::after { right: 10px; }
   .playback-source-options { left: 0; transform: none; }
   .version-switcher { flex-basis: 100%; }
   .score-stage { padding: 12px 0 16px; }
 }
-@media (prefers-reduced-transparency: reduce) {
-  .playback-source-menu summary { background: #fff; }
-}
 @media (prefers-contrast: more) {
-  .tool-button, .playback-source-menu summary { border-color: #636368; background: #fff; }
+  .tool-button, .playback-source-menu summary { box-shadow: inset 0 0 0 1px var(--glass-rim); }
 }
 </style>
 

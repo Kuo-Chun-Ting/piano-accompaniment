@@ -260,7 +260,7 @@ function isVisible(element: HTMLElement): boolean {
   height: 2px;
   background: linear-gradient(
     to right,
-    #1d1d1f var(--system-progress),
+    var(--accent) var(--system-progress),
     #d7d7dc var(--system-progress)
   );
 }
@@ -270,18 +270,18 @@ function isVisible(element: HTMLElement): boolean {
   margin-top: -4px;
   border: 2px solid #fff;
   border-radius: 50%;
-  background: #1d1d1f;
+  background: var(--accent);
   box-shadow: 0 1px 3px rgba(0, 0, 0, .28);
   appearance: none;
 }
 .system-progress::-moz-range-track { height: 2px; background: #d7d7dc; }
-.system-progress::-moz-range-progress { height: 2px; background: #1d1d1f; }
+.system-progress::-moz-range-progress { height: 2px; background: var(--accent); }
 .system-progress::-moz-range-thumb {
   width: 8px;
   height: 8px;
   border: 2px solid #fff;
   border-radius: 50%;
-  background: #1d1d1f;
+  background: var(--accent);
 }
 @media (max-width: 620px) {
   .score-sheet { min-width: 720px; padding: 24px 22px 32px; }

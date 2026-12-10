@@ -28,9 +28,9 @@ const chart: ScoreMetadata = {
 
 <style>
 :root {
-  color-scheme: light;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  font-family: var(--font);
 }
+body { background: var(--bg); color: var(--label); }
 html,
 body,
 #app,

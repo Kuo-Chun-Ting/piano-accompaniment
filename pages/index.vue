@@ -11,13 +11,13 @@
 :global(html),
 :global(body) {
   margin: 0;
+  background: var(--bg);
 }
 .app-shell {
   min-height: 100vh;
-  background: linear-gradient(125deg, #f3f3f5 12%, #e5e7eb 48%, #f4f3f1 88%);
-  background-attachment: fixed;
-  color: #1d1d1f;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", sans-serif;
+  background: var(--bg);
+  color: var(--label);
+  font-family: var(--font);
   -webkit-font-smoothing: antialiased;
 }
 .app-shell,
