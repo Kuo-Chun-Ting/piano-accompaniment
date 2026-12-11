@@ -1,33 +1,30 @@
-import { expect, test } from '@playwright/test'
-import { buildAudioScoreFixture } from '../fixtures/audioScore'
+import { expect, test, type Page } from '@playwright/test'
+import { buildAudioScoreFixture, buildAudioWavFixture } from '../fixtures/audioScore'
 import type { ScoreLyricCue } from '../../shared/arrangement/types'
 
-test('test_lyrics_when_edited_then_retries_save_and_reopens_the_same_score', async ({ page }) => {
+// The browser saves a score only together with its original audio.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/piano.wav', route => route.fulfill({ contentType: 'audio/wav', body: buildAudioWavFixture(1) }))
+})
+
+test('test_lyrics_when_edited_then_retries_save_keeps_draft_and_reopens_from_browser', async ({ page }) => {
+  // Arrange: the server only hands over the finished transcription once.
   const result = buildAudioScoreFixture()
   result.version.measures[0]!.lyrics = [{startBeat: 1, text: '我想陪你'}]
-  let revision = 0
-  let failFirstSave = true
-  await page.route('**/api/audio-scores/lyric-test', route => route.fulfill({ json: {
-    id: 'lyric-test', status: 'succeeded', title: result.title, result, lyricsRevision: revision,
-  } }))
-  await page.route('**/api/audio-scores/lyric-test/lyrics', route => {
-    if (failFirstSave) {
-      failFirstSave = false
-      return route.fulfill({status: 503, json: {message: 'Could not save lyrics. Try again.'}})
-    }
-    const body = route.request().postDataJSON() as {lyrics: ScoreLyricCue[][], revision: number}
-    expect(body.revision).toBe(0)
-    for (const [i, measure] of result.version.measures.entries()) measure.lyrics = body.lyrics[i]!
-    return route.fulfill({json: {revision: ++revision}})
+  let jobRequests = 0
+  await page.route('**/api/audio-scores/lyric-test', route => {
+    if (route.request().method() === 'GET') jobRequests++
+    return route.fulfill({ json: { id: 'lyric-test', status: 'succeeded', title: result.title, result } })
   })
-
   await page.goto('/?score=lyric-test')
   await page.getByRole('button', {name: 'Edit lyrics', exact: true}).click()
   const count = page.getByRole('button', {name: 'Bar 1, beat 1.5', exact: true})
   await count.click()
   const field = page.getByRole('textbox', {name: 'Lyrics for bar 1, beat 1.5', exact: true})
   await field.fill('走過')
-  // Clicking Save directly must include the text that still has keyboard focus.
+  await failNextSave(page)
+
+  // Act & Assert: clicking Save directly must include the text that still has keyboard focus.
   await page.getByRole('button', {name: 'Save lyrics'}).click()
   await expect(page.getByRole('alert')).toContainText('Could not save')
   await expect(field).toHaveText('走過')
@@ -35,11 +32,16 @@ test('test_lyrics_when_edited_then_retries_save_and_reopens_the_same_score', asy
   await expect(count).toHaveCount(0)
   const sung = page.locator('.vf-lyric-cue[data-measure-index="0"][data-beat="1.5"]')
   await expect(sung).toContainText('走過')
+
+  // Act & Assert: unsaved edits come back after a reload, without asking the server again.
   await page.reload()
   await expect(sung).toContainText('走過')
   await page.getByRole('button', {name: 'Edit lyrics', exact: true}).click()
   await count.click()
+  // The field still has focus: text being typed is kept too.
   await field.fill('暫時')
+  await page.reload()
+  await expect(field).toHaveText('暫時')
   const cancel = page.getByRole('button', {name: 'Cancel', exact: true})
   page.once('dialog', dialog => dialog.dismiss())
   await cancel.click()
@@ -47,8 +49,22 @@ test('test_lyrics_when_edited_then_retries_save_and_reopens_the_same_score', asy
   page.once('dialog', dialog => dialog.accept())
   await cancel.click()
   await expect(sung).toContainText('走過')
-  expect(revision).toBe(1)
+  await page.reload()
+  await expect(page.getByRole('button', {name: 'Edit lyrics', exact: true})).toBeVisible()
+  expect(jobRequests).toBe(1)
 })
+
+/** Makes the next Save's IndexedDB write throw, the way a broken browser store would; draft autosaves still pass. */
+async function failNextSave(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, value: { revision?: number }, key?: IDBValidKey) {
+      if (!value?.revision) return put.call(this, value, key)
+      IDBObjectStore.prototype.put = put
+      throw new DOMException('Write failed.', 'UnknownError')
+    }
+  })
+}
 
 test('long lyrics reflow after leaving the field and undo restores the original row', async ({ page }) => {
   const result = buildAudioScoreFixture()
@@ -75,15 +91,9 @@ test('dragging beats across a score line links three syllables and reopens them 
   const result = buildAudioScoreFixture()
   result.version.measures[3]!.lyrics = [{startBeat: 4.5, text: 'I for'}]
   result.version.measures[4]!.lyrics = [{startBeat: 1, text: 'ev'}, {startBeat: 1.5, text: 'er sing'}]
-  let revision = 0
   await page.route('**/api/audio-scores/linked-test', route => route.fulfill({json: {
-    id: 'linked-test', status: 'succeeded', title: result.title, result, lyricsRevision: revision,
+    id: 'linked-test', status: 'succeeded', title: result.title, result,
   }}))
-  await page.route('**/api/audio-scores/linked-test/lyrics', route => {
-    const {lyrics} = route.request().postDataJSON() as {lyrics: ScoreLyricCue[][]}
-    for (const [i, measure] of result.version.measures.entries()) measure.lyrics = lyrics[i]!
-    return route.fulfill({json: {revision: ++revision}})
-  })
   const edit = page.getByRole('button', {name:'Edit lyrics',exact:true})
   const dragBeats = async () => {
     const first = page.getByRole('button', {name:'Bar 4, beat 4.5',exact:true})
@@ -106,15 +116,27 @@ test('dragging beats across a score line links three syllables and reopens them 
   await join.click()
   await page.getByRole('button',{name:'Save lyrics'}).click()
   await expect(edit).toBeVisible()
-  expect(result.version.measures[4]!.lyrics.map(cue => cue.wordLink)).toEqual(['', ''])
+  expect((await readSavedLyrics(page, 'linked-test'))[4]!.map(cue => cue.wordLink)).toEqual(['', ''])
   await page.reload()
   await edit.click()
   await dragBeats()
   await unlink.click()
   await page.getByRole('button',{name:'Save lyrics'}).click()
   await expect(edit).toBeVisible()
-  expect(result.version.measures[4]!.lyrics.map(cue => cue.wordLink)).toEqual([undefined, undefined])
+  expect((await readSavedLyrics(page, 'linked-test'))[4]!.map(cue => cue.wordLink)).toEqual([undefined, undefined])
 })
+
+function readSavedLyrics(page: Page, id: string): Promise<ScoreLyricCue[][]> {
+  return page.evaluate(scoreId => new Promise<ScoreLyricCue[][]>((resolve, reject) => {
+    const opening = indexedDB.open('piano-accompaniment')
+    opening.onerror = () => reject(opening.error)
+    opening.onsuccess = () => {
+      const request = opening.result.transaction('documents').objectStore('documents').get(scoreId)
+      request.onsuccess = () => resolve(request.result.edits.lyrics)
+      request.onerror = () => reject(request.error)
+    }
+  }), id)
+}
 
 test('undoing a move across a score line restores the selected syllable and leaves no changes to discard', async ({page}) => {
   const result = buildAudioScoreFixture()
@@ -199,7 +221,7 @@ test('score and lyric actions stay near the selection and in reach at each viewp
   await page.goto('/?score=toolbar')
   const toolbar = page.locator('[data-score-controls]')
   await toolbar.getByRole('button', {name:'Edit lyrics'}).click({timeout:3000})
-  await expect(page.getByRole('button',{name:'New Upload'})).toBeDisabled()
+  await expect(page.getByRole('button',{name:'Scores'})).toBeDisabled()
   await expect(toolbar.getByRole('button',{name:'Score key'})).toHaveCount(0)
   const beat = (n: number) => page.getByRole('button',{name:`Bar 2, beat ${n}`,exact:true})
   await beat(1).focus()
@@ -221,5 +243,5 @@ test('score and lyric actions stay near the selection and in reach at each viewp
   }
   await toolbar.getByRole('button',{name:'Cancel',exact:true}).click()
   await expect(toolbar.getByRole('button',{name:'Export score as PDF'})).toBeVisible()
-  await expect(page.getByRole('button',{name:'New Upload'})).toBeEnabled()
+  await expect(page.getByRole('button',{name:'Scores'})).toBeEnabled()
 })

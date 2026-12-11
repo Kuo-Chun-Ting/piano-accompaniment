@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { buildAudioScoreFixture } from '../fixtures/audioScore'
+import { buildAudioScoreFixture, buildAudioWavFixture } from '../fixtures/audioScore'
 import { buildScoreSystems } from '../../shared/ui/scoreSystems'
 
 test('test_scorePdf_when_downloaded_then_exports_all_measures_without_changing_screen_layout', async ({ page }, testInfo) => {
@@ -30,6 +30,7 @@ test('test_scorePdf_when_downloaded_then_exports_all_measures_without_changing_s
   await page.route('**/api/audio-scores/pdf', route => route.fulfill({ json: {
     id: 'pdf', title: result.title, status: 'succeeded', stage: 'build-score', result,
   } }))
+  await page.route('**/piano.wav', route => route.fulfill({ contentType: 'audio/wav', body: buildAudioWavFixture(1) }))
   await page.goto('/')
   await expect(page.locator('.score-system[data-layout-ready=true]')).toHaveCount(buildScoreSystems(result.version.measures).length)
   const key = page.getByRole('button', { name: 'Score key' })
@@ -50,6 +51,15 @@ test('test_scorePdf_when_downloaded_then_exports_all_measures_without_changing_s
   // Bravura's sharp glyph appears in the new one-sharp key signature.
   await expect(page.locator('.score-system svg').first()).toContainText('')
   const screen = await page.locator('.score-sheet').boundingBox()
+  // The shelf preview is drawn from the same SVGs; collect only what the export draws.
+  await expect.poll(() => page.evaluate(() => new Promise<boolean>(resolve => {
+    const opening = indexedDB.open('piano-accompaniment')
+    opening.onsuccess = () => {
+      const request = opening.result.transaction('documents').objectStore('documents').get('pdf')
+      request.onsuccess = () => resolve(Boolean(request.result?.thumbnail))
+    }
+  }))).toBe(true)
+  await page.evaluate(() => { (window as unknown as { exportedSystems: Promise<string>[] }).exportedSystems.length = 0 })
   // Act
   const downloading = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Export score as PDF' }).click()

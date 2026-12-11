@@ -293,3 +293,108 @@ test('opening the lyrics editor previews the current playback bar on each visit'
   await wrapper.get('[aria-label="Edit lyrics"]').trigger('click')
   expect(wrapper.find('[aria-label="Replay bar 1"]').exists()).toBe(true)
 })
+
+test('test_ArrangementGrid_when_mounted_with_draft_then_resumes_editing_with_undo_to_saved_lyrics', async () => {
+  // Arrange
+  const arrangements = buildArrangementSet()
+  const draftLyrics = arrangements.versions[1]!.measures.map(() => [{ startBeat: 1, text: '草稿' }])
+
+  // Act
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements, chart: buildScoreMetadata(), saveLyrics: vi.fn(), draftLyrics },
+    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
+  })
+
+  // Assert
+  const sheet = wrapper.getComponent({ name: 'PianoScore' })
+  expect(sheet.props('editingLyrics')).toBe(true)
+  expect(sheet.props('draftLyrics')).toEqual(draftLyrics)
+  await wrapper.get('[aria-label="Undo lyric edit"]').trigger('click')
+  expect(sheet.props('draftLyrics')).not.toEqual(draftLyrics)
+})
+
+test('test_ArrangementGrid_when_draft_changes_or_edit_cancelled_then_emits_draft_change', async () => {
+  // Arrange
+  vi.stubGlobal('confirm', vi.fn(() => true))
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveLyrics: vi.fn() },
+    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
+  })
+  const sheet = wrapper.getComponent({ name: 'PianoScore' })
+  await wrapper.get('[aria-label="Edit lyrics"]').trigger('click')
+  const edited = sheet.props('draftLyrics').map(() => [{ startBeat: 1.5, text: '陪你' }])
+
+  // Act
+  sheet.vm.$emit('changeLyrics', edited)
+  await nextTick()
+  await wrapper.findAll('.score-actions button').find(button => button.text() === 'Cancel')!.trigger('click')
+
+  // Assert
+  expect(wrapper.emitted('draftChange')).toEqual([[edited], [null]])
+  vi.unstubAllGlobals()
+})
+
+test('test_ArrangementGrid_when_lyric_typed_without_committing_then_emits_it_as_draft_until_edit_closes', async () => {
+  // Arrange
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveLyrics: vi.fn() },
+    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
+  })
+  const sheet = wrapper.getComponent({ name: 'PianoScore' })
+  await wrapper.get('[aria-label="Edit lyrics"]').trigger('click')
+  const typed = sheet.props('draftLyrics').map(() => [{ startBeat: 1, text: '陪' }])
+
+  // Act
+  sheet.vm.$emit('typingLyrics', typed)
+  await nextTick()
+  await wrapper.findAll('.score-actions button').find(button => button.text() === 'Cancel')!.trigger('click')
+  await nextTick()
+
+  // Assert
+  expect(wrapper.emitted('draftChange')).toEqual([[typed], [null]])
+})
+
+test('test_ArrangementGrid_when_typed_lyric_withdrawn_then_drafts_committed_edits_again', async () => {
+  // Arrange
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveLyrics: vi.fn() },
+    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
+  })
+  const sheet = wrapper.getComponent({ name: 'PianoScore' })
+  await wrapper.get('[aria-label="Edit lyrics"]').trigger('click')
+  const edited = sheet.props('draftLyrics').map(() => [{ startBeat: 1.5, text: '陪你' }])
+  sheet.vm.$emit('changeLyrics', edited)
+  await nextTick()
+  const typed = edited.map(() => [{ startBeat: 1.5, text: '陪你走' }])
+  sheet.vm.$emit('typingLyrics', typed)
+  await nextTick()
+
+  // Act
+  sheet.vm.$emit('typingLyrics', null)
+  await nextTick()
+
+  // Assert
+  expect(wrapper.emitted('draftChange')).toEqual([[edited], [typed], [edited]])
+})
+
+test('test_ArrangementGrid_when_mounted_with_offset_then_shows_transposed_and_emits_key_changes', async () => {
+  // Arrange
+  const arrangements = buildArrangementSet()
+  const original = arrangements.versions[1]!
+  original.keySignature = 'D'
+  for (const staff of original.measures[0]!.staves) {
+    staff.voices[0]!.events[0]!.notes = ['D4', 'F#4', 'A4'].map(pitch => ({ pitch }))
+  }
+
+  // Act
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements, chart: buildScoreMetadata(), transposeOffset: -2 },
+    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version'], template: '<div />' } } },
+  })
+  await wrapper.get('[aria-label="Score key"]').trigger('click')
+  await wrapper.get('[aria-label="D major"]').trigger('click')
+
+  // Assert
+  expect(wrapper.emitted('transpose')).toEqual([[0]])
+  expect(wrapper.getComponent({ name: 'PianoScore' }).props('version').keySignature).toBe('D')
+})

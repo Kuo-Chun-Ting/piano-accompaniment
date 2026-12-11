@@ -2,8 +2,18 @@
 import ProductIcon from './ProductIcon.vue'
 import StudioSurface from './StudioSurface.vue'
 import { AUDIO_SCORE_PHASES, audioScorePhase, audioScoreStageLabel } from '~/shared/audio-transcription/job'
+import { ScoreStorageError } from '~/shared/score-library/scoreDocument'
+import { readScoreIdFromUrl } from '~/shared/ui/scoreUrl'
 const emit = defineEmits<{ busy: [value: boolean]; result: [value: boolean] }>()
-const { file, job, error, busy, uploading, reconnecting, cancelling, selectFile, start, cancel, reset, reconnect } = useAudioScoreWorkspace()
+const {
+  file, job, error, busy, uploading, reconnecting, cancelling, selectFile, start, cancel, reset, reconnect,
+  trackedJobId, restore, complete,
+} = useAudioScoreWorkspace()
+const library = useScoreLibrary()
+const { scores, opened, persistent } = library
+/** With the shelf shown, the upload card opens in a dialog over it; otherwise it fills the page. */
+const uploadHost = ref<HTMLDialogElement | HTMLDivElement | null>(null)
+const uploadOpen = ref(false)
 const dragging = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 const filename = computed(() => file.value?.name || (job.value?.title ? `${job.value.title}.wav` : ''))
@@ -11,24 +21,104 @@ const filenameParts = computed(() => {
   const characters = Array.from(filename.value)
   return { start: characters.slice(0, -8).join(''), tail: characters.slice(-8).join('') }
 })
-const result = computed(() => job.value?.status === 'succeeded' ? job.value.result : undefined)
-const locked = computed(() => busy.value || reconnecting.value)
-const needsFile = computed(() => Boolean(job.value && !file.value && !locked.value && !result.value))
+const finishedJob = computed(() => job.value?.status === 'succeeded' && job.value.result ? { ...job.value, result: job.value.result } : null)
+/** A finished job still counts as in progress until its score and audio are stored in this browser. */
+const saving = ref(false)
+const locked = computed(() => busy.value || reconnecting.value || saving.value)
+const needsFile = computed(() => Boolean(job.value && !file.value && !locked.value && !finishedJob.value))
 const stage = computed(() => uploading.value ? 'uploading' : job.value?.stage ?? '')
 const phase = computed(() => audioScorePhase(stage.value))
 const advancing = computed(() => locked.value && !cancelling.value && !reconnecting.value)
-const statusText = computed(() => cancelling.value ? 'Cancelling…' : reconnecting.value ? 'Connection lost' : audioScoreStageLabel(stage.value))
+const statusText = computed(() => {
+  if (saving.value) return 'Saving…'
+  return cancelling.value ? 'Cancelling…' : reconnecting.value ? 'Connection lost' : audioScoreStageLabel(stage.value)
+})
+/** A job that needs attention stays on the shelf while its dialog is minimized. */
+const transcription = computed(() => {
+  const unsaved = Boolean(finishedJob.value && error.value)
+  const uploadFailed = Boolean(file.value && !job.value && error.value)
+  if (!locked.value && job.value?.status !== 'failed' && !unsaved && !uploadFailed) return undefined
+  return { title: job.value?.title || file.value?.name || '', label: locked.value ? statusText.value : 'Failed' }
+})
+/** The shelf shows whenever it has something on it: stored scores or a minimized job. */
+const showShelf = computed(() => scores.value.length > 0 || Boolean(transcription.value && !uploadOpen.value))
+/** Closing leaves the card only when there is a shelf to return to or a job to minimize. */
+const closable = computed(() => showShelf.value || locked.value)
 watch(busy, value => emit('busy', value), { immediate: true })
-watch(result, value => emit('result', Boolean(value)), { immediate: true })
+watch(opened, value => emit('result', Boolean(value)), { immediate: true })
+watch(finishedJob, async finished => {
+  if (!finished) return
+  saving.value = true
+  try {
+    await library.createFromJob(finished)
+    // Decided once saved: a minimized job only joins the shelf, so it does not interrupt another score.
+    const show = uploadOpen.value && !opened.value
+    complete()
+    uploadOpen.value = false
+    if (show) await library.open(finished.id)
+  } catch (cause) {
+    error.value = cause instanceof ScoreStorageError ? cause.message : 'Could not save the score in this browser.'
+  } finally {
+    saving.value = false
+  }
+})
+
+watch([uploadHost, uploadOpen], ([host, open]) => {
+  if (!(host instanceof HTMLDialogElement) || host.open === open) return
+  if (open) host.showModal()
+  else host.close()
+})
+
+onMounted(async () => {
+  await library.refresh()
+  const shown = readScoreIdFromUrl()
+  const tracked = trackedJobId()
+  // A stored score opens as it was; this tab's upload keeps going in the background.
+  if (shown && await library.open(shown)) {
+    if (tracked && tracked !== shown) restore(tracked)
+    return
+  }
+  const id = shown || tracked
+  if (!id) return
+  restore(id)
+  uploadOpen.value = true
+})
+
+function closeScore(): void {
+  library.close()
+}
+
+/** Both the picker and drops come through here; a file cannot replace a job that is still running or saving. */
+function openUpload(value: File): void {
+  if (!locked.value) selectFile(value)
+  uploadOpen.value = true
+}
+
+/** Closing during transcription minimizes the dialog; otherwise it discards the file. */
+function closeUpload(): void {
+  if (!locked.value) reset()
+  uploadOpen.value = false
+}
+
+function onUploadCancel(event: Event): void {
+  event.preventDefault()
+  closeUpload()
+}
+
+/** Only the dialog has a backdrop; the full-page card closes with × alone. */
+function onUploadBackdrop(event: MouseEvent): void {
+  if (event.target === uploadHost.value && uploadHost.value instanceof HTMLDialogElement) closeUpload()
+}
 
 function onFile(event: Event): void {
-  selectFile((event.target as HTMLInputElement).files?.[0])
+  const value = (event.target as HTMLInputElement).files?.[0]
   ;(event.target as HTMLInputElement).value = ''
+  if (value) openUpload(value)
 }
 function onDrop(event: DragEvent): void {
   dragging.value = false
   if (event.dataTransfer?.files.length !== 1) return
-  selectFile(event.dataTransfer.files[0])
+  openUpload(event.dataTransfer.files[0]!)
 }
 function onDragLeave(event: DragEvent): void {
   const zone = event.currentTarget as HTMLElement
@@ -38,59 +128,80 @@ function onDragLeave(event: DragEvent): void {
 </script>
 
 <template>
-  <section class="audio-workspace" :class="{ 'has-result': result }" aria-label="Audio transcription">
-    <template v-if="result">
-      <AudioScoreResult :key="job?.id" class="audio-score-panel" :data="result" :job-id="job?.id" :lyrics-revision="job?.lyricsRevision">
+  <section class="audio-workspace" :class="{ 'has-result': opened }" aria-label="Audio transcription">
+    <template v-if="opened">
+      <AudioScoreResult
+        :key="opened.document.id" class="audio-score-panel" :data="opened.data"
+        :save-lyrics="library.saveLyrics" :draft-lyrics="opened.document.draft?.lyrics"
+        :transpose-offset="opened.document.view.transposeOffset"
+        @draft-change="library.saveDraft" @transpose="library.saveTransposeOffset"
+      >
         <template #navigation="{ disabled }">
-          <button class="back glass" :disabled="disabled" @click="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>New Upload</button>
+          <button class="back glass" :disabled="disabled" @click="closeScore"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>Scores</button>
         </template>
       </AudioScoreResult>
       <footer class="audio-credit">
         <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">Salamander Grand Piano · Alexander Holm · CC BY 3.0</a>
       </footer>
     </template>
-    <StudioSurface v-else class="audio-import import-panel" :class="{ 'drag-active': dragging }">
-      <div class="drop-zone" :class="{ dragging, selected: filename, disabled: locked }"
-        @dragover.prevent="dragging = !locked" @dragleave="onDragLeave" @drop.prevent="onDrop">
-        <div class="file-row">
-          <label class="file-picker" :class="{ 'file-info': filename }" :title="filename ? 'Choose another WAV file' : undefined">
-            <ProductIcon class="note-icon" />
-            <span v-if="filename" class="filename" :title="filename" :aria-label="filename"><span class="filename-start">{{ filenameParts.start }}</span><span class="filename-tail">{{ filenameParts.tail }}</span></span>
-            <span v-else class="picker-caption"><span>Choose a WAV file</span><span id="audio-file-limit" class="file-limit">Max 100 MB</span></span>
-            <input ref="fileInput" aria-label="Audio file" :aria-describedby="!filename ? 'audio-file-limit' : undefined" type="file" accept=".wav,audio/wav" :disabled="locked" @change="onFile">
-          </label>
-          <button v-if="filename && !locked" class="remove-file" aria-label="Remove file" title="Remove file" @click="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg></button>
-          <span v-else-if="filename" class="remove-placeholder" aria-hidden="true" />
-        </div>
-        <AudioFilePreview v-if="file" :file="file" :disabled="false" />
-      </div>
-      <footer class="import-footer">
-        <div class="progress-slot">
-          <ol v-if="locked" class="phase-progress" :class="{ advancing }" aria-label="Transcription stages">
-            <li v-for="(label, index) in AUDIO_SCORE_PHASES" :key="label"
-              :class="{ complete: index < phase, current: index === phase }"
-              :aria-label="label" :aria-current="index === phase ? 'step' : undefined" />
-          </ol>
-        </div>
-        <div class="actions">
-          <template v-if="locked">
-            <p role="status" aria-live="polite" class="stage">{{ statusText }}</p>
-            <button v-if="reconnecting && !cancelling" class="secondary" @click="reconnect">Reconnect</button>
-            <button v-if="!uploading" class="secondary" :disabled="cancelling" @click="cancel">Cancel</button>
-          </template>
-          <button v-else-if="needsFile" class="primary" data-test="start-transcription" @click="fileInput?.click()">Choose file again</button>
-          <button v-else class="primary" :disabled="!file" data-test="start-transcription" @click="start">{{ job?.status === 'failed' ? 'Retry' : 'Transcribe' }}</button>
-        </div>
-        <p v-if="needsFile" class="file-notice">Select the WAV file again to continue.</p>
-        <p v-if="error" role="alert" class="error">{{ error }}</p>
-      </footer>
-    </StudioSurface>
+    <template v-else>
+      <ScoreShelf v-if="showShelf" :scores="scores" :persistent="persistent" :transcription="transcription"
+        @open="library.open" @remove="library.remove" @rename="library.rename" @choose-file="openUpload" @show-transcription="uploadOpen = true" />
+      <component :is="showShelf ? 'dialog' : 'div'" ref="uploadHost" :class="{ 'upload-dialog': showShelf }"
+        :aria-label="showShelf ? 'New score' : undefined" @cancel="onUploadCancel" @click="onUploadBackdrop">
+        <StudioSurface v-if="!showShelf || uploadOpen" class="audio-import import-panel" :class="{ 'drag-active': dragging }">
+          <div class="drop-zone" :class="{ dragging, selected: filename, disabled: locked }"
+            @dragover.prevent="dragging = !locked" @dragleave="onDragLeave" @drop.prevent="onDrop">
+            <div class="file-row">
+              <label class="file-picker" :class="{ 'file-info': filename }" :title="filename ? 'Choose another WAV file' : undefined">
+                <ProductIcon class="note-icon" />
+                <span v-if="filename" class="filename" :title="filename" :aria-label="filename"><span class="filename-start">{{ filenameParts.start }}</span><span class="filename-tail">{{ filenameParts.tail }}</span></span>
+                <span v-else class="picker-caption"><span>Choose a WAV file</span><span id="audio-file-limit" class="file-limit">Max 100 MB</span></span>
+                <input ref="fileInput" aria-label="Audio file" :aria-describedby="!filename ? 'audio-file-limit' : undefined" type="file" accept=".wav,audio/wav" :disabled="locked" @change="onFile">
+              </label>
+              <button v-if="filename && !locked" class="remove-file" aria-label="Remove file" title="Remove file" @click="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg></button>
+              <span v-else-if="filename" class="remove-placeholder" aria-hidden="true" />
+            </div>
+            <AudioFilePreview v-if="file" :file="file" :disabled="false" />
+          </div>
+          <footer class="import-footer">
+            <div class="progress-slot">
+              <ol v-if="locked" class="phase-progress" :class="{ advancing }" aria-label="Transcription stages">
+                <li v-for="(label, index) in AUDIO_SCORE_PHASES" :key="label"
+                  :class="{ complete: index < phase, current: index === phase }"
+                  :aria-label="label" :aria-current="index === phase ? 'step' : undefined" />
+              </ol>
+            </div>
+            <div class="actions">
+              <template v-if="locked">
+                <p role="status" aria-live="polite" class="stage">{{ statusText }}</p>
+                <button v-if="reconnecting && !cancelling" class="secondary" @click="reconnect">Reconnect</button>
+                <button v-if="!uploading && !saving" class="secondary" :disabled="cancelling" @click="cancel">Cancel</button>
+              </template>
+              <button v-else-if="needsFile" class="primary" data-test="start-transcription" @click="fileInput?.click()">Choose file again</button>
+              <button v-else class="primary" :disabled="!file" data-test="start-transcription" @click="start">{{ job?.status === 'failed' ? 'Retry' : 'Transcribe' }}</button>
+            </div>
+            <p v-if="needsFile" class="file-notice">Select the WAV file again to continue.</p>
+            <p v-if="error" role="alert" class="error">{{ error }}</p>
+          </footer>
+          <button v-if="closable" class="close-upload" type="button" aria-label="Close" title="Close" @click="closeUpload">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg>
+          </button>
+        </StudioSurface>
+      </component>
+    </template>
   </section>
 </template>
 
 <style scoped>
 .audio-workspace { min-width: 0; }
-.audio-import { width: 380px; max-width: 100%; margin: clamp(48px, 15vh, 160px) auto 0; }
+.audio-import { position: relative; width: 380px; max-width: 100%; margin: clamp(48px, 15vh, 160px) auto 0; }
+.upload-dialog { width: 380px; max-width: calc(100% - 24px); padding: 0; border: 0; background: transparent; overflow: visible; }
+.upload-dialog::backdrop { background: #0000004d; }
+.upload-dialog .audio-import { margin: 0; }
+.close-upload { position: absolute; top: -44px; right: 0; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--card); color: var(--label-2); }
+.close-upload svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.close-upload:hover { color: var(--label); }
 .audio-import.import-panel {
   border-radius: 24px;
   background: var(--card);
@@ -147,5 +258,5 @@ button:disabled, input:disabled, .disabled .file-picker { cursor: default; }
 .audio-credit a { color: var(--label-2); text-decoration: none; }
 @keyframes pulse { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .phase-progress.advancing .current { animation: none; } .import-panel, .note-icon { transition: none; } .primary:not(:disabled):active { transform: none; } }
-@media (pointer: coarse) { .remove-file { width: 44px; height: 44px; } .remove-placeholder { width: 44px; } .secondary { min-height: 44px; } .actions { min-height: 44px; } .primary { min-height: 44px; } }
+@media (pointer: coarse) { .close-upload { width: 44px; height: 44px; top: -52px; } .remove-file { width: 44px; height: 44px; } .remove-placeholder { width: 44px; } .secondary { min-height: 44px; } .actions { min-height: 44px; } .primary { min-height: 44px; } }
 </style>

@@ -8,7 +8,6 @@ export interface AudioScoreJob {
   status: 'uploading' | 'running' | 'succeeded' | 'failed' | 'cancelled'
   stage: string
   error?: string
-  lyricsRevision?: number
   result?: ViewerScoreData
 }
 

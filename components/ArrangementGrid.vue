@@ -2,7 +2,7 @@
 import { analyzeScore, transposeVersion } from '~/shared/arrangement/transpose'
 import ScoreKeyControl from './ScoreKeyControl.vue'
 import StudioSurface from './StudioSurface.vue'
-import type { ArrangementLevelName, ArrangementSet, ScoreMetadata } from '~/shared/arrangement/types'
+import type { ArrangementLevelName, ArrangementSet, ScoreLyricCue, ScoreMetadata } from '~/shared/arrangement/types'
 import type { ReferenceAudio } from '~/shared/audio/referenceAudio'
 import type { SaveLyrics } from '~/composables/useLyricDraft'
 import { getMeasureSeekSeconds } from '~/shared/audio/playbackSchedule'
@@ -18,9 +18,13 @@ const props = withDefaults(defineProps<{
   showVersionSwitcher?: boolean
   referenceAudio?: ReferenceAudio
   saveLyrics?: SaveLyrics
+  /** Unsaved lyrics from an earlier visit; editing resumes with them. */
+  draftLyrics?: ScoreLyricCue[][]
+  transposeOffset?: number
 }>(), {
   showVersionSwitcher: true,
 })
+const emit = defineEmits<{ draftChange: [lyrics: ScoreLyricCue[][] | null], transpose: [offset: number] }>()
 
 const selectedLevel = ref<ArrangementLevelName>('rich')
 const scoreStage = ref<HTMLElement | null>(null)
@@ -46,7 +50,7 @@ const replayingBar = ref<number | null>(null)
 const originalVersion = computed(() =>
   props.arrangements?.versions.find(version => version.level === selectedLevel.value) || null,
 )
-const offset = ref(0)
+const offset = ref(props.transposeOffset ?? 0)
 const tonality = computed(() => originalVersion.value && analyzeScore(originalVersion.value))
 const transposed = computed(() => originalVersion.value && tonality.value
   && transposeVersion(originalVersion.value, offset.value, tonality.value))
@@ -97,6 +101,20 @@ watch(playbackStatus, status => {
   if (status === 'idle' || status === 'paused') replayingBar.value = null
 })
 watch(editing, enabled => { if (!enabled) replayingBar.value = null })
+/** Text still being typed in a lyric field, kept so a reload does not lose it; a committed edit replaces it. */
+const typingLyrics = shallowRef<ScoreLyricCue[][] | null>(null)
+watch([draft, editing], () => { typingLyrics.value = null })
+const pendingDraft = computed(() => {
+  if (!editing.value) return null
+  return typingLyrics.value ?? (dirty.value ? draft.value : null)
+})
+watch(pendingDraft, lyrics => emit('draftChange', lyrics))
+watch(offset, value => emit('transpose', value))
+onMounted(() => {
+  if (!props.draftLyrics || !props.saveLyrics) return
+  beginEdit()
+  change(props.draftLyrics)
+})
 
 function beginEdit() {
   if (!currentVersion.value) return
@@ -371,6 +389,7 @@ async function handleExportPdf(): Promise<void> {
             :draft-lyrics="draft"
             :inert="saving"
             @change-lyrics="change"
+            @typing-lyrics="typingLyrics = $event"
             @focus-measure="focusedMeasure = $event"
             @seek-measure="handleSeekMeasure"
           />

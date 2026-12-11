@@ -1,4 +1,5 @@
 import { MAX_AUDIO_UPLOAD_BYTES, type AudioScoreJob } from '~/shared/audio-transcription/job'
+import { readScoreIdFromUrl, writeScoreIdToUrl } from '~/shared/ui/scoreUrl'
 
 const STORAGE_KEY = 'audio-score-job'
 
@@ -19,13 +20,6 @@ export function useAudioScoreWorkspace() {
       if (id) sessionStorage.setItem(STORAGE_KEY, id)
       else sessionStorage.removeItem(STORAGE_KEY)
     } catch { /* Storage may be unavailable in private browsing. */ }
-  }
-
-  function setScoreUrl(id?: string) {
-    const url = new URL(window.location.href)
-    if (id) url.searchParams.set('score', id)
-    else url.searchParams.delete('score')
-    window.history.replaceState(window.history.state, '', url)
   }
 
   function selectFile(value: File | undefined): void {
@@ -51,7 +45,6 @@ export function useAudioScoreWorkspace() {
       const next = await $fetch<AudioScoreJob>(`/api/audio-scores/${id}`, { signal })
       if (disposed || signal.aborted) return
       job.value = next
-      if (next.status === 'succeeded') setScoreUrl(id)
       error.value = next.error ?? ''
       reconnecting.value = false
       if (next.status === 'running' || next.status === 'uploading') timer = setTimeout(() => void poll(id), 1000)
@@ -63,7 +56,8 @@ export function useAudioScoreWorkspace() {
       if ((cause as { statusCode?: number })?.statusCode === 404) {
         job.value = null
         remember()
-        setScoreUrl()
+        // The URL may name a stored score while this job ran in the background.
+        if (readScoreIdFromUrl() === id) writeScoreIdToUrl()
         reconnecting.value = false
       } else reconnecting.value = true
     }
@@ -111,22 +105,35 @@ export function useAudioScoreWorkspace() {
     clearTimeout(timer)
     request?.abort()
     remember()
-    setScoreUrl()
+    writeScoreIdToUrl()
     job.value = null
     file.value = null
     error.value = ''
     reconnecting.value = false
   }
 
-  onMounted(() => {
+  /** The upload this tab started, to resume after a refresh. */
+  function trackedJobId(): string | null {
     try {
-      const id = new URL(window.location.href).searchParams.get('score') || sessionStorage.getItem(STORAGE_KEY)
-      if (id) {
-        job.value = { id, title: '', status: 'running', stage: 'starting' }
-        void poll(id)
-      }
-    } catch { /* Starting a new upload does not require browser storage. */ }
-  })
+      return sessionStorage.getItem(STORAGE_KEY)
+    } catch {
+      return null
+    }
+  }
+
+  function restore(id: string): void {
+    job.value = { id, title: '', status: 'running', stage: 'starting' }
+    void poll(id)
+  }
+
+  /** Clears the finished job once its score is saved; the URL keeps pointing at that score. */
+  function complete(): void {
+    remember()
+    job.value = null
+    file.value = null
+    error.value = ''
+  }
+
   onBeforeUnmount(() => {
     disposed = true
     clearTimeout(timer)
@@ -135,7 +142,7 @@ export function useAudioScoreWorkspace() {
   })
 
   return { file, job, error, busy, uploading, reconnecting, cancelling, selectFile, start, cancel, reset,
-    reconnect: () => job.value && poll(job.value.id) }
+    trackedJobId, restore, complete, reconnect: () => job.value && poll(job.value.id) }
 }
 
 function requestError(cause: unknown, fallback: string): string {

@@ -24,6 +24,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   seekMeasure: [measureIndex: number, progress: number]
   changeLyrics: [lyrics: ScoreLyricCue[][]]
+  typingLyrics: [lyrics: ScoreLyricCue[][] | null]
   focusMeasure: [index: number]
 }>()
 
@@ -205,7 +206,7 @@ function isVisible(element: HTMLElement): boolean {
       >
         <template v-if="editingLyrics && draftLyrics" #lyrics="{ anchors }">
           <ScoreLyricEditor v-model:beat-range="beatRange" :lyrics="draftLyrics" :anchors="anchors" :focus-request="lyricFocus" :active-lyric="activeLyric"
-            @change="changeDraft" @layout-commit="commitLayout" @move-focus="rememberMove" @focus-request="lyricFocus = $event" @focus-applied="clearAppliedFocus" @focus-measure="emit('focusMeasure', $event)" />
+            @change="changeDraft" @typing="emit('typingLyrics', $event)" @layout-commit="commitLayout" @move-focus="rememberMove" @focus-request="lyricFocus = $event" @focus-applied="clearAppliedFocus" @focus-measure="emit('focusMeasure', $event)" />
         </template>
       </PianoScoreSystem>
     </article>

@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { createWriteStream } from 'node:fs'
-import { mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { createWriteStream, utimesSync } from 'node:fs'
+import { mkdir, open, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createError } from 'h3'
-import { z } from 'zod'
 import { MAX_AUDIO_UPLOAD_BYTES, type AudioScoreJob } from '../../shared/audio-transcription/job'
 import { parseViewerData } from '../../tools/audio-score-viewer/viewerData'
 
@@ -29,26 +28,12 @@ interface JobOptions {
   maxBytes?: number
 }
 
-const lyricEdits = z.object({
-  revision: z.number().int().nonnegative(),
-  lyrics: z.array(z.array(z.object({
-    startBeat: z.number().min(1).max(4.5).multipleOf(0.5),
-    text: z.string().refine(text => text.trim().length > 0),
-    joinPrevious: z.string().regex(/^(?:\s*|-)$/u).optional(),
-    wordLink: z.enum(['', '-']).optional(),
-  })).max(8).refine(cues => cues.every((cue, i) => !i || cue.startBeat > cues[i - 1]!.startBeat))),
-})
-
-function applyLyrics(job: JobRecord, edits: z.infer<typeof lyricEdits>) {
-  const result = job.state.result!
-  for (const [index, measure] of result.version.measures.entries()) measure.lyrics = edits.lyrics[index]!
-  job.state.lyricsRevision = edits.revision
-}
+/** Jobs the browser never deleted are removed this long after they end. */
+const JOB_RETENTION_MS = 60 * 60 * 1000
 
 export function createAudioScoreJobs(options: JobOptions) {
   const records = new Map<string, JobRecord>()
   let activeId: string | null = null
-  const saving = new Set<string>()
 
   function record(id: string): JobRecord {
     const value = records.get(id)
@@ -80,6 +65,10 @@ export function createAudioScoreJobs(options: JobOptions) {
         job.state.status = timedOut ? 'failed' : 'cancelled'
         if (timedOut) job.state.error = 'Stopped after 30 minutes. Try a shorter recording.'
       }
+      // The folder's modification time records when the job ended, for removeExpired.
+      // Synchronous, so the job's final status and a free slot appear together.
+      const ended = new Date()
+      utimesSync(job.directory, ended, ended)
       activeId = null
     }
   }
@@ -111,6 +100,30 @@ export function createAudioScoreJobs(options: JobOptions) {
     }
   }
 
+  /** Cancels a running job, which stays so the page can read `cancelled`; deletes a finished one. */
+  async function remove(id: string): Promise<void> {
+    const job = await findJob(id)
+    if (job.state.status === 'uploading') return
+    if (job.state.status === 'running') {
+      job.controller.abort('cancelled')
+      return
+    }
+    records.delete(id)
+    await rm(job.directory, { recursive: true, force: true })
+  }
+
+  /** Folders without a job, left by a restart during transcription, expire from their last write. */
+  async function removeExpired(now: Date = new Date()): Promise<void> {
+    const entries = await readdir(options.root, { withFileTypes: true }).catch(() => [])
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name === activeId) continue
+      const directory = join(options.root, entry.name)
+      if (now.getTime() - (await stat(directory)).mtimeMs <= JOB_RETENTION_MS) continue
+      records.delete(entry.name)
+      await rm(directory, { recursive: true, force: true })
+    }
+  }
+
   async function findJob(id: string): Promise<JobRecord> {
     const current = records.get(id)
     if (current) return current
@@ -127,18 +140,6 @@ export function createAudioScoreJobs(options: JobOptions) {
         state: { id, title, status: 'succeeded', stage: 'build-score' },
       }
       restored.state.result = await readResult(restored)
-      let edits: string
-      try {
-        edits = await readFile(join(directory, 'lyrics.json'), 'utf8')
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-        edits = ''
-      }
-      if (edits) {
-        const parsed = lyricEdits.parse(JSON.parse(edits))
-        if (parsed.lyrics.length !== restored.state.result.version.measures.length) throw new Error('Invalid saved lyrics')
-        applyLyrics(restored, parsed)
-      }
       if (!records.has(id)) records.set(id, restored)
       return record(id)
     } catch (error) {
@@ -147,41 +148,12 @@ export function createAudioScoreJobs(options: JobOptions) {
     }
   }
 
-  async function saveLyrics(id: string, input: unknown): Promise<number> {
-    const job = await findJob(id)
-    const result = job.state.result
-    if (!result || job.state.status !== 'succeeded') throw createError({ statusCode: 409, message: 'Score is not ready.' })
-    const parsed = lyricEdits.safeParse(input)
-    if (!parsed.success || parsed.data.lyrics.length !== result.version.measures.length) {
-      throw createError({ statusCode: 400, message: 'Invalid lyric positions.' })
-    }
-    if (saving.has(id) || parsed.data.revision !== (job.state.lyricsRevision ?? 0)) {
-      throw createError({ statusCode: 409, message: 'Lyrics changed in another tab. Reload to see the saved version.' })
-    }
-    saving.add(id)
-    const path = join(job.directory, 'lyrics.json')
-    const temp = path + '.' + randomUUID()
-    const edits = { lyrics: parsed.data.lyrics, revision: parsed.data.revision + 1 }
-    try {
-      await writeFile(temp, JSON.stringify(edits))
-      await rename(temp, path)
-      applyLyrics(job, edits)
-      return edits.revision
-    } finally {
-      saving.delete(id)
-      await rm(temp, { force: true })
-    }
-  }
-
   return {
     submit,
-    saveLyrics,
     load: async (id: string): Promise<AudioScoreJob> => ({ ...(await findJob(id)).state }),
     get: (id: string): AudioScoreJob => ({ ...record(id).state }),
-    cancel: (id: string): void => {
-      const job = record(id)
-      if (job.state.status === 'running') job.controller.abort('cancelled')
-    },
+    remove,
+    removeExpired,
     close: (): void => { for (const job of records.values()) job.controller.abort('shutdown') },
     audioPath: async (id: string): Promise<string> => {
       const job = await findJob(id)

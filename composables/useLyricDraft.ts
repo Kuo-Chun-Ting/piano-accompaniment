@@ -1,5 +1,6 @@
 import type { ScoreLyricCue } from '~/shared/arrangement/types'
 import { areLyricsEqual, normalizeLyrics } from '~/shared/arrangement/lyrics'
+import { ScoreStorageError } from '~/shared/score-library/scoreDocument'
 
 type Lyrics = ScoreLyricCue[][]
 export type SaveLyrics = (lyrics: Lyrics) => Promise<void>
@@ -57,7 +58,7 @@ export function useLyricDraft() {
       saved.value = draft.value
       close()
     } catch (cause) {
-      error.value = (cause as { data?: { message?: string } })?.data?.message || 'Could not save lyrics. Try again.'
+      error.value = cause instanceof ScoreStorageError ? cause.message : 'Could not save lyrics. Try again.'
     } finally {
       saving.value = false
     }

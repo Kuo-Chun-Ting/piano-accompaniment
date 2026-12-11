@@ -15,6 +15,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   change: [lyrics: ScoreLyricCue[][]]
+  /** Lyrics with the text still being typed, or null once Esc withdraws it; committing waits for Enter or leaving the field. */
+  typing: [lyrics: ScoreLyricCue[][] | null]
   focusMeasure: [index: number]
   focusRequest: [request: LyricFocus]
   focusApplied: [request: LyricFocus]
@@ -212,6 +214,12 @@ function commit(): void {
   if (next !== props.lyrics) emit('change', next)
 }
 
+function reportTyping(element: HTMLElement): void {
+  hasText.value = Boolean(element.textContent?.trim())
+  if (composing.value || active.value === null) return
+  emit('typing', setLyricText(props.lyrics, active.value, element.textContent ?? ''))
+}
+
 function onBlur(event: FocusEvent): void {
   const owner = event.currentTarget as HTMLElement
   if (Number(owner.dataset.lyricSlot ?? owner.dataset.moveSlot) !== active.value) return
@@ -233,6 +241,7 @@ function onKey(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
     const input = field(active.value)
     if (input) input.textContent = lyricAt(props.lyrics, active.value)?.text ?? ''
+    emit('typing', null)
   } else if (event.key !== 'Enter') return
   event.preventDefault()
   const element = event.currentTarget as HTMLElement
@@ -409,8 +418,8 @@ defineExpose({ commit })
           class="lyric-word" :class="{ lit: litSlot === word.slot, selected: isSelected(word.slot), 'word-hyphen': word.hyphen }" :style="{ marginLeft: word.x + 'px', width: isSelected(word.slot) ? 'fit-content' : word.width + 'px', maxWidth: word.width + 'px' }"
           contenteditable="plaintext-only" role="textbox" tabindex="0" :aria-label="`Lyrics for bar ${word.measureIndex + 1}, beat ${word.beat}`"
           :spellcheck="false" @focus="activate(word.slot)" @focusout="onBlur" @keydown="onKey"
-          @input="hasText = Boolean(($event.currentTarget as HTMLElement).textContent?.trim())"
-          @compositionstart="composing = true" @compositionend="composing = false"
+          @input="reportTyping($event.currentTarget as HTMLElement)"
+          @compositionstart="composing = true" @compositionend="composing = false; reportTyping($event.currentTarget as HTMLElement)"
           @pointerdown="startDrag($event, word.slot)" @pointerup="readSelection($event.currentTarget as HTMLElement)"
           @keyup="readSelection($event.currentTarget as HTMLElement)" @dragstart.prevent>{{ word.text }}</span>
         <div v-if="active === word.slot && hasText && !beatRange" class="lyric-pop lyric-moves" :data-move-slot="word.slot" :style="{ '--anchor': word.x + 'px' }"

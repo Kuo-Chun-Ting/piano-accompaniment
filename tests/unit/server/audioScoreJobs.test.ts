@@ -1,6 +1,6 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
 import { createAudioScoreJobs, type AudioScoreWorker } from '../../../server/services/audioScoreJobs'
 
@@ -77,7 +77,7 @@ test('test_submit_when_worker_fails_then_exposes_safe_error_and_allows_retry', a
   await expect(jobs.submit('x.wav', [wav])).resolves.toHaveProperty('id')
 })
 
-test('test_cancel_when_processing_then_aborts_worker_without_publishing_partial_score', async () => {
+test('test_remove_when_processing_then_aborts_worker_without_publishing_partial_score', async () => {
   // Arrange
   const worker: AudioScoreWorker = ({ signal, onStage }) => new Promise((resolve) => {
     onStage('separate-piano')
@@ -88,10 +88,87 @@ test('test_cancel_when_processing_then_aborts_worker_without_publishing_partial_
   expect(jobs.get(job.id).stage).toBe('separate-piano')
   await expect(jobs.submit('another.wav', [wav])).rejects.toMatchObject({ statusCode: 409 })
   // Act
-  jobs.cancel(job.id)
+  await jobs.remove(job.id)
   // Assert
   await vi.waitFor(() => expect(jobs.get(job.id).status).toBe('cancelled'))
   expect(jobs.get(job.id).result).toBeUndefined()
+})
+
+test('test_remove_when_job_finished_then_deletes_job_and_its_files', async () => {
+  // Arrange
+  const jobs = await createJobs(async ({ outputDirectory }) => {
+    await mkdir(outputDirectory, { recursive: true })
+    await writeFile(join(outputDirectory, 'score.json'), JSON.stringify(score))
+    await writeFile(join(outputDirectory, 'piano.wav'), wav)
+  })
+  const { id } = await jobs.submit('song.wav', [wav])
+  await vi.waitFor(() => expect(jobs.get(id).status).toBe('succeeded'))
+  // Act
+  await jobs.remove(id)
+  // Assert
+  expect(() => jobs.get(id)).toThrowError(expect.objectContaining({ statusCode: 404 }))
+  await expect(readdir(directories.at(-1)!)).resolves.toEqual([])
+})
+
+const HOUR = 60 * 60 * 1000
+const twoHoursAgo = () => new Date(Date.now() - 2 * HOUR)
+
+async function writeOutputs(outputDirectory: string) {
+  await mkdir(outputDirectory, { recursive: true })
+  await writeFile(join(outputDirectory, 'score.json'), JSON.stringify(score))
+  await writeFile(join(outputDirectory, 'piano.wav'), wav)
+}
+
+test('test_removeExpired_when_job_ended_over_an_hour_ago_then_deletes_it', async () => {
+  // Arrange
+  const jobs = await createJobs(async ({ outputDirectory }) => writeOutputs(outputDirectory))
+  const { id } = await jobs.submit('song.wav', [wav])
+  await vi.waitFor(() => expect(jobs.get(id).status).toBe('succeeded'))
+  // Act
+  await jobs.removeExpired(new Date(Date.now() + 61 * 60 * 1000))
+  // Assert
+  expect(() => jobs.get(id)).toThrowError(expect.objectContaining({ statusCode: 404 }))
+  await expect(readdir(directories.at(-1)!)).resolves.toEqual([])
+})
+
+test('test_removeExpired_when_long_job_ended_within_an_hour_then_keeps_it', async () => {
+  // Arrange: the job started two hours ago but has just ended.
+  const jobs = await createJobs(async ({ inputPath, outputDirectory }) => {
+    await writeOutputs(outputDirectory)
+    await utimes(dirname(inputPath), twoHoursAgo(), twoHoursAgo())
+  })
+  const { id } = await jobs.submit('song.wav', [wav])
+  await vi.waitFor(() => expect(jobs.get(id).status).toBe('succeeded'))
+  // Act
+  await jobs.removeExpired(new Date(Date.now() + 59 * 60 * 1000))
+  // Assert
+  expect(jobs.get(id).status).toBe('succeeded')
+})
+
+test('test_removeExpired_when_job_still_running_then_keeps_it', async () => {
+  // Arrange
+  const jobs = await createJobs(({ signal }) => new Promise((resolve) => {
+    signal.addEventListener('abort', () => resolve(), { once: true })
+  }))
+  const { id } = await jobs.submit('song.wav', [wav])
+  await utimes(join(directories.at(-1)!, id), twoHoursAgo(), twoHoursAgo())
+  // Act
+  await jobs.removeExpired(new Date())
+  // Assert
+  expect(jobs.get(id).status).toBe('running')
+  await jobs.remove(id)
+})
+
+test('test_removeExpired_when_folder_left_by_restart_is_over_an_hour_old_then_deletes_it', async () => {
+  // Arrange: a restart during transcription leaves a folder no job knows about.
+  const jobs = await createJobs(vi.fn())
+  const orphan = join(directories.at(-1)!, '00000000-0000-4000-8000-000000000000')
+  await mkdir(orphan)
+  await utimes(orphan, twoHoursAgo(), twoHoursAgo())
+  // Act
+  await jobs.removeExpired(new Date())
+  // Assert
+  await expect(readdir(directories.at(-1)!)).resolves.toEqual([])
 })
 
 test('test_get_when_unknown_id_then_returns_not_found', async () => {
@@ -126,7 +203,8 @@ test('test_submit_when_processing_times_out_then_aborts_worker_and_reports_failu
   } finally { vi.useRealTimers() }
 })
 
-test('test_saved_lyrics_survive_restart_and_reject_stale_or_invalid_replacements', async () => {
+test('test_load_when_server_restarted_then_restores_finished_score_from_disk', async () => {
+  // Arrange
   const jobs = await createJobs(async ({ outputDirectory }) => {
     await mkdir(outputDirectory, { recursive: true })
     await writeFile(join(outputDirectory, 'score.json'), JSON.stringify(score))
@@ -134,21 +212,13 @@ test('test_saved_lyrics_survive_restart_and_reject_stale_or_invalid_replacements
   })
   const { id } = await jobs.submit('song.wav', [wav])
   await vi.waitFor(() => expect(jobs.get(id).status).toBe('succeeded'))
-  const lyrics = [[
-    { startBeat: 1, text: 'well' }, { startBeat: 2, text: 'known', wordLink: '-' },
-    { startBeat: 2.5, text: 'some', joinPrevious: '   ' }, { startBeat: 3, text: 'where', wordLink: '' },
-    { startBeat: 3.5, text: 'else', joinPrevious: '-' },
-  ]]
-  expect(await jobs.saveLyrics(id, { revision: 0, lyrics })).toBe(1)
   const restarted = createAudioScoreJobs({ root: directories.at(-1)!, worker: vi.fn() })
+
+  // Act
   const restored = await restarted.load(id)
-  expect(restored.lyricsRevision).toBe(1)
-  expect(restored.result?.version.measures[0]?.lyrics).toEqual(lyrics[0])
-  expect(restored.result?.version.measures[0]?.staves).toEqual(score.version.measures[0]?.staves)
+
+  // Assert
+  expect(restored.result?.version.measures[0]).toEqual(score.version.measures[0])
   expect(await restarted.audioPath(id)).toContain(id)
-  await expect(restarted.saveLyrics(id, { revision: 0, lyrics: [[]] })).rejects.toMatchObject({ statusCode: 409 })
-  await expect(restarted.saveLyrics(id, { revision: 1, lyrics: [[{ startBeat: 1.25, text: 'x' }]] })).rejects.toMatchObject({ statusCode: 400 })
-  await expect(restarted.saveLyrics(id, { revision: 1, lyrics: [] })).rejects.toMatchObject({ statusCode: 400 })
-  await expect(restarted.saveLyrics(id, { revision: 1, lyrics: [[{ startBeat: 1, text: 'word', wordLink: '.' }]] })).rejects.toMatchObject({ statusCode: 400 })
   await expect(restarted.load('../unsafe')).rejects.toMatchObject({ statusCode: 404 })
 })

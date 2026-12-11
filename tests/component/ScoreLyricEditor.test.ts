@@ -53,6 +53,36 @@ test('commits typed lyrics on blur and leaves the Chinese IME in control of Ente
   editor.unmount()
 })
 
+test('reports lyrics while they are typed, after the Chinese IME finishes, without committing them', async () => {
+  const editor = mountEditor([[]])
+  await editor.get('[aria-label="Bar 1, beat 3"]').trigger('click')
+  const input = editor.get<HTMLElement>('[role=textbox]')
+  input.element.textContent = '陪'
+  await input.trigger('input')
+  await input.trigger('compositionstart')
+  input.element.textContent = '陪你'
+  await input.trigger('input')
+  const whileComposing = editor.emitted('typing')?.length
+  await input.trigger('compositionend')
+  expect(whileComposing).toBe(1)
+  expect(editor.emitted('typing')).toEqual([[[[{ startBeat: 3, text: '陪' }]]], [[[{ startBeat: 3, text: '陪你' }]]]])
+  expect(editor.emitted('change')).toBeUndefined()
+  editor.unmount()
+})
+
+test('Esc withdraws the text being typed without a change', async () => {
+  const editor = mountEditor([[{ startBeat: 1, text: 'before' }]])
+  const input = editor.get<HTMLElement>('[aria-label="Lyrics for bar 1, beat 1"]')
+  await input.trigger('focus')
+  input.element.textContent = 'after'
+  await input.trigger('input')
+  await input.trigger('keydown', { key: 'Escape' })
+  expect(input.element.textContent).toBe('before')
+  expect(editor.emitted('typing')?.at(-1)).toEqual([null])
+  expect(editor.emitted('change')).toBeUndefined()
+  editor.unmount()
+})
+
 test('first selects the full moving suffix visibly, then applies the move as one change', async () => {
   const editor = mountEditor([[{ startBeat: 1, text: '我想陪你' }, { startBeat: 1.5, text: '走' }]])
   const input = editor.get<HTMLElement>('[aria-label="Lyrics for bar 1, beat 1"]')

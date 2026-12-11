@@ -1,19 +1,49 @@
 // @vitest-environment nuxt
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import AudioScoreWorkspace from '../../components/AudioScoreWorkspace.vue'
+import { MemoryScoreDocumentStore } from '../../shared/score-library/memoryScoreDocumentStore'
+import { createScoreDocument } from '../../shared/score-library/scoreDocument'
+import { renderScoreThumbnail } from '../../shared/ui/scoreThumbnail'
+import { buildAudioScoreFixture } from '../fixtures/audioScore'
 
 const fetchMock = vi.fn()
+const stub_store = vi.hoisted(() => ({ current: undefined as unknown }))
+mockNuxtImport('useScoreDocumentStore', () => () => Promise.resolve(stub_store.current))
+vi.mock('../../shared/ui/scoreThumbnail', () => ({ renderScoreThumbnail: vi.fn().mockResolvedValue(new Blob(['png'])) }))
+let store: MemoryScoreDocumentStore
 beforeEach(() => {
   sessionStorage.clear()
+  window.history.replaceState(null, '', '/')
+  store = new MemoryScoreDocumentStore()
+  stub_store.current = store
   vi.stubGlobal('$fetch', fetchMock)
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:audio')
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
   fetchMock.mockReset()
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const ResultStub = {
+  name: 'AudioScoreResult',
+  props: ['data', 'saveLyrics', 'draftLyrics', 'transposeOffset'],
+  emits: ['draftChange', 'transpose'],
+  template: '<div class="result-stub"><slot name="navigation" :disabled="false" /></div>',
+}
 
 async function mountAudio() {
-  return mountSuspended(AudioScoreWorkspace, { global: { stubs: { AudioScoreResult: true, AudioFilePreview: true } } })
+  const wrapper = await mountSuspended(AudioScoreWorkspace, { global: { stubs: { AudioScoreResult: ResultStub, AudioFilePreview: true } } })
+  await flushPromises()
+  return wrapper
+}
+
+async function storeScore(id = 'score-1', title = '楓') {
+  const document = createScoreDocument({ id, title, now: new Date() })
+  await store.create({ document, source: { ...buildAudioScoreFixture(), title }, audio: new Blob(['wav']) })
 }
 
 async function chooseFile(wrapper: Awaited<ReturnType<typeof mountAudio>>, name: string) {
@@ -348,5 +378,448 @@ test.each(['failed', 'cancelled'])('test_AudioScoreWorkspace_when_restored_job_i
   expect(wrapper.get('.file-info').text()).toContain('new.wav')
   expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeUndefined()
   expect(sessionStorage.getItem('audio-score-job')).toBeNull()
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_url_names_stored_score_then_opens_it_without_server', async () => {
+  // Arrange
+  await storeScore()
+  window.history.replaceState(null, '', '/?score=score-1')
+
+  // Act
+  const wrapper = await mountAudio()
+
+  // Assert
+  const result = wrapper.getComponent({ name: 'AudioScoreResult' })
+  expect(result.props('data').title).toBe('楓')
+  expect(result.props('data').referenceAudio.src).toBe('blob:audio')
+  expect(fetchMock).not.toHaveBeenCalled()
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_job_succeeds_then_saves_score_with_audio_opens_it_and_deletes_server_job', async () => {
+  // Arrange
+  sessionStorage.setItem('audio-score-job', 'job-1')
+  const result = { ...buildAudioScoreFixture(), referenceAudio: { ...buildAudioScoreFixture().referenceAudio!, src: '/api/audio-scores/job-1/audio' } }
+  fetchMock.mockImplementation(async (url: string) => url.endsWith('/audio')
+    ? new Blob(['wav'])
+    : { id: 'job-1', title: 'Audio Fixture', status: 'succeeded', stage: 'build-viewer', result })
+
+  // Act
+  const wrapper = await mountAudio()
+
+  // Assert
+  expect((await store.get('job-1'))?.document.title).toBe('Audio Fixture')
+  expect(await (await store.getAudio('job-1'))?.text()).toBe('wav')
+  expect(wrapper.getComponent({ name: 'AudioScoreResult' }).props('data').referenceAudio.src).toBe('blob:audio')
+  expect(new URL(window.location.href).searchParams.get('score')).toBe('job-1')
+  expect(sessionStorage.getItem('audio-score-job')).toBeNull()
+  expect(fetchMock).toHaveBeenLastCalledWith('/api/audio-scores/job-1', { method: 'DELETE' })
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_audio_download_fails_then_keeps_server_job_and_saves_nothing', async () => {
+  // Arrange
+  sessionStorage.setItem('audio-score-job', 'job-1')
+  const result = { ...buildAudioScoreFixture(), referenceAudio: { ...buildAudioScoreFixture().referenceAudio!, src: '/api/audio-scores/job-1/audio' } }
+  fetchMock.mockImplementation(async (url: string) => {
+    if (url.endsWith('/audio')) throw new Error('offline')
+    return { id: 'job-1', title: 'Audio Fixture', status: 'succeeded', stage: 'build-viewer', result }
+  })
+
+  // Act
+  const wrapper = await mountAudio()
+
+  // Assert
+  expect(wrapper.get('[role=alert]').text()).toBe('Could not save the score in this browser.')
+  expect(await store.list()).toEqual([])
+  expect(sessionStorage.getItem('audio-score-job')).toBe('job-1')
+  expect(fetchMock).not.toHaveBeenCalledWith(expect.anything(), { method: 'DELETE' })
+  wrapper.unmount()
+})
+
+function uploadDialog(wrapper: Awaited<ReturnType<typeof mountAudio>>) {
+  return wrapper.get('dialog.upload-dialog').element as HTMLDialogElement
+}
+
+async function restoreRunningJob(storedScores = 1) {
+  if (storedScores) await storeScore()
+  sessionStorage.setItem('audio-score-job', 'job-1')
+  fetchMock.mockResolvedValue({ id: 'job-1', title: 'song', status: 'running', stage: 'transcribe-midi' })
+}
+
+test('test_AudioScoreWorkspace_when_file_chosen_from_new_score_then_opens_upload_dialog_over_shelf', async () => {
+  // Arrange
+  await storeScore()
+  const wrapper = await mountAudio()
+
+  // Act
+  await chooseFile(wrapper, 'song.wav')
+
+  // Assert
+  expect(wrapper.findAll('[data-test=score-tile]')).toHaveLength(1)
+  expect(uploadDialog(wrapper).open).toBe(true)
+  expect(wrapper.get('.drop-zone').text()).toContain('song.wav')
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_upload_dialog_closed_before_transcribing_then_discards_file', async () => {
+  // Arrange
+  await storeScore()
+  const wrapper = await mountAudio()
+  await chooseFile(wrapper, 'song.wav')
+
+  // Act
+  await wrapper.get('[aria-label=Close]').trigger('click')
+
+  // Assert
+  expect(uploadDialog(wrapper).open).toBe(false)
+  expect(wrapper.findComponent({ name: 'AudioFilePreview' }).exists()).toBe(false)
+  expect(wrapper.find('.transcription-tile').exists()).toBe(false)
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_transcribing_dialog_minimized_then_shows_card_that_reopens_it', async () => {
+  // Arrange
+  await restoreRunningJob()
+  const wrapper = await mountAudio()
+
+  // Act
+  await wrapper.get('[aria-label=Close]').trigger('click')
+
+  // Assert
+  expect(uploadDialog(wrapper).open).toBe(false)
+  expect(wrapper.find('.drop-zone').exists()).toBe(false)
+  expect(fetchMock).not.toHaveBeenCalledWith(expect.anything(), { method: 'DELETE' })
+  expect(wrapper.get('.transcription-tile').text()).toContain('song')
+  await wrapper.get('.transcription-tile button').trigger('click')
+  expect(uploadDialog(wrapper).open).toBe(true)
+  expect(wrapper.get('[role=status]').text()).toBeTruthy()
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_first_score_transcribing_then_full_page_card_minimizes_to_shelf_and_reopens', async () => {
+  // Arrange
+  const wrapper = await mountAudio()
+  await chooseFile(wrapper, '楓.wav')
+  const closeBeforeStart = wrapper.find('[aria-label=Close]').exists()
+  fetchMock.mockResolvedValue({ id: 'job-1', title: '楓', status: 'running', stage: 'separate-piano' })
+  await wrapper.get('[data-test=start-transcription]').trigger('click')
+  await flushPromises()
+  const shelfWhileOpen = wrapper.find('.score-shelf').exists()
+
+  // Act
+  await wrapper.get('[aria-label=Close]').trigger('click')
+
+  // Assert
+  expect(closeBeforeStart).toBe(false)
+  expect(shelfWhileOpen).toBe(false)
+  expect(wrapper.find('.drop-zone').exists()).toBe(false)
+  expect(wrapper.get('.transcription-tile').text()).toContain('楓')
+  expect(wrapper.get('.new-score input').attributes('disabled')).toBeDefined()
+  await wrapper.get('.transcription-tile button').trigger('click')
+  expect(wrapper.find('.score-shelf').exists()).toBe(false)
+  expect(wrapper.find('dialog.upload-dialog').exists()).toBe(false)
+  expect(wrapper.get('[role=status]').text()).toBeTruthy()
+  wrapper.unmount()
+})
+
+function succeededJob(id = 'job-1') {
+  const fixture = buildAudioScoreFixture()
+  const result = { ...fixture, title: 'song', referenceAudio: { ...fixture.referenceAudio!, src: `/api/audio-scores/${id}/audio` } }
+  return { id, title: 'song', status: 'succeeded', stage: 'build-score', result }
+}
+
+test('test_AudioScoreWorkspace_when_reloaded_on_stored_score_while_tab_transcribes_another_then_keeps_both', async () => {
+  // Arrange: the tab minimized job-1, opened score-1, then reloaded.
+  vi.useFakeTimers()
+  await storeScore()
+  window.history.replaceState(null, '', '/?score=score-1')
+  sessionStorage.setItem('audio-score-job', 'job-1')
+  fetchMock.mockResolvedValue({ id: 'job-1', title: 'song', status: 'running', stage: 'transcribe-midi' })
+  const wrapper = await mountAudio()
+  try {
+    fetchMock.mockImplementation(async (url: string) => url.endsWith('/audio') ? new Blob(['wav']) : succeededJob())
+
+    // Act
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+
+    // Assert
+    expect(wrapper.getComponent({ name: 'AudioScoreResult' }).props('data').title).toBe('楓')
+    expect((await store.get('job-1'))?.document.title).toBe('song')
+    expect(new URL(window.location.href).searchParams.get('score')).toBe('score-1')
+  } finally {
+    wrapper.unmount()
+    vi.useRealTimers()
+  }
+})
+
+test('test_AudioScoreWorkspace_when_job_succeeds_then_stays_locked_until_saved_and_opens_only_if_still_shown', async () => {
+  // Arrange: the job succeeds while its dialog is open; the audio download is held.
+  vi.useFakeTimers()
+  await restoreRunningJob()
+  const wrapper = await mountAudio()
+  try {
+    let finishDownload!: (audio: Blob) => void
+    fetchMock.mockImplementation((url: string) => url.endsWith('/audio')
+      ? new Promise(resolve => { finishDownload = resolve })
+      : Promise.resolve(succeededJob()))
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+    const savingStatus = wrapper.get('[role=status]').text()
+    const cancelShown = wrapper.get('.import-footer').findAll('button').some(button => button.text() === 'Cancel')
+
+    // Act: minimize while saving, then let the download finish.
+    await wrapper.get('[aria-label=Close]').trigger('click')
+    const tileWhileSaving = wrapper.get('.transcription-tile').text()
+    const newScoreLocked = wrapper.get('.new-score input').attributes('disabled') !== undefined
+    finishDownload(new Blob(['wav']))
+    await flushPromises()
+
+    // Assert
+    expect(savingStatus).toBe('Saving…')
+    expect(cancelShown).toBe(false)
+    expect(tileWhileSaving).toContain('Saving…')
+    expect(newScoreLocked).toBe(true)
+    expect((await store.get('job-1'))?.document.title).toBe('song')
+    expect(wrapper.findComponent({ name: 'AudioScoreResult' }).exists()).toBe(false)
+    expect(wrapper.find('.transcription-tile').exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+    vi.useRealTimers()
+  }
+})
+
+test('test_AudioScoreWorkspace_when_file_dropped_while_saving_then_keeps_finished_job', async () => {
+  // Arrange: the job succeeded and its audio download is held.
+  vi.useFakeTimers()
+  await restoreRunningJob()
+  const wrapper = await mountAudio()
+  try {
+    fetchMock.mockImplementation((url: string) => url.endsWith('/audio') ? new Promise(() => {}) : Promise.resolve(succeededJob()))
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+
+    // Act
+    await wrapper.get('.drop-zone').trigger('drop', { dataTransfer: { files: [new File(['RIFF0000WAVEtest'], 'other.wav')] } })
+
+    // Assert
+    expect(wrapper.get('[role=status]').text()).toBe('Saving…')
+    expect(wrapper.get('.file-info').text()).toContain('song.wav')
+    expect(sessionStorage.getItem('audio-score-job')).toBe('job-1')
+  } finally {
+    wrapper.unmount()
+    vi.useRealTimers()
+  }
+})
+
+test('test_AudioScoreWorkspace_when_page_beside_full_page_card_clicked_then_keeps_file', async () => {
+  // Arrange
+  const wrapper = await mountAudio()
+  await chooseFile(wrapper, 'song.wav')
+  const page = wrapper.get('.audio-import').element.parentElement!
+
+  // Act
+  page.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await flushPromises()
+
+  // Assert
+  expect(wrapper.get('.file-info').text()).toContain('song.wav')
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_upload_fails_after_minimizing_then_shows_failed_card_with_error', async () => {
+  // Arrange
+  await storeScore()
+  const wrapper = await mountAudio()
+  await chooseFile(wrapper, 'song.wav')
+  let rejectUpload!: (cause: unknown) => void
+  fetchMock.mockImplementation(() => new Promise((_, reject) => { rejectUpload = reject }))
+  await wrapper.get('[data-test=start-transcription]').trigger('click')
+  await wrapper.get('[aria-label=Close]').trigger('click')
+
+  // Act
+  rejectUpload({ statusCode: 409, data: { message: 'Another transcription is running. Please try later.' } })
+  await flushPromises()
+
+  // Assert
+  expect(wrapper.get('.transcription-tile').text()).toContain('Failed')
+  expect(wrapper.get('.transcription-tile').text()).toContain('song.wav')
+  await wrapper.get('.transcription-tile button').trigger('click')
+  expect(wrapper.get('[role=alert]').text()).toContain('Another transcription is running.')
+  wrapper.unmount()
+})
+
+test.each([1, 0])('test_AudioScoreWorkspace_when_minimized_job_succeeds_with_%i_stored_scores_then_saves_score_without_opening_it', async (storedScores) => {
+  // Arrange
+  vi.useFakeTimers()
+  await restoreRunningJob(storedScores)
+  const wrapper = await mountAudio()
+  try {
+    await wrapper.get('[aria-label=Close]').trigger('click')
+    const result = { ...buildAudioScoreFixture(), title: 'song', referenceAudio: { ...buildAudioScoreFixture().referenceAudio!, src: '/api/audio-scores/job-1/audio' } }
+    fetchMock.mockImplementation(async (url: string) => url.endsWith('/audio')
+      ? new Blob(['wav'])
+      : { id: 'job-1', title: 'song', status: 'succeeded', stage: 'build-score', result })
+
+    // Act
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+
+    // Assert
+    expect((await store.get('job-1'))?.document.title).toBe('song')
+    expect(wrapper.findComponent({ name: 'AudioScoreResult' }).exists()).toBe(false)
+    expect(wrapper.find('.transcription-tile').exists()).toBe(false)
+    expect(wrapper.findAll('[data-test=score-tile]')).toHaveLength(storedScores + 1)
+  } finally {
+    wrapper.unmount()
+    vi.useRealTimers()
+  }
+})
+
+test('test_AudioScoreWorkspace_when_job_finishes_while_page_hidden_then_draws_preview_once_shown', async () => {
+  // Arrange: browsers pause the animation frames that score layout waits for while a page is hidden.
+  vi.useFakeTimers()
+  const mock_renderScoreThumbnail = vi.mocked(renderScoreThumbnail)
+  await restoreRunningJob()
+  const wrapper = await mountAudio()
+  const setVisibility = (state: DocumentVisibilityState) => {
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  try {
+    await wrapper.get('[aria-label=Close]').trigger('click')
+    mock_renderScoreThumbnail.mockClear()
+    setVisibility('hidden')
+    const result = { ...buildAudioScoreFixture(), title: 'song' }
+    delete result.referenceAudio
+    fetchMock.mockResolvedValue({ id: 'job-1', title: 'song', status: 'succeeded', stage: 'build-score', result })
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+    expect(mock_renderScoreThumbnail).not.toHaveBeenCalled()
+
+    // Act
+    setVisibility('visible')
+    await flushPromises()
+
+    // Assert
+    expect(mock_renderScoreThumbnail).toHaveBeenCalledTimes(1)
+    expect((await store.list()).find(score => score.id === 'job-1')?.thumbnail).toBeDefined()
+  } finally {
+    setVisibility('visible')
+    wrapper.unmount()
+    vi.useRealTimers()
+  }
+})
+
+test('test_AudioScoreWorkspace_when_tile_opened_then_back_returns_to_shelf', async () => {
+  // Arrange
+  await storeScore()
+  const wrapper = await mountAudio()
+  await wrapper.get('[data-test=score-tile] .open').trigger('click')
+  await flushPromises()
+  const shownScore = wrapper.findComponent({ name: 'AudioScoreResult' }).exists()
+
+  // Act
+  await wrapper.get('.back').trigger('click')
+  await flushPromises()
+
+  // Assert
+  expect(shownScore).toBe(true)
+  expect(wrapper.findComponent({ name: 'AudioScoreResult' }).exists()).toBe(false)
+  expect(wrapper.findAll('[data-test=score-tile]')).toHaveLength(1)
+  expect(new URL(window.location.href).searchParams.get('score')).toBeNull()
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_score_renamed_then_shelf_score_and_preview_use_new_title', async () => {
+  // Arrange
+  await storeScore()
+  const wrapper = await mountAudio()
+  vi.mocked(renderScoreThumbnail).mockClear()
+  await wrapper.get('[aria-label="Rename 楓"]').trigger('click')
+  await wrapper.get('.rename input').setValue('楓 (Live)')
+
+  // Act
+  await wrapper.get('.rename form').trigger('submit')
+  await flushPromises()
+  const tileTitle = wrapper.get('[data-test=score-tile] .title').text()
+  await wrapper.get('[data-test=score-tile] .open').trigger('click')
+  await flushPromises()
+
+  // Assert
+  expect(tileTitle).toBe('楓 (Live)')
+  expect(wrapper.getComponent({ name: 'AudioScoreResult' }).props('data').title).toBe('楓 (Live)')
+  expect(renderScoreThumbnail).toHaveBeenCalledWith(expect.objectContaining({ scoreTitle: '楓 (Live)' }))
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_score_deleted_then_returns_to_upload_card', async () => {
+  // Arrange
+  await storeScore()
+  const wrapper = await mountAudio()
+  await wrapper.get('[aria-label="Delete 楓"]').trigger('click')
+
+  // Act
+  await wrapper.get('[data-test=confirm-delete]').trigger('click')
+  await flushPromises()
+
+  // Assert
+  expect(await store.list()).toEqual([])
+  expect(wrapper.find('.score-shelf').exists()).toBe(false)
+  expect(wrapper.find('dialog.upload-dialog').exists()).toBe(false)
+  expect(wrapper.text()).toContain('Choose a WAV file')
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_score_edited_then_saves_lyrics_draft_and_key', async () => {
+  // Arrange
+  await storeScore()
+  window.history.replaceState(null, '', '/?score=score-1')
+  const wrapper = await mountAudio()
+  const result = wrapper.getComponent({ name: 'AudioScoreResult' })
+  const lyrics = [[{ startBeat: 1, text: '陪你' }]]
+
+  // Act
+  result.vm.$emit('draftChange', lyrics)
+  result.vm.$emit('transpose', 2)
+  await flushPromises()
+  const draft = (await store.get('score-1'))!.document.draft
+  await result.props('saveLyrics')(lyrics)
+
+  // Assert
+  expect(draft).toEqual({ lyrics })
+  expect((await store.get('score-1'))!.document).toMatchObject({ edits: { lyrics }, draft: null, revision: 1, view: { transposeOffset: 2 } })
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_score_saved_in_another_tab_then_save_reports_conflict', async () => {
+  // Arrange
+  await storeScore()
+  window.history.replaceState(null, '', '/?score=score-1')
+  const wrapper = await mountAudio()
+  await store.save('score-1', { lyrics: [[]] }, 0)
+
+  // Act & Assert
+  await expect(wrapper.getComponent({ name: 'AudioScoreResult' }).props('saveLyrics')([[]]))
+    .rejects.toThrow('Lyrics changed in another tab. Reload to see the saved version.')
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_stored_score_has_draft_and_key_then_passes_them_to_score', async () => {
+  // Arrange
+  await storeScore()
+  await store.saveDraft('score-1', { lyrics: [[{ startBeat: 1, text: '草稿' }]] }, 0)
+  await store.saveView('score-1', { transposeOffset: -3 })
+  window.history.replaceState(null, '', '/?score=score-1')
+
+  // Act
+  const wrapper = await mountAudio()
+
+  // Assert
+  const result = wrapper.getComponent({ name: 'AudioScoreResult' })
+  expect(result.props('draftLyrics')).toEqual([[{ startBeat: 1, text: '草稿' }]])
+  expect(result.props('transposeOffset')).toBe(-3)
   wrapper.unmount()
 })

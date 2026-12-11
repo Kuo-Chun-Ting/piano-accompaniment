@@ -136,15 +136,21 @@ test('test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_ref
     }
   })
   let polls = 0
+  let deleted = false
   await page.route('**/api/audio-scores', async route => {
     expect(route.request().headers()['x-audio-filename']).toBe(encodeURIComponent('楓.wav'))
     expect(route.request().postDataBuffer()?.subarray(0, 4).toString()).toBe('RIFF')
     await route.fulfill({ status: 202, json: { id: 'fixture', title: '楓', status: 'running', stage: 'starting' } })
   })
-  await page.route('**/api/audio-scores/fixture', route => route.fulfill({ json: ++polls < 2
-    ? { id: 'fixture', title: '楓', status: 'running', stage: 'separate-piano' }
-    : { id: 'fixture', title: '楓', status: 'succeeded', stage: 'build-score', result } }))
+  await page.route('**/api/audio-scores/fixture', route => {
+    if (route.request().method() === 'DELETE') deleted = true
+    if (deleted) return route.fulfill({ status: 404, json: { message: 'Score not found.' } })
+    return route.fulfill({ json: ++polls < 2
+      ? { id: 'fixture', title: '楓', status: 'running', stage: 'separate-piano' }
+      : { id: 'fixture', title: '楓', status: 'succeeded', stage: 'build-score', result } })
+  })
   await page.route('**/fixture-piano.wav', route => {
+    if (deleted) return route.fulfill({ status: 404 })
     const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? '')
     const start = range ? Number(range[1]) : 0
     const end = range?.[2] ? Number(range[2]) : wav.length - 1
@@ -163,7 +169,8 @@ test('test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_ref
   await expect(page.getByRole('status')).toContainText('Separating piano')
   await expect(page.locator('.score-system svg').first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Rich', exact: true })).toHaveCount(0)
-  // Act: restore and seek from early playback directly to the tenth measure.
+  // Act: once the browser has saved the score, it asks the server to delete the job; reopen it and seek to the tenth measure.
+  await expect.poll(() => deleted).toBe(true)
   await page.reload()
   await expect(page.locator('.score-system svg').first()).toBeVisible()
   await page.getByLabel('Playback source', { exact: true }).click()
@@ -187,7 +194,8 @@ test('test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_ref
   expect(tempoBox!.y).toBeGreaterThanOrEqual(playerBox!.y + playerBox!.height)
   await page.setViewportSize({ width: 1280, height: 720 })
   expect(errors).toEqual([])
-  await page.getByRole('button', { name: 'New Upload' }).click()
+  await page.getByRole('button', { name: 'Scores' }).click()
+  await expect(page.locator('[data-test=score-tile]')).toHaveText(/Audio Fixture/)
   await expect(page.getByRole('button', { name: 'Chord Sheet Image' })).toHaveCount(0)
 })
 
@@ -277,6 +285,7 @@ test('test_audio_studio_when_viewport_changes_then_keeps_import_and_result_contr
   await page.route('**/api/audio-scores/layout', route => route.fulfill({ json: {
     id: 'layout', title: '楓', status: 'succeeded', stage: 'build-score', result,
   } }))
+  await page.route('**/piano.wav', route => route.fulfill({ contentType: 'audio/wav', body: buildAudioWavFixture(1) }))
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/')
   await page.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
@@ -302,7 +311,7 @@ test('test_audio_studio_when_viewport_changes_then_keeps_import_and_result_contr
   await expect(page.locator('.score-system[data-layout-ready=true]')).toHaveCount(3)
 
   // Document actions live with playback, below the upload navigation.
-  const back = (await page.getByRole('button', { name: 'New Upload' }).boundingBox())!
+  const back = (await page.getByRole('button', { name: 'Scores' }).boundingBox())!
   const pdf = (await page.getByRole('button', { name: 'Export score as PDF' }).boundingBox())!
   expect(pdf.y).toBeGreaterThan(back.y + back.height)
   const play = (await page.getByRole('button', { name: 'Play', exact: true }).boundingBox())!
@@ -327,7 +336,7 @@ test('test_audio_studio_when_viewport_changes_then_keeps_import_and_result_contr
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
-    for (const label of ['Play', 'Stop', 'New Upload', 'Export score as PDF']) {
+    for (const label of ['Play', 'Stop', 'Scores', 'Export score as PDF']) {
       const box = (await page.getByRole('button', { name: label, exact: true }).boundingBox())!
       expect(box.x).toBeGreaterThanOrEqual(0)
       expect(box.x + box.width).toBeLessThanOrEqual(width)
@@ -338,9 +347,16 @@ test('test_audio_studio_when_viewport_changes_then_keeps_import_and_result_contr
     expect(await page.locator('.score-controls').boundingBox()).toEqual(toolbarBefore)
     await page.screenshot({ path: testInfo.outputPath(`score-${width}.png`) })
   }
-  await page.getByRole('button', { name: 'New Upload' }).click()
-  await expect(page.getByRole('button', { name: 'Transcribe', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: 'Scores' }).click()
+  await expect(page.locator('[data-test=score-tile]')).toHaveCount(1)
   await page.screenshot({ path: testInfo.outputPath('home-mobile.png') })
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByText('New Score', { exact: true }).click()
+  await (await chooser).setFiles({ name: '新歌.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(1) })
+  await expect(page.getByRole('button', { name: 'Transcribe', exact: true })).toBeEnabled()
+  await page.screenshot({ path: testInfo.outputPath('new-score-mobile.png') })
+  await page.getByRole('button', { name: 'Close' }).click()
+  await expect(page.locator('[data-test=score-tile]')).toHaveCount(1)
 })
 
 test('test_audio_studio_when_file_selected_then_brand_icon_matches_toolbar_and_only_transcribe_is_accented', async ({ page }) => {
