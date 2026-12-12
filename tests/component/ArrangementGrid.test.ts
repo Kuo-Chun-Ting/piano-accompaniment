@@ -263,14 +263,14 @@ test('test_ArrangementGrid_when_lyrics_saved_then_editor_undo_and_pdf_use_same_l
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version','editingLyrics','draftLyrics'], template: '<div />' } } },
   })
   const sheet = wrapper.getComponent({name: 'PianoScore'})
-  await wrapper.get('[aria-label="Edit lyrics"]').trigger('click')
+  await wrapper.get('[aria-label="Edit score"]').trigger('click')
   const edited = sheet.props('draftLyrics').map(() => [{startBeat: 1.5, text: '陪你'}])
   sheet.vm.$emit('changeLyrics', edited)
   await nextTick()
-  await wrapper.get('[aria-label="Undo lyric edit"]').trigger('click')
+  await wrapper.get('[aria-label="Undo"]').trigger('click')
   expect(sheet.props('draftLyrics')).not.toEqual(edited)
-  await wrapper.get('[aria-label="Redo lyric edit"]').trigger('click')
-  await wrapper.get('[aria-label="Save lyrics"]').trigger('click')
+  await wrapper.get('[aria-label="Redo"]').trigger('click')
+  await wrapper.get('[aria-label="Save"]').trigger('click')
   expect(saveLyrics).toHaveBeenCalledWith(edited)
   await wrapper.get('[aria-label="Export score as PDF"]').trigger('click')
   await vi.waitFor(() => expect(exportPdf).toHaveBeenCalled())
@@ -285,12 +285,12 @@ test('opening the lyrics editor previews the current playback bar on each visit'
     props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveLyrics: vi.fn() },
     global: { stubs: { PianoScore: true } },
   })
-  await wrapper.get('[aria-label="Edit lyrics"]').trigger('click')
+  await wrapper.get('[aria-label="Edit score"]').trigger('click')
   expect(wrapper.find('[aria-label="Replay bar 2"]').exists()).toBe(true)
   await wrapper.get('.score-actions button:nth-child(3)').trigger('click')
   playback.position.value.measureIndex = 0
   playback.position.value.elapsedSeconds = 0
-  await wrapper.get('[aria-label="Edit lyrics"]').trigger('click')
+  await wrapper.get('[aria-label="Edit score"]').trigger('click')
   expect(wrapper.find('[aria-label="Replay bar 1"]').exists()).toBe(true)
 })
 
@@ -309,8 +309,30 @@ test('test_ArrangementGrid_when_mounted_with_draft_then_resumes_editing_with_und
   const sheet = wrapper.getComponent({ name: 'PianoScore' })
   expect(sheet.props('editingLyrics')).toBe(true)
   expect(sheet.props('draftLyrics')).toEqual(draftLyrics)
-  await wrapper.get('[aria-label="Undo lyric edit"]').trigger('click')
+  await wrapper.get('[aria-label="Undo"]').trigger('click')
   expect(sheet.props('draftLyrics')).not.toEqual(draftLyrics)
+})
+
+test('test_ArrangementGrid_when_undo_keys_pressed_with_an_input_method_then_undoes_and_redoes', async () => {
+  // Arrange: a Chinese input method reports its own character for the Z key.
+  const arrangements = buildArrangementSet()
+  const draftLyrics = arrangements.versions[1]!.measures.map(() => [{ startBeat: 1, text: '草稿' }])
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements, chart: buildScoreMetadata(), saveLyrics: vi.fn(), draftLyrics },
+    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
+  })
+  const sheet = wrapper.getComponent({ name: 'PianoScore' })
+  const press = async (shiftKey: boolean) => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ㄈ', code: 'KeyZ', metaKey: true, shiftKey, bubbles: true, cancelable: true }))
+    await nextTick()
+  }
+
+  // Act & Assert
+  await press(false)
+  expect(sheet.props('draftLyrics')).not.toEqual(draftLyrics)
+  await press(true)
+  expect(sheet.props('draftLyrics')).toEqual(draftLyrics)
+  wrapper.unmount()
 })
 
 test('test_ArrangementGrid_when_draft_changes_or_edit_cancelled_then_emits_draft_change', async () => {
@@ -321,7 +343,7 @@ test('test_ArrangementGrid_when_draft_changes_or_edit_cancelled_then_emits_draft
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
   })
   const sheet = wrapper.getComponent({ name: 'PianoScore' })
-  await wrapper.get('[aria-label="Edit lyrics"]').trigger('click')
+  await wrapper.get('[aria-label="Edit score"]').trigger('click')
   const edited = sheet.props('draftLyrics').map(() => [{ startBeat: 1.5, text: '陪你' }])
 
   // Act
@@ -341,7 +363,7 @@ test('test_ArrangementGrid_when_lyric_typed_without_committing_then_emits_it_as_
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
   })
   const sheet = wrapper.getComponent({ name: 'PianoScore' })
-  await wrapper.get('[aria-label="Edit lyrics"]').trigger('click')
+  await wrapper.get('[aria-label="Edit score"]').trigger('click')
   const typed = sheet.props('draftLyrics').map(() => [{ startBeat: 1, text: '陪' }])
 
   // Act
@@ -361,7 +383,7 @@ test('test_ArrangementGrid_when_typed_lyric_withdrawn_then_drafts_committed_edit
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
   })
   const sheet = wrapper.getComponent({ name: 'PianoScore' })
-  await wrapper.get('[aria-label="Edit lyrics"]').trigger('click')
+  await wrapper.get('[aria-label="Edit score"]').trigger('click')
   const edited = sheet.props('draftLyrics').map(() => [{ startBeat: 1.5, text: '陪你' }])
   sheet.vm.$emit('changeLyrics', edited)
   await nextTick()
@@ -397,4 +419,172 @@ test('test_ArrangementGrid_when_mounted_with_offset_then_shows_transposed_and_em
   // Assert
   expect(wrapper.emitted('transpose')).toEqual([[0]])
   expect(wrapper.getComponent({ name: 'PianoScore' }).props('version').keySignature).toBe('D')
+})
+
+test('test_ArrangementGrid_when_key_changed_while_editing_then_keeps_draft_history_and_bar', async () => {
+  // Arrange
+  const playback = mockUsePianoPlayback()
+  playback.position.value.measureIndex = 1
+  playback.position.value.elapsedSeconds = 4
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveLyrics: vi.fn() },
+    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
+  })
+  const edit = wrapper.get('[aria-label="Edit score"]')
+  expect(edit.text()).toBe('')
+  await edit.trigger('click')
+  const sheet = wrapper.getComponent({ name: 'PianoScore' })
+  const edited = sheet.props('draftLyrics').map(() => [{ startBeat: 1, text: '陪你' }])
+  sheet.vm.$emit('changeLyrics', edited)
+  await nextTick()
+  const key = sheet.props('version').keySignature
+
+  // Act
+  await wrapper.get('[aria-label="Score key"]').trigger('click')
+  await wrapper.get('[aria-label="Up one semitone"]').trigger('click')
+
+  // Assert
+  expect(wrapper.get('.edit-mode').text()).toBe('Edit')
+  expect(sheet.props('version').keySignature).not.toBe(key)
+  expect(sheet.props('editingLyrics')).toBe(true)
+  expect(sheet.props('draftLyrics')).toEqual(edited)
+  expect(wrapper.get('[aria-label="Undo"]').attributes('disabled')).toBeUndefined()
+  expect(wrapper.find('[aria-label="Replay bar 2"]').exists()).toBe(true)
+})
+
+async function mountReading(status = 'idle') {
+  const playback = mockUsePianoPlayback()
+  playback.status.value = status
+  return mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveLyrics: vi.fn() },
+    slots: { navigation: '<button class="back">Scores</button>' },
+    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version'], template: '<div />' } } },
+    attachTo: document.body,
+  })
+}
+
+test('test_ArrangementGrid_when_reading_mode_entered_while_playing_then_pauses_and_shows_only_score', async () => {
+  // Arrange
+  const wrapper = await mountReading('playing')
+
+  // Act
+  await wrapper.get('[aria-label="Reading mode"]').trigger('click')
+  wrapper.getComponent({ name: 'PianoScore' }).vm.$emit('seekMeasure', 1, 0)
+  await nextTick()
+
+  // Assert
+  expect(mockTogglePlayback).toHaveBeenCalledTimes(1)
+  expect(wrapper.find('[data-score-controls]').exists()).toBe(false)
+  expect(wrapper.find('.back').exists()).toBe(false)
+  expect(wrapper.findComponent({ name: 'PianoScore' }).exists()).toBe(true)
+  expect(mockSeekPlayback).not.toHaveBeenCalled()
+  await wrapper.get('[aria-label="Exit reading mode"]').trigger('click')
+  expect(wrapper.find('[data-score-controls]').exists()).toBe(true)
+  expect(wrapper.find('.back').exists()).toBe(true)
+  expect(mockTogglePlayback).toHaveBeenCalledTimes(1)
+  wrapper.unmount()
+})
+
+test('test_ArrangementGrid_when_F_and_Esc_pressed_then_enters_and_leaves_reading_mode_outside_editing', async () => {
+  // Arrange
+  const wrapper = await mountReading()
+  const press = async (key: string, code: string, target: EventTarget = window) => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true }))
+    await nextTick()
+  }
+  const reading = () => wrapper.find('[aria-label="Exit reading mode"]').exists()
+
+  // Act & Assert
+  const input = document.createElement('input')
+  document.body.append(input)
+  await press('f', 'KeyF', input)
+  expect(reading()).toBe(false)
+  input.type = 'range'
+  await press('f', 'KeyF', input)
+  expect(reading()).toBe(true)
+  expect(mockTogglePlayback).not.toHaveBeenCalled()
+  await press('Escape', 'Escape')
+  expect(reading()).toBe(false)
+  await wrapper.get('[aria-label="Edit score"]').trigger('click')
+  expect(wrapper.find('[aria-label="Reading mode"]').exists()).toBe(false)
+  await press('f', 'KeyF')
+  expect(reading()).toBe(false)
+  input.remove()
+  wrapper.unmount()
+})
+
+test('test_ArrangementGrid_when_reading_mode_uses_fullscreen_then_only_leaving_its_fullscreen_leaves_it', async () => {
+  // Arrange: a browser whose fullscreen changes arrive after the request, as real ones do,
+  // and that loses a request made while it is still leaving fullscreen.
+  let current: Element | null = null
+  let finishExit: (() => void) | undefined
+  let requestedWhileExiting = false
+  const changeTo = async (element: Element | null) => {
+    current = element
+    document.dispatchEvent(new Event('fullscreenchange'))
+    await nextTick()
+  }
+  Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => current })
+  const requestFullscreen = vi.fn(() => {
+    requestedWhileExiting ||= finishExit !== undefined
+    return Promise.resolve()
+  })
+  HTMLElement.prototype.requestFullscreen = requestFullscreen
+  document.exitFullscreen = vi.fn(() => new Promise<void>((resolve) => {
+    finishExit = () => {
+      finishExit = undefined
+      resolve()
+    }
+  }))
+  const wrapper = await mountReading()
+  const reading = () => wrapper.find('[aria-label="Exit reading mode"]').exists()
+  try {
+    await wrapper.get('[aria-label="Reading mode"]').trigger('click')
+    await changeTo(wrapper.element)
+
+    // Act: Esc leaves, and F comes back before the browser has left fullscreen.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape' }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF' }))
+    await nextTick()
+    await changeTo(null)
+    finishExit?.()
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    // Assert: the second request waits for the exit, so reading mode and fullscreen stay together.
+    expect(requestedWhileExiting).toBe(false)
+    expect(requestFullscreen.mock.contexts.filter(element => element === wrapper.element)).toHaveLength(2)
+    expect(reading()).toBe(true)
+
+    // Act & Assert: leaving fullscreen the browser's own way leaves reading mode.
+    await changeTo(wrapper.element)
+    await changeTo(null)
+    expect(reading()).toBe(false)
+  } finally {
+    wrapper.unmount()
+    delete (document as { fullscreenElement?: unknown }).fullscreenElement
+    delete (HTMLElement.prototype as Partial<HTMLElement>).requestFullscreen
+    delete (document as Partial<Document>).exitFullscreen
+  }
+})
+
+test('test_ArrangementGrid_when_reading_mode_idle_then_hides_exit_button_until_pointer_moves', async () => {
+  // Arrange
+  vi.useFakeTimers()
+  const wrapper = await mountReading()
+  try {
+    await wrapper.get('[aria-label="Reading mode"]').trigger('click')
+    const chrome = () => wrapper.get('.reading-chrome')
+
+    // Act
+    await vi.advanceTimersByTimeAsync(2000)
+    const hidden = chrome().classes('idle')
+    await wrapper.get('.reading').trigger('pointermove')
+
+    // Assert
+    expect(hidden).toBe(true)
+    expect(chrome().classes('idle')).toBe(false)
+  } finally {
+    wrapper.unmount()
+    vi.useRealTimers()
+  }
 })

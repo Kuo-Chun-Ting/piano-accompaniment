@@ -29,6 +29,7 @@ import {
 } from '~/shared/ui/scoreLayout'
 import type { ScoreSystem } from '~/shared/ui/scoreSystems'
 import { getScoreSystemMeasureWidths } from '~/shared/ui/scoreSystems'
+import { getSvgInkBounds } from '~/shared/ui/svgInk'
 import { wrapScoreText } from '~/shared/ui/scorePdfLayout'
 
 const props = defineProps<{
@@ -450,15 +451,11 @@ function drawPedalMarkings(
 }
 
 function getSvgContentBottom(selector: string, fallback: number): number {
-  const elements = container.value?.querySelectorAll<SVGGraphicsElement>(selector) ?? []
+  const elements = container.value?.querySelectorAll(selector) ?? []
   let bottom = fallback
 
   for (const element of elements) {
-    if (typeof element.getBBox !== 'function') {
-      continue
-    }
-    const box = element.getBBox()
-    bottom = Math.max(bottom, box.y + box.height)
+    bottom = Math.max(bottom, getSvgInkBounds(element)?.bottom ?? fallback)
   }
 
   return bottom

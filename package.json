@@ -22,6 +22,7 @@
     "jspdf": "^4.2.1",
     "nuxt": "^3.21.8",
     "vexflow": "^5.0.0",
+    "wheel-gestures": "^2.3.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {

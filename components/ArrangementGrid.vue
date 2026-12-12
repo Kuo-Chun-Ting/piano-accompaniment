@@ -27,6 +27,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ draftChange: [lyrics: ScoreLyricCue[][] | null], transpose: [offset: number] }>()
 
 const selectedLevel = ref<ArrangementLevelName>('rich')
+const workspace = ref<HTMLElement | null>(null)
 const scoreStage = ref<HTMLElement | null>(null)
 const playbackSourceMenu = ref<HTMLDetailsElement | null>(null)
 const {
@@ -129,7 +130,7 @@ function flushLyricField() {
 
 function cancelEdit() {
   flushLyricField()
-  if (!dirty.value || window.confirm('Discard your lyric changes?')) close()
+  if (!dirty.value || window.confirm('Discard your changes?')) close()
 }
 
 function saveEdit() {
@@ -144,7 +145,9 @@ function stepHistory(direction: -1 | 1) {
 }
 
 function handleHistoryKey(event: KeyboardEvent) {
-  if (!editing.value || saving.value || event.isComposing || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return
+  // The physical Z key, so an input method that reports its own character still undoes.
+  const z = event.code === 'KeyZ' || event.key.toLowerCase() === 'z'
+  if (!editing.value || saving.value || event.isComposing || !(event.metaKey || event.ctrlKey) || !z) return
   // Keep the browser's typing history while the text field contains an uncommitted edit.
   const target = event.target
   if (target instanceof HTMLElement && target.matches('input, textarea')) return
@@ -160,6 +163,16 @@ function guardUnload(event: BeforeUnloadEvent) {
     && (field.textContent ?? '').trim() !== (field.dataset.savedText ?? '')
   if (dirty.value || pending) event.preventDefault()
 }
+
+const readingNeighbors = ref<HTMLElement | null>(null)
+const { reading, exitIdle, pageIndex, pageCount, sheetStyle, neighborStyle, enter: enterReading, leave: leaveReading, showExit } = useReadingMode({
+  root: workspace,
+  stage: scoreStage,
+  neighbors: readingNeighbors,
+  canEnter: () => !editing.value && playbackStatus.value !== 'loading',
+  beforeEnter: () => { if (playbackStatus.value === 'playing') void handlePlayback() },
+})
+
 onMounted(() => {
   window.addEventListener('keydown', handleHistoryKey)
   window.addEventListener('beforeunload', guardUnload)
@@ -202,7 +215,7 @@ async function handlePlayback(): Promise<void> {
 }
 
 async function handleSeekMeasure(measureIndex: number, progress: number): Promise<void> {
-  if (currentVersion.value) {
+  if (currentVersion.value && !reading.value) {
     await seekPlayback(
       currentVersion.value,
       playbackBpm.value,
@@ -262,28 +275,31 @@ async function handleExportPdf(): Promise<void> {
 
 <template>
   <div
+    ref="workspace"
     class="score-workspace"
     :class="{
       ready: props.arrangements
         && currentVersion
         && props.arrangements.blockingIssues.length === 0,
+      reading,
     }"
+    @pointermove="reading && showExit()"
   >
     <div v-if="props.arrangements?.blockingIssues.length" class="blocking">
       <p v-for="issue in props.arrangements.blockingIssues" :key="issue">{{ issue }}</p>
     </div>
 
     <template v-else-if="props.arrangements && currentVersion">
-      <header class="score-toolbar">
+      <header v-if="!reading" class="score-toolbar">
         <slot name="navigation" :disabled="editing"><strong>Score</strong></slot>
       </header>
 
       <p v-if="pdfError" role="alert" class="playback-error">{{ pdfError }}</p>
       <p v-if="lyricError" role="alert" class="playback-error">{{ lyricError }}</p>
 
-      <div ref="scoreStage" class="score-stage" data-workspace-scroll>
-        <StudioSurface as="header" class="score-controls" :class="{ 'editing-controls': editing }" data-score-controls>
-          <strong v-if="editing" class="edit-mode">Lyrics</strong>
+      <div ref="scoreStage" class="score-stage" data-workspace-scroll @click="reading && showExit()">
+        <StudioSurface v-if="!reading" as="header" class="score-controls" :class="{ 'editing-controls': editing }" data-score-controls>
+          <strong v-if="editing" class="edit-mode">Edit</strong>
           <div class="player-controls">
             <PlaybackControls
               class="score-playback" :status="playbackStatus" :progress="playbackPosition.progress"
@@ -330,7 +346,7 @@ async function handleExportPdf(): Promise<void> {
             :disabled="playbackStatus === 'loading'" :aria-label="`Replay bar ${focusedMeasure + 1}`" @click="replayMeasure">
             {{ replayingBar !== null && playbackStatus === 'playing' ? '■' : '▶' }} Bar {{ focusedMeasure + 1 }}
           </button>
-          <ScoreKeyControl v-if="tonality && !editing" :source="tonality" :model-value="offset"
+          <ScoreKeyControl v-if="tonality" :source="tonality" :model-value="offset"
             :disabled="playbackStatus === 'loading'" @update:model-value="changeKey" />
 
           <PlaybackTempoControl
@@ -342,17 +358,19 @@ async function handleExportPdf(): Promise<void> {
 
           <div class="score-actions">
             <template v-if="editing">
-              <button class="tool-button history" type="button" aria-label="Undo lyric edit" title="Undo" :disabled="!canUndo || saving" @click="stepHistory(-1)">↶</button>
-              <button class="tool-button history" type="button" aria-label="Redo lyric edit" title="Redo" :disabled="!canRedo || saving" @click="stepHistory(1)">↷</button>
+              <button class="tool-button history" type="button" aria-label="Undo" title="Undo" :disabled="!canUndo || saving" @click="stepHistory(-1)">↶</button>
+              <button class="tool-button history" type="button" aria-label="Redo" title="Redo" :disabled="!canRedo || saving" @click="stepHistory(1)">↷</button>
               <button class="tool-button" type="button" :disabled="saving" @click="cancelEdit">Cancel</button>
-              <button class="tool-button save-lyrics" type="button" aria-label="Save lyrics" :disabled="saving" @click="saveEdit">{{ saving ? 'Saving…' : 'Save' }}</button>
+              <button class="tool-button save-lyrics" type="button" aria-label="Save" :disabled="saving" @click="saveEdit">{{ saving ? 'Saving…' : 'Save' }}</button>
             </template>
             <template v-else>
-              <button v-if="props.saveLyrics" class="tool-button" type="button" aria-label="Edit lyrics" title="Edit lyrics" @click="beginEdit">
+              <button v-if="props.saveLyrics" class="tool-button icon" type="button" aria-label="Edit score" title="Edit score" @click="beginEdit">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12z" /></svg>
-                Lyrics
               </button>
-              <button class="tool-button export" type="button" aria-label="Export score as PDF" title="Export score as PDF" :disabled="exportingPdf" :aria-busy="exportingPdf" @click="handleExportPdf">
+              <button class="tool-button icon" type="button" aria-label="Reading mode" title="Reading mode (F)" :disabled="playbackStatus === 'loading'" @click="enterReading">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C9.5 5 6.5 4.6 3.5 5.5v13c3-.9 6-.5 8.5 1 2.5-1.5 5.5-1.9 8.5-1v-13c-3-.9-6-.5-8.5 1zm0 0v13" /></svg>
+              </button>
+              <button class="tool-button icon export" type="button" aria-label="Export score as PDF" title="Export score as PDF" :disabled="exportingPdf" :aria-busy="exportingPdf" @click="handleExportPdf">
                 <span v-if="exportingPdf" class="pdf-spinner" aria-hidden="true"></span>
                 <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4" /></svg>
               </button>
@@ -388,6 +406,7 @@ async function handleExportPdf(): Promise<void> {
             :lyric-history-direction="historyDirection"
             :draft-lyrics="draft"
             :inert="saving"
+            :style="sheetStyle"
             @change-lyrics="change"
             @typing-lyrics="typingLyrics = $event"
             @focus-measure="focusedMeasure = $event"
@@ -397,6 +416,15 @@ async function handleExportPdf(): Promise<void> {
             <p class="loading">Loading score...</p>
           </template>
         </ClientOnly>
+        <div v-if="reading" ref="readingNeighbors" aria-hidden="true" inert>
+          <div v-for="side in ([-1, 1] as const)" :key="side" class="reading-neighbor" :data-reading-neighbor="side" :style="neighborStyle(side)" />
+        </div>
+        <div v-if="reading" class="reading-chrome" :class="{ idle: exitIdle }">
+          <span v-if="pageCount" class="reading-page">{{ pageIndex + 1 }} / {{ pageCount }}</span>
+          <button class="reading-exit glass" type="button" aria-label="Exit reading mode" title="Exit reading mode (Esc)" @click.stop="leaveReading">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg>
+          </button>
+        </div>
       </div>
     </template>
   </div>
@@ -447,7 +475,7 @@ async function handleExportPdf(): Promise<void> {
 .tool-button:not(:disabled):hover { background: var(--fill); }
 .tool-button:disabled { opacity: .4; cursor: default; }
 .tool-button.history { width: 32px; padding: 0; font-size: 18px; }
-.tool-button.export { width: 32px; padding: 0; }
+.tool-button.icon { width: 32px; padding: 0; }
 .pdf-spinner { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .pdf-spinner { animation: none; } }
@@ -576,16 +604,15 @@ async function handleExportPdf(): Promise<void> {
 .loading { color: var(--label-2); }
 .score-stage { flex: 1; min-height: 0; overflow: auto; padding: 12px 12px 24px; }
 .score-stage :deep(.score-sheet) { border-radius: 4px; box-shadow: var(--paper-shadow); }
-@media (max-width: 860px) {
+@media (max-width: 1080px) {
   .editing-controls { flex-wrap: wrap; gap: 8px; border-radius: 24px; }
   .editing-controls .edit-mode { order: -2; }
   .editing-controls .score-actions { order: -1; margin-left: auto; border: 0; }
   .editing-controls .player-controls { flex-basis: 100%; }
 }
-@media (min-width: 621px) and (max-width: 860px) {
-  .editing-controls { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; }
-  .editing-controls .score-actions { grid-column: 2 / -1; }
-  .editing-controls .player-controls { grid-column: span 2; }
+@media (min-width: 621px) and (max-width: 1080px) {
+  /* Key sits at the left of its wrapped row, so its menu opens rightward to stay on screen. */
+  .editing-controls :deep(.key-panel) { left: 0; right: auto; }
 }
 @media (max-width: 620px) {
   .score-controls { left: 0; flex-wrap: wrap; gap: 8px; padding: 12px; border-radius: 24px; }
@@ -593,13 +620,24 @@ async function handleExportPdf(): Promise<void> {
   .score-playback { flex-basis: 100%; }
   .editing-controls :deep(.tempo-control) { margin-left: auto; }
   .score-controls:not(.editing-controls) .score-actions { margin-left: auto; padding-left: 0; border: 0; }
-  .score-controls:not(.editing-controls) .score-actions .tool-button:not(.export) { width: 32px; padding: 0; font-size: 0; gap: 0; }
   .playback-source-menu summary { padding-left: 10px; padding-right: 24px; }
   .playback-source-menu summary::after { right: 10px; }
   .playback-source-options { left: 0; transform: none; }
   .version-switcher { flex-basis: 100%; }
   .score-stage { padding: 12px 0 16px; }
 }
+.score-workspace.reading { position: fixed; inset: 0; z-index: 50; height: auto; background: var(--bg); }
+.reading .score-stage { position: relative; overflow: hidden; padding: 0; background: #fff; touch-action: none; }
+.reading-neighbor { position: absolute; transform-origin: top left; pointer-events: none; }
+.reading .score-stage :deep(.score-sheet) { position: relative; min-height: 0; box-shadow: none; transform-origin: top left; }
+.reading :deep(.system-progress) { display: none; }
+.reading-chrome { position: fixed; top: 16px; right: 16px; z-index: 1; display: flex; align-items: center; gap: 10px; transition: opacity .3s; }
+.reading-chrome.idle { opacity: 0; pointer-events: none; }
+.reading-page { color: #6e6e73; font-size: 13px; font-variant-numeric: tabular-nums; }
+.reading-exit { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; color: var(--label); cursor: pointer; }
+.reading-exit svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+@media (pointer: coarse) { .reading-exit { width: 44px; height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .reading-chrome { transition: none; } }
 @media (prefers-contrast: more) {
   .tool-button, .playback-source-menu summary { box-shadow: inset 0 0 0 1px var(--glass-rim); }
 }

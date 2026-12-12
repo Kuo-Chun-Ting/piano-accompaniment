@@ -1262,7 +1262,7 @@
         <td class="count" rowspan="1">1</td>
         <td class="function"><code>generated audio score renders and plays with existing controls</code></td>
         <td class="io">預設輸入含八分音符 beam、跨音延音、踏板、歌詞與多系統的 fixture；可用 AUDIO_SCORE_VIEWER_PATH 改驗真實 MVP 產物</td>
-        <td class="io">預期五線譜、踏板線與歌詞依序分層且至少間隔 8px；音符與內部小節線至少間隔 8px；沒有符桿溢出、多餘旗標或 page error；桌面版來源選單與進度條同列，Original Piano 首次載入後可由前段直接跳至後段小節，雙模式共用播放鍵、進度跳轉與速度。</td>
+        <td class="io">預期五線譜、踏板線與歌詞依序分層，以實際畫出的筆畫計算至少間隔 8px；音符與內部小節線至少間隔 8px；沒有符桿溢出、多餘旗標或 page error；桌面版來源選單與進度條同列，Original Piano 首次載入後可由前段直接跳至後段小節，雙模式共用播放鍵、進度跳轉與速度。</td>
       </tr>
       <tr>
         <td class="type">Unit</td><td class="file"><code>tests/unit/server/audioScoreJobs.test.ts</code></td>
@@ -1393,10 +1393,34 @@
         <td class="function"><code>test_score_library_when_scores_transcribed_then_shelf_lists_previews_renames_and_deletes_them</code></td>
         <td class="io">兩份已完成的轉譜，打開後回到書架，改名一份後重新整理，再連續刪除。</td><td class="io">新到舊排列，兩張縮圖都畫出；改名在重新整理後保留、排到最前面，樂譜頁標題也換成新名稱；刪光後回到上傳卡片，重新整理仍是空的。</td>
       </tr>
+      <tr>
+        <td class="type">Component</td><td class="file"><code>tests/component/ArrangementGrid.test.ts</code>（新增測項）</td>
+        <td class="scope">單一編輯入口、編輯中移調與閱讀模式；播放與 PianoScore stub。</td><td class="count">6</td>
+        <td class="function"><code>test_ArrangementGrid_when_key_changed_while_editing_then_keeps_draft_history_and_bar</code><br><code>test_ArrangementGrid_when_reading_mode_entered_while_playing_then_pauses_and_shows_only_score</code><br><code>test_ArrangementGrid_when_F_and_Esc_pressed_then_enters_and_leaves_reading_mode_outside_editing</code><br><code>test_ArrangementGrid_when_reading_mode_uses_fullscreen_then_only_leaving_its_fullscreen_leaves_it</code><br><code>test_ArrangementGrid_when_reading_mode_idle_then_hides_exit_button_until_pointer_moves</code><br><code>test_ArrangementGrid_when_undo_keys_pressed_with_an_input_method_then_undoes_and_redoes</code></td>
+        <td class="io">編輯中換調、播放中進入閱讀模式、在文字欄位與滑桿上按 <code>F</code>、離開瀏覽器全螢幕、按 Esc 後在全螢幕結束前又按 <code>F</code>、閒置兩秒、注音輸入法下按 ⌘Z 與 ⇧⌘Z。</td><td class="io">編輯按鈕只有圖示，狀態顯示 <code>Edit</code>；編輯中換調保留草稿、Undo 與重播小節；進入閱讀模式時暫停播放，只剩樂譜與離開按鈕，點樂譜不跳轉，離開後不自動播放；文字欄位中的 <code>F</code> 與編輯中都不進入，<code>Esc</code> 離開；用瀏覽器方式離開全螢幕時一起離開閱讀模式，上一次離開全螢幕完成前不會送出新的進入要求，閱讀模式與全螢幕維持一致；頁碼與離開按鈕閒置後淡出，移動指標再出現；輸入法不影響復原與重做。</td>
+      </tr>
+      <tr>
+        <td class="type">Unit</td><td class="file"><code>tests/unit/ui/scorePages.test.ts</code>（新增）</td>
+        <td class="scope">閱讀模式的分頁規則。</td><td class="count">4</td>
+        <td class="function"><code>test_paginateScore_when_rows_exceed_a_page_then_breaks_between_rows_and_keeps_title_on_first_page</code><br><code>test_paginateScore_when_a_row_is_taller_than_a_page_then_gives_it_its_own_page</code><br><code>test_paginateScore_when_no_rows_then_returns_no_pages</code><br><code>test_findScorePage_when_row_given_then_returns_page_that_contains_it</code></td>
+        <td class="io">各行的上下位置、頁高與留白；比頁高還高的一行；沒有任何行。</td><td class="io">只在兩行之間分頁，第一頁從樂譜頂端開始保留曲名；過高的一行自成一頁；沒有行時沒有頁；每一行都找得到所在的頁。</td>
+      </tr>
+      <tr>
+        <td class="type">E2E</td><td class="file"><code>tests/e2e/score-spacing.spec.ts</code>（新增）</td>
+        <td class="scope">畫面與 PDF 的每行高度依實際畫出的音符計算；只 stub 轉譜 API 與音訊。</td><td class="count">1</td>
+        <td class="function"><code>test_score_spacing_when_notes_stay_inside_the_staves_then_screen_and_pdf_lines_end_close_to_the_drawn_notes</code></td>
+        <td class="io">音符都在譜表內、有延音記號、沒有歌詞的樂譜；匯出 PDF。</td><td class="io">延音記號在低音譜最下線下方 40 px 內；PDF 每行的上下邊界只比譜表多一點留白，不含音樂字型的整個行高。</td>
+      </tr>
+      <tr>
+        <td class="type">E2E</td><td class="file"><code>tests/e2e/reading-mode.spec.ts</code>（新增）</td>
+        <td class="scope">桌面與手機寬度的閱讀模式與翻頁；只 stub 轉譜 API 與音訊。</td><td class="count">4</td>
+        <td class="function"><code>test_reading_mode_when_entered_then_shows_only_the_score_and_returns_without_playing</code><br><code>test_reading_mode_when_pages_turned_then_breaks_between_lines_and_returns_to_the_page_shown</code><br><code>test_reading_mode_when_swiped_then_page_follows_and_turns_past_half_or_on_a_flick_and_wraps_at_the_ends</code><br><code>test_reading_mode_when_a_phone_lies_sideways_then_each_page_shows_its_lines_and_lyrics_whole</code></td>
+        <td class="io">1280 與 390 寬度下按 <code>Reading mode</code>、點樂譜中間、按 <code>Esc</code>、在注音輸入法下按 <code>F</code> 後點離開按鈕；十行的樂譜從第三行進入，用方向鍵、<code>Page Up</code>、注音輸入法下的 <code>Page Up</code> 翻頁，連按兩次方向鍵，離開後再以 390 寬度進入；從第一頁用觸控板兩指左右滑、在第一頁往回翻、最後一頁往後翻、一指快速甩動、慢慢拖不到一半後放開、慢慢拖過一半，點畫面左、中、右；844 × 390 橫向開啟每小節都有歌詞的樂譜並翻頁。</td><td class="io">樂譜蓋滿視窗，沒有工具列與 <code>Scores</code>；點樂譜不播放，離開後 Stop 仍停用；兩種方式都回到原本畫面；輸入法不影響快捷鍵。從第三行所在的頁開始，頁首是完整的一行；按鍵翻頁並更新頁碼，滑動中再按也算數；離開後該頁第一行在工具列正下方；手機上整張樂譜縮到視窗寬度內。一次觸控板滑動只翻一頁；第一頁往回到最後一頁、最後一頁往後到第一頁；快速甩動就翻頁；拖動時下一頁從右邊跟進來，不到一半彈回、過一半翻頁；點畫面不翻頁。橫向時每頁都在視窗內，顯示的譜行與歌詞完整。</td>
+      </tr>
     </tbody>
   </table>
   <h2>半拍歌詞編輯</h2>
-  <p>ScoreLyricEditor 元件測試確認正向與反向選取第二小節時的按鈕位置。lyrics-editing 端對端測試涵蓋桌面、平板與手機的工具列、試聽選取小節、編輯期間停用 Scores，以及離開後恢復 PDF 匯出。</p>
+  <p>ScoreLyricEditor 元件測試確認正向與反向選取第二小節時的按鈕位置。lyrics-editing 端對端測試涵蓋 1100、1080、1040、1024、900、820、768、390、320 寬度的編輯工具列、試聽選取小節、編輯期間停用 Scores 但保留 Key、各寬度都能點到 Key 選單的降半音與升半音，以及離開後恢復 PDF 匯出。</p>
   <p>元件測試驗證 Link、Unlink 的按鈕文字與操作；端對端測試透過無障礙名稱 Link syllables、Unlink syllables 操作兩顆按鈕。</p>
   <p>版本相容性的測試同時涵蓋存檔、檢視器與既有中文歌詞。PDF 測試另檢查同行、跨譜行的連字號以及分頁後的歌詞。</p>
   <table>

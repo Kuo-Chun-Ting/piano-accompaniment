@@ -103,14 +103,26 @@ test('generated audio score renders and plays with existing controls', async ({ 
   }
 
   const contentLayers = await page.locator('.score-system svg').evaluateAll(svgs => svgs.map((svg) => {
+    // A text box spans its font's whole line height; measure what the glyphs draw instead.
+    const canvas = document.createElement('canvas').getContext('2d')!
+    const getInk = (element: SVGGraphicsElement) => {
+      const box = element.getBBox()
+      if (!(element instanceof SVGTextElement)) return { top: box.y, bottom: box.y + box.height }
+      const style = getComputedStyle(element)
+      canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+      const metrics = canvas.measureText(element.textContent ?? '')
+      const baseline = Number(element.getAttribute('y'))
+      return { top: baseline - metrics.actualBoundingBoxAscent, bottom: baseline + metrics.actualBoundingBoxDescent }
+    }
     const getBox = (selector: string) => {
-      const elements = [...svg.querySelectorAll<SVGGraphicsElement>(selector)]
+      const elements = [...svg.querySelectorAll(selector)].flatMap(group => [...group.querySelectorAll<SVGGraphicsElement>('*')])
+        .filter(element => !element.childElementCount && element instanceof SVGGraphicsElement)
       if (elements.length === 0) {
         return null
       }
-      const boxes = elements.map(element => element.getBBox())
-      const top = Math.min(...boxes.map(box => box.y))
-      const bottom = Math.max(...boxes.map(box => box.y + box.height))
+      const boxes = elements.map(getInk)
+      const top = Math.min(...boxes.map(box => box.top))
+      const bottom = Math.max(...boxes.map(box => box.bottom))
       return { top, bottom }
     }
     const notation = getBox('.vf-score-notation')

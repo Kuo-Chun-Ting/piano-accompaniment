@@ -5,6 +5,7 @@ import PianoScoreSystem from '../../components/PianoScoreSystem.vue'
 import type { ScoreVersion } from '../arrangement/types'
 import { splitPdfSystem } from './scorePdfLayout'
 import { buildScoreSystems, type ScoreSystem } from './scoreSystems'
+import { getSvgInkBounds } from './svgInk'
 
 export const PDF_RENDER_WIDTH = 1000
 export type PdfSystemImage = { svg: string; height: number }
@@ -35,8 +36,9 @@ async function renderSystem(system: ScoreSystem, version: ScoreVersion, pageHeig
     if (bounds.x < 0 || bounds.x + bounds.width > PDF_RENDER_WIDTH + 1) {
       throw new Error('Score is too wide to export without clipping.')
     }
-    const top = bounds.y - 12
-    const height = bounds.height + 24
+    const ink = getSvgInkBounds(svg) ?? { top: bounds.y, bottom: bounds.y + bounds.height }
+    const top = ink.top - 12
+    const height = ink.bottom - ink.top + 24
     svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
     // SVG images cannot access the document's loaded web fonts.
     const style = document.createElementNS('http://www.w3.org/2000/svg', 'style')

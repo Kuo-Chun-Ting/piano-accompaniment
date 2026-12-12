@@ -17,7 +17,7 @@ test('test_lyrics_when_edited_then_retries_save_keeps_draft_and_reopens_from_bro
     return route.fulfill({ json: { id: 'lyric-test', status: 'succeeded', title: result.title, result } })
   })
   await page.goto('/?score=lyric-test')
-  await page.getByRole('button', {name: 'Edit lyrics', exact: true}).click()
+  await page.getByRole('button', {name: 'Edit score', exact: true}).click()
   const count = page.getByRole('button', {name: 'Bar 1, beat 1.5', exact: true})
   await count.click()
   const field = page.getByRole('textbox', {name: 'Lyrics for bar 1, beat 1.5', exact: true})
@@ -25,10 +25,10 @@ test('test_lyrics_when_edited_then_retries_save_keeps_draft_and_reopens_from_bro
   await failNextSave(page)
 
   // Act & Assert: clicking Save directly must include the text that still has keyboard focus.
-  await page.getByRole('button', {name: 'Save lyrics'}).click()
+  await page.getByRole('button', {name:'Save',exact:true}).click()
   await expect(page.getByRole('alert')).toContainText('Could not save')
   await expect(field).toHaveText('走過')
-  await page.getByRole('button', {name: 'Save lyrics'}).click()
+  await page.getByRole('button', {name:'Save',exact:true}).click()
   await expect(count).toHaveCount(0)
   const sung = page.locator('.vf-lyric-cue[data-measure-index="0"][data-beat="1.5"]')
   await expect(sung).toContainText('走過')
@@ -36,7 +36,7 @@ test('test_lyrics_when_edited_then_retries_save_keeps_draft_and_reopens_from_bro
   // Act & Assert: unsaved edits come back after a reload, without asking the server again.
   await page.reload()
   await expect(sung).toContainText('走過')
-  await page.getByRole('button', {name: 'Edit lyrics', exact: true}).click()
+  await page.getByRole('button', {name: 'Edit score', exact: true}).click()
   await count.click()
   // The field still has focus: text being typed is kept too.
   await field.fill('暫時')
@@ -50,7 +50,7 @@ test('test_lyrics_when_edited_then_retries_save_keeps_draft_and_reopens_from_bro
   await cancel.click()
   await expect(sung).toContainText('走過')
   await page.reload()
-  await expect(page.getByRole('button', {name: 'Edit lyrics', exact: true})).toBeVisible()
+  await expect(page.getByRole('button', {name: 'Edit score', exact: true})).toBeVisible()
   expect(jobRequests).toBe(1)
 })
 
@@ -72,7 +72,7 @@ test('long lyrics reflow after leaving the field and undo restores the original 
     id: 'reflow', status: 'succeeded', title: result.title, result,
   }}))
   await page.goto('/?score=reflow')
-  await page.getByRole('button', {name:'Edit lyrics',exact:true}).click()
+  await page.getByRole('button', {name:'Edit score',exact:true}).click()
   const beat = page.getByRole('button', {name:'Bar 2, beat 4.5',exact:true})
   await beat.click()
   const field = page.getByRole('textbox', {name:'Lyrics for bar 2, beat 4.5'})
@@ -83,7 +83,7 @@ test('long lyrics reflow after leaving the field and undo restores the original 
   await expect(marks).toHaveCount(initial)
   await field.press('Enter')
   await expect(marks).toHaveCount(8)
-  await page.getByRole('button', {name:'Undo lyric edit'}).click()
+  await page.getByRole('button', {name:'Undo',exact:true}).click()
   await expect(marks).toHaveCount(initial)
 })
 
@@ -94,7 +94,7 @@ test('dragging beats across a score line links three syllables and reopens them 
   await page.route('**/api/audio-scores/linked-test', route => route.fulfill({json: {
     id: 'linked-test', status: 'succeeded', title: result.title, result,
   }}))
-  const edit = page.getByRole('button', {name:'Edit lyrics',exact:true})
+  const edit = page.getByRole('button', {name:'Edit score',exact:true})
   const dragBeats = async () => {
     const first = page.getByRole('button', {name:'Bar 4, beat 4.5',exact:true})
     const last = page.getByRole('button', {name:'Bar 5, beat 1.5',exact:true})
@@ -114,14 +114,14 @@ test('dragging beats across a score line links three syllables and reopens them 
   const unlink = page.getByRole('button',{name:'Unlink syllables',exact:true})
   await expect(unlink).toBeDisabled()
   await join.click()
-  await page.getByRole('button',{name:'Save lyrics'}).click()
+  await page.getByRole('button',{name:'Save',exact:true}).click()
   await expect(edit).toBeVisible()
   expect((await readSavedLyrics(page, 'linked-test'))[4]!.map(cue => cue.wordLink)).toEqual(['', ''])
   await page.reload()
   await edit.click()
   await dragBeats()
   await unlink.click()
-  await page.getByRole('button',{name:'Save lyrics'}).click()
+  await page.getByRole('button',{name:'Save',exact:true}).click()
   await expect(edit).toBeVisible()
   expect((await readSavedLyrics(page, 'linked-test'))[4]!.map(cue => cue.wordLink)).toEqual([undefined, undefined])
 })
@@ -145,7 +145,7 @@ test('undoing a move across a score line restores the selected syllable and leav
     id:'move-focus', status:'succeeded', title:result.title, result,
   }}))
   await page.goto('/?score=move-focus')
-  const edit = page.getByRole('button',{name:'Edit lyrics',exact:true})
+  const edit = page.getByRole('button',{name:'Edit score',exact:true})
   await edit.click()
   const source = page.getByRole('textbox',{name:'Lyrics for bar 4, beat 4.5',exact:true})
   await source.click()
@@ -154,12 +154,12 @@ test('undoing a move across a score line restores the selected syllable and leav
   const target = page.getByRole('textbox',{name:'Lyrics for bar 5, beat 1',exact:true})
   await page.getByRole('button',{name:'Move half a beat later'}).click()
   await expect(target).toBeFocused()
-  await page.getByRole('button',{name:'Undo lyric edit'}).click()
+  await page.getByRole('button',{name:'Undo',exact:true}).click()
   await expect(source).toBeFocused()
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('想')
-  await page.getByRole('button',{name:'Redo lyric edit'}).click()
+  await page.getByRole('button',{name:'Redo',exact:true}).click()
   await expect(target).toBeFocused()
-  await page.getByRole('button',{name:'Undo lyric edit'}).click()
+  await page.getByRole('button',{name:'Undo',exact:true}).click()
   const dialogs: string[] = []
   page.on('dialog', async dialog => { dialogs.push(dialog.message()); await dialog.dismiss() })
   await page.getByRole('button',{name:'Cancel',exact:true}).click()
@@ -174,7 +174,7 @@ test('reflowing an earlier bar keeps a previous syllable move from reclaiming fo
     id: 'reflow-focus', status: 'succeeded', title: result.title, result,
   }}))
   await page.goto('/?score=reflow-focus')
-  await page.getByRole('button', {name: 'Edit lyrics', exact: true}).click()
+  await page.getByRole('button', {name: 'Edit score', exact: true}).click()
   const source = page.getByRole('textbox', {name: 'Lyrics for bar 6, beat 1', exact: true})
   await source.click()
   await source.press('End')
@@ -197,7 +197,7 @@ test('clicking an empty beat in another row keeps the chosen field after a long 
     id: 'reflow-click', status: 'succeeded', title: result.title, result,
   }}))
   await page.goto('/?score=reflow-click')
-  await page.getByRole('button', {name: 'Edit lyrics', exact: true}).click()
+  await page.getByRole('button', {name: 'Edit score', exact: true}).click()
   await page.getByRole('button', {name: 'Bar 1, beat 4.5', exact: true}).click()
   await page.getByRole('textbox', {name: 'Lyrics for bar 1, beat 4.5', exact: true}).fill('We could leave the lights on tonight')
   await page.getByRole('button', {name: 'Bar 6, beat 1', exact: true}).click()
@@ -220,9 +220,9 @@ test('score and lyric actions stay near the selection and in reach at each viewp
   }}))
   await page.goto('/?score=toolbar')
   const toolbar = page.locator('[data-score-controls]')
-  await toolbar.getByRole('button', {name:'Edit lyrics'}).click({timeout:3000})
+  await toolbar.getByRole('button', {name:'Edit score'}).click({timeout:3000})
   await expect(page.getByRole('button',{name:'Scores'})).toBeDisabled()
-  await expect(toolbar.getByRole('button',{name:'Score key'})).toHaveCount(0)
+  await expect(toolbar.getByRole('button',{name:'Score key'})).toBeVisible()
   const beat = (n: number) => page.getByRole('button',{name:`Bar 2, beat ${n}`,exact:true})
   await beat(1).focus()
   await page.keyboard.press('Shift+ArrowRight')
@@ -233,13 +233,23 @@ test('score and lyric actions stay near the selection and in reach at each viewp
   const link = (await pop.boundingBox())!
   expect(Math.abs(link.x - (first.x + first.width / 2))).toBeLessThan(12)
   expect(link.y).toBeGreaterThan(first.y+first.height)
-  for (const width of [1040,768,390,320]) {
+  const key = toolbar.getByRole('button',{name:'Score key'})
+  const offset = page.getByRole('group',{name:'Transpose score'}).locator('output')
+  for (const width of [1100,1080,1040,1024,900,820,768,390,320]) {
     await page.setViewportSize({width,height:840})
-    const save = (await toolbar.getByRole('button',{name:'Save lyrics'}).boundingBox())!
+    const save = (await toolbar.getByRole('button',{name:'Save',exact:true}).boundingBox())!
     const play = (await toolbar.getByRole('button',{name:'Play',exact:true}).boundingBox())!
     expect(save.x + save.width).toBeLessThanOrEqual(width)
     if (width <= 390) expect(save.y + save.height).toBeLessThanOrEqual(play.y)
     await page.screenshot({path:testInfo.outputPath(`lyrics-toolbar-${width}.png`)})
+    // Both ends of the Key menu can be clicked while editing.
+    await key.click()
+    const original = (await offset.textContent())!
+    await page.getByRole('button',{name:'Down one semitone'}).click({timeout:2000})
+    await expect(offset).not.toHaveText(original)
+    await page.getByRole('button',{name:'Up one semitone'}).click({timeout:2000})
+    await expect(offset).toHaveText(original)
+    await key.click()
   }
   await toolbar.getByRole('button',{name:'Cancel',exact:true}).click()
   await expect(toolbar.getByRole('button',{name:'Export score as PDF'})).toBeVisible()
