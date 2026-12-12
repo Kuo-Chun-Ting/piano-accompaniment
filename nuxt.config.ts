@@ -13,7 +13,7 @@ export default defineNuxtConfig({
       }],
     },
   },
-  vite: { optimizeDeps: { include: ['vexflow', 'zod', 'jspdf'] } },
+  vite: { optimizeDeps: { include: ['vexflow', 'zod', 'jspdf', 'wheel-gestures'] } },
   typescript: {
     strict: true,
   },

@@ -13,9 +13,12 @@ async function openScore(page: Page, measures = 12, lyric?: string) {
   await expect(page.locator('.score-system[data-layout-ready=true]').first()).toBeVisible()
 }
 
-/** A trackpad swipe arrives as a burst of small horizontal wheel steps; positive is toward the next page. */
+/**
+ * A trackpad swipe arrives as a burst of horizontal wheel steps; positive is toward the next page.
+ * It travels 800 px, past half of the 1280 px stage, so it turns however slowly the steps arrive.
+ */
 async function trackpadSwipe(page: Page, direction: 1 | -1) {
-  for (let step = 0; step < 8; step++) await page.mouse.wheel(direction * 20, 0)
+  for (let step = 0; step < 8; step++) await page.mouse.wheel(direction * 100, 0)
   // Let the gesture end and the page slide over before the next swipe.
   await page.waitForTimeout(900)
 }

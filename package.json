@@ -10,6 +10,7 @@
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:image": "bash scripts/test-e2e-image.sh",
     "typecheck": "nuxt typecheck",
     "audio:score:viewer": "vite build --config tools/audio-score-viewer/vite.config.ts",
     "audio:score": "tsx scripts/audio-score.ts",

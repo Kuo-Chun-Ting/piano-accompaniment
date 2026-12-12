@@ -26,8 +26,6 @@ jobs:
       - run: npm ci
       - run: npx nuxt prepare
       - run: npm test
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
 
   publish:
     needs: test
@@ -37,21 +35,32 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/login-action@v3
+      - uses: actions/setup-node@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx nuxt prepare
+      - run: npx playwright install --with-deps chromium
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64
-          push: true
+          load: true
           tags: ${{ env.IMAGE }}
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha
           cache-to: type=gha,mode=min
+      # E2E runs on this exact image, then the same image is pushed. It skips model
+      # download and stubs transcription, so it does not verify either of those.
+      - run: npm run test:e2e:image -- --image "$IMAGE"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: docker push "$IMAGE"
 
   deploy:
     needs: publish
