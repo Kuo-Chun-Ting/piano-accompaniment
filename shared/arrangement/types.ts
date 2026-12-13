@@ -46,7 +46,10 @@ export type ScoreLyricCue = {
   wordLink?: '' | '-'
 }
 
+export type ScoreChord = { startBeat: number; symbol: string }
+
 export type ScoreMeasure = {
+  chords?: ScoreChord[]
   sectionId: string
   sectionLabel: string
   index: number

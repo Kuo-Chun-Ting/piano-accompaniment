@@ -1,7 +1,6 @@
 import type { AudioScoreJob } from '~/shared/audio-transcription/job'
-import type { ScoreLyricCue } from '~/shared/arrangement/types'
 import {
-  createScoreDocument, ScoreStorageError, toScoreData, toScoreStorageError,
+  createScoreDocument, mergeEdits, type ScoreEdits, ScoreStorageError, toScoreData, toScoreStorageError,
   type OpenedScoreDocument, type ScoreDocumentSummary,
 } from '~/shared/score-library/scoreDocument'
 import { writeScoreIdToUrl } from '~/shared/ui/scoreUrl'
@@ -11,7 +10,7 @@ import type { ViewerScoreData } from '~/tools/audio-score-viewer/viewerData'
 export type OpenedScore = OpenedScoreDocument & { data: ViewerScoreData }
 type SucceededJob = AudioScoreJob & { result: ViewerScoreData }
 
-const CONFLICT_MESSAGE = 'Lyrics changed in another tab. Reload to see the saved version.'
+const CONFLICT_MESSAGE = 'Score changed in another tab. Reload to see the saved version.'
 
 export function useScoreLibrary() {
   const scores = shallowRef<ScoreDocumentSummary[]>([])
@@ -86,24 +85,25 @@ export function useScoreLibrary() {
     void redrawThumbnail(id)
   }
 
-  async function saveLyrics(lyrics: ScoreLyricCue[][]): Promise<void> {
+  async function saveScore(change: ScoreEdits): Promise<void> {
     const current = requireOpened()
     const store = await useScoreDocumentStore()
-    const edits = { ...current.document.edits, lyrics }
+    const edits = mergeEdits(current.document.edits, change)
     const result = await store.save(current.document.id, edits, current.document.revision).catch(cause => {
       throw toScoreStorageError(cause)
     })
     if ('conflict' in result) throw new ScoreStorageError(CONFLICT_MESSAGE)
-    // `data` stays as opened: the score page already shows the saved lyrics, and a new `data` would reset it.
-    opened.value = { ...current, document: { ...current.document, edits, draft: null, revision: result.revision } }
+    // `data` stays as opened: the score page already shows the saved edits, and a new `data` would reset it.
+    const { title = current.document.title, ...notation } = edits
+    opened.value = { ...current, document: { ...current.document, title, edits: notation, draft: null, revision: result.revision } }
     void refreshThumbnail(current.document.id, toScoreData(opened.value))
   }
 
-  async function saveDraft(lyrics: ScoreLyricCue[][] | null): Promise<void> {
+  async function saveDraft(draft: ScoreEdits | null): Promise<void> {
     const current = requireOpened()
     const store = await useScoreDocumentStore()
     // A failed autosave only loses the draft; Save reports storage problems.
-    await store.saveDraft(current.document.id, lyrics && { lyrics }, current.document.revision).catch(() => {})
+    await store.saveDraft(current.document.id, draft, current.document.revision).catch(() => {})
   }
 
   async function saveTransposeOffset(transposeOffset: number): Promise<void> {
@@ -121,7 +121,7 @@ export function useScoreLibrary() {
 
   onBeforeUnmount(releaseAudio)
 
-  return { scores, opened, persistent, refresh, open, createFromJob, close, remove, rename, saveLyrics, saveDraft, saveTransposeOffset }
+  return { scores, opened, persistent, refresh, open, createFromJob, close, remove, rename, saveScore, saveDraft, saveTransposeOffset }
 
   function show(found: OpenedScoreDocument, audio: Blob | null): void {
     releaseAudio()

@@ -63,6 +63,7 @@ const ScoreMeasureSchema = z.object({
   sectionLabel: z.string().min(1),
   index: z.number().int().positive(),
   chordSymbols: z.array(z.string()),
+  chords: z.array(z.object({ startBeat: z.number().min(1).max(4.75), symbol: z.string() })).optional(),
   lyrics: z.array(z.object({
     startBeat: z.number().min(1).max(4.5),
     text: z.string(),

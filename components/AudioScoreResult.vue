@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import type { ViewerScoreData } from '~/tools/audio-score-viewer/viewerData'
-import type { ArrangementSet, ScoreLyricCue, ScoreMetadata } from '~/shared/arrangement/types'
-import type { SaveLyrics } from '~/composables/useLyricDraft'
+import type { ArrangementSet, ScoreMetadata, ScoreVersion } from '~/shared/arrangement/types'
+import type { SaveScore } from '~/composables/useScoreDraft'
+import type { ScoreEdits } from '~/shared/score-library/scoreDocument'
 
 const props = defineProps<{
   data: ViewerScoreData
-  saveLyrics?: SaveLyrics
-  draftLyrics?: ScoreLyricCue[][]
+  saveScore?: SaveScore
+  scoreDraft?: ScoreEdits
+  sourceVersion?: ScoreVersion
+  correctedSignature?: ScoreEdits['keySignature']
   transposeOffset?: number
 }>()
-const emit = defineEmits<{ draftChange: [lyrics: ScoreLyricCue[][] | null], transpose: [offset: number] }>()
+const emit = defineEmits<{ draftChange: [edits: ScoreEdits | null], transpose: [offset: number] }>()
 const arrangements = computed<ArrangementSet>(() => ({
   mood: 'spacious-ballad', versions: [props.data.version], blockingIssues: [],
 }))
@@ -22,7 +25,8 @@ const chart = computed<ScoreMetadata>(() => ({
   <ArrangementGrid
     active :arrangements="arrangements" :chart="chart"
     :show-version-switcher="false" :reference-audio="data.referenceAudio"
-    :save-lyrics="saveLyrics" :draft-lyrics="draftLyrics" :transpose-offset="transposeOffset"
+    :save-score="saveScore" :score-draft="scoreDraft"
+    :source-version="sourceVersion" :corrected-signature="correctedSignature" :transpose-offset="transposeOffset"
     @draft-change="emit('draftChange', $event)" @transpose="emit('transpose', $event)"
   >
     <template v-if="$slots.navigation" #navigation="{ disabled }"><slot name="navigation" :disabled="disabled" /></template>

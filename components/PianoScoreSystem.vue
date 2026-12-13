@@ -27,6 +27,8 @@ import {
   SCORE_SYSTEM_LAYOUT,
   type ScoreBeatPosition,
 } from '~/shared/ui/scoreLayout'
+import type { BarLayout, NoteHead } from '~/shared/score-editing/layout'
+import { readChords } from '~/shared/score-editing/markings'
 import type { ScoreSystem } from '~/shared/ui/scoreSystems'
 import { getScoreSystemMeasureWidths } from '~/shared/ui/scoreSystems'
 import { getSvgInkBounds } from '~/shared/ui/svgInk'
@@ -40,10 +42,11 @@ const props = defineProps<{
 }>()
 
 const slots = defineSlots<{
-  lyrics?: (props: { anchors: LyricAnchor[] }) => unknown
+  lyrics?: (props: { anchors: LyricAnchor[]; bars: BarLayout[] }) => unknown
 }>()
 const container = ref<HTMLDivElement | null>(null)
 const svgHost = ref<HTMLDivElement | null>(null)
+const bars = shallowRef<BarLayout[]>([])
 const anchors = shallowRef<LyricAnchor[]>([])
 let renderedWithEditor = false
 let renderedWidth = 0
@@ -139,7 +142,7 @@ function renderSystem(): void {
       measureWidth,
     )
     const positions = getBeatPositions([...trebleVoices, ...bassVoices], treble)
-    drawChordSymbols(context, trebleStaff, positions)
+    if (!renderedWithEditor) drawChordSymbols(context, measure, positions)
 
     return { treble, bass, trebleVoices, bassVoices, measure, positions }
   })
@@ -158,13 +161,21 @@ function renderSystem(): void {
   }
   context.closeGroup()
 
+  if (renderedWithEditor) {
+    bars.value = staves.map(({ positions, treble, bass, trebleVoices, bassVoices }, offset) => {
+      const index = props.system.startMeasureIndex + offset
+      return { index, left: treble.getX(), positions, treble: treble.getYForLine(2), bass: bass.getYForLine(2),
+        step: treble.getSpacingBetweenLines() / 2,
+        heads: [...noteHeads(trebleVoices, index, 'treble'), ...noteHeads(bassVoices, index, 'bass')] }
+    })
+  }
   layoutFrame = requestAnimationFrame(() => {
     layoutFrame = null
     const notationBottom = getSvgContentBottom(
       '.vf-score-notation',
       SCORE_SYSTEM_LAYOUT.bassStaveY + 80,
     )
-    const pedalBottom = drawPedalMarkings(
+    const pedalBottom = !renderedWithEditor && drawPedalMarkings(
       context,
       staves.map(stave => stave.positions),
       notationBottom + 20,
@@ -265,18 +276,38 @@ function getBeatPositions(voices: RenderedVoice[], stave: Stave): ScoreBeatPosit
   return Array.from(byBeat, ([beat, x]) => ({ beat, x })).sort((a, b) => a.beat - b.beat)
 }
 
+function noteHeads(voices: RenderedVoice[], bar: number, staff: ScoreStaff['id']): NoteHead[] {
+  return voices.flatMap(voice => voice.events.flatMap((event, i) => {
+    const note = voice.notes[i]
+    if (!note) return []
+    return event.notes.map(({ pitch }, index) => {
+      const head = note.noteHeads[index]!
+      return { staff, at: bar * 4 + event.startBeat - 1, pitch,
+        x: head.getAbsoluteX() + head.getWidth() / 2, y: note.getYs()[index]! }
+    })
+  }))
+}
+
 function drawChordSymbols(
   context: ReturnType<Renderer['getContext']>,
-  staff: ScoreStaff,
+  measure: ScoreSystem['measures'][number],
   positions: ScoreBeatPosition[],
 ): void {
-  const chordEvents = staff.voices.flatMap(voice => voice.events)
-    .filter(event => event.chordSymbol)
-  if (chordEvents.length === 0) return
+  const chords = readChords(measure)
+  if (!chords.length) return
   context.setFont('Iowan Old Style, "Times New Roman", serif', 13, 500)
-  chordEvents.forEach(event => {
-    context.fillText(event.chordSymbol!, getScoreCueX(event.startBeat, positions), SCORE_SYSTEM_LAYOUT.chordBaselineY)
-  })
+  // Allow a late chord to extend left of its beat instead of clipping at the page edge.
+  let right = positions.at(-1)!.x - 3
+  for (const chord of [...chords].reverse()) {
+    const beatX = getScoreCueX(chord.startBeat, positions)
+    const width = context.measureText(chord.symbol).width
+    const x = Math.max(positions[0]!.x, Math.min(beatX, right - width))
+    const group: SVGGElement = context.openGroup('chord-symbol')
+    context.fillText(chord.symbol, x, SCORE_SYSTEM_LAYOUT.chordBaselineY)
+    fitText(group, Math.max(1, right - x), width)
+    context.closeGroup()
+    right = x - 4
+  }
 }
 
 function drawConnector(
@@ -539,7 +570,7 @@ function toVexDuration(durationBeats: number): string {
     aria-label="Piano grand staff"
   >
     <div ref="svgHost" />
-    <slot v-if="slots.lyrics" name="lyrics" :anchors="anchors" />
+    <slot v-if="slots.lyrics" name="lyrics" :anchors="anchors" :bars="bars" />
   </div>
 </template>
 

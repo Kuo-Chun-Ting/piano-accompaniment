@@ -43,14 +43,30 @@ export function usePianoPlayback(
   const activeSources = new Set<AudioBufferSourceNode>()
   let context: AudioContext | null = null
   let referencePlayer: HTMLAudioElement | null = null
-  let sampleBuffers: Map<string, AudioBuffer> | null = null
-  let sampleLoading: Promise<Map<string, AudioBuffer>> | null = null
+  const sampleBuffers = new Map<string, AudioBuffer>()
+  const loadingSamples = new Map<string, Promise<void>>()
   let schedule: PlaybackSchedule | null = null
   let completionTimer: ReturnType<typeof setTimeout> | null = null
   let animationFrame: number | null = null
   let playbackStartedAt = 0
   let playbackOffsetSeconds = 0
   let requestId = 0
+
+  let previewRequest = 0
+  async function previewPitch(pitch: string): Promise<void> {
+    if (status.value === 'playing' || status.value === 'loading') return
+    const request = ++previewRequest
+    try {
+      const audioContext = await getAudioContext()
+      await loadSample(audioContext, sampleKey(pitch))
+      if (request !== previewRequest) return
+      errorMessage.value = null
+      stopActiveSources()
+      schedulePitch(audioContext, sampleBuffers, pitch, audioContext.currentTime, 0.7, undefined)
+    } catch {
+      if (request === previewRequest) errorMessage.value = 'Could not play the note.'
+    }
+  }
 
   async function togglePlayback(version: ScoreVersion, bpm: number): Promise<void> {
     if (status.value === 'playing') {
@@ -161,13 +177,13 @@ export function usePianoPlayback(
       }
 
       const audioContext = await getAudioContext()
-      const buffers = await getSampleBuffers(audioContext)
+      await Promise.all(Object.keys(PIANO_SAMPLE_URLS).map(key => loadSample(audioContext, key)))
 
       if (currentRequestId !== requestId) {
         return
       }
 
-      startPlayback(audioContext, buffers, version, bpm, startSeconds)
+      startPlayback(audioContext, sampleBuffers, version, bpm, startSeconds)
     } catch {
       handlePlaybackError(currentRequestId)
     }
@@ -220,20 +236,19 @@ export function usePianoPlayback(
     return context
   }
 
-  async function getSampleBuffers(audioContext: AudioContext): Promise<Map<string, AudioBuffer>> {
-    if (sampleBuffers) {
-      return sampleBuffers
-    }
-
-    sampleLoading ??= loadSampleBuffers(audioContext)
-
-    try {
-      sampleBuffers = await sampleLoading
-      return sampleBuffers
-    } catch (error) {
-      sampleLoading = null
-      throw error
-    }
+  // Audition one pitch immediately. Playback shares both decoded and in-flight samples.
+  function loadSample(audioContext: AudioContext, key: string): Promise<void> | undefined {
+    if (sampleBuffers.has(key)) return
+    const pending = loadingSamples.get(key)
+    if (pending) return pending
+    const request = fetch(PIANO_SAMPLE_URLS[key]!)
+      .then(async response => {
+        if (!response.ok) throw new Error(`Piano sample failed to load: ${key}`)
+        sampleBuffers.set(key, await audioContext.decodeAudioData(await response.arrayBuffer()))
+      })
+      .finally(() => loadingSamples.delete(key))
+    loadingSamples.set(key, request)
+    return request
   }
 
   function startPlayback(
@@ -318,6 +333,7 @@ export function usePianoPlayback(
   }
 
   function clearScheduledPlayback(): void {
+    previewRequest++
     clearCompletionTimer()
     cancelPositionUpdates()
     stopActiveSources()
@@ -390,11 +406,8 @@ export function usePianoPlayback(
     durationSeconds: number,
     velocity: number | undefined,
   ): void {
-    const normalized = normalizeSamplePitch(pitch)
-    // The sample bank starts at C1. Use its next octave for the lowest piano keys.
-    const lowestOctave = /^(A#?|B)0$/.test(normalized)
-    const buffer = buffers.get(lowestOctave ? normalized.replace('0', '1') : normalized)
-
+    const key = sampleKey(pitch)
+    const buffer = buffers.get(key)
     if (!buffer) {
       throw new Error(`Unsupported piano sample: ${pitch}`)
     }
@@ -404,7 +417,7 @@ export function usePianoPlayback(
     const releaseStart = startSeconds + Math.max(0, durationSeconds - RELEASE_SECONDS)
 
     source.buffer = buffer
-    if (lowestOctave) source.playbackRate.value = 0.5
+    if (key !== normalizeSamplePitch(pitch)) source.playbackRate.value = 0.5
     const playbackGain = getPlaybackGain(velocity)
     gain.gain.setValueAtTime(playbackGain, startSeconds)
     gain.gain.setValueAtTime(playbackGain, releaseStart)
@@ -426,6 +439,7 @@ export function usePianoPlayback(
     errorMessage,
     mode,
     position,
+    previewPitch,
     togglePlayback,
     seekPlayback,
     changePlaybackTempo,
@@ -458,19 +472,7 @@ function waitForAudioMetadata(audio: HTMLAudioElement): Promise<void> {
   })
 }
 
-async function loadSampleBuffers(audioContext: AudioContext): Promise<Map<string, AudioBuffer>> {
-  const entries = await Promise.all(
-    Object.entries(PIANO_SAMPLE_URLS).map(async ([pitch, url]) => {
-      const response = await fetch(url)
-
-      if (!response.ok) {
-        throw new Error(`Piano sample failed to load: ${pitch}`)
-      }
-
-      const buffer = await audioContext.decodeAudioData(await response.arrayBuffer())
-      return [pitch, buffer] as const
-    }),
-  )
-
-  return new Map(entries)
+// The sample bank starts at C1. Play the next octave at half speed for the three lowest keys.
+function sampleKey(pitch: string): string {
+  return normalizeSamplePitch(pitch).replace(/0$/, '1')
 }

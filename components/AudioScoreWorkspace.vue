@@ -132,7 +132,8 @@ function onDragLeave(event: DragEvent): void {
     <template v-if="opened">
       <AudioScoreResult
         :key="opened.document.id" class="audio-score-panel" :data="opened.data"
-        :save-lyrics="library.saveLyrics" :draft-lyrics="opened.document.draft?.lyrics"
+        :save-score="library.saveScore" :score-draft="opened.document.draft ?? undefined"
+        :source-version="opened.source.version" :corrected-signature="opened.document.edits.keySignature"
         :transpose-offset="opened.document.view.transposeOffset"
         @draft-change="library.saveDraft" @transpose="library.saveTransposeOffset"
       >

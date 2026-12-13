@@ -1,54 +1,62 @@
 import type { ScoreLyricCue } from '~/shared/arrangement/types'
 import { areLyricsEqual, normalizeLyrics } from '~/shared/arrangement/lyrics'
-import { ScoreStorageError } from '~/shared/score-library/scoreDocument'
+import { ScoreStorageError, mergeEdits, type ScoreEdits } from '~/shared/score-library/scoreDocument'
 
 type Lyrics = ScoreLyricCue[][]
-export type SaveLyrics = (lyrics: Lyrics) => Promise<void>
+type Draft = ScoreEdits & { lyrics: Lyrics }
+export type SaveScore = (edits: ScoreEdits) => Promise<void>
 
-export function useLyricDraft() {
+export function useScoreDraft() {
   const editing = ref(false)
   const saving = ref(false)
   const error = ref('')
-  const saved = shallowRef<Lyrics | null>(null)
-  const draft = shallowRef<Lyrics>([])
-  const history = shallowRef<Lyrics[]>([])
+  const saved = shallowRef<Draft | null>(null)
+  const draft = shallowRef<Draft>({ lyrics: [] })
+  const history = shallowRef<Draft[]>([])
   const cursor = ref(0)
   const canUndo = computed(() => cursor.value > 0)
   const canRedo = computed(() => cursor.value + 1 < history.value.length)
 
-  const dirty = computed(() => !!history.value[0] && !areLyricsEqual(draft.value, history.value[0]))
+  const dirty = computed(() => {
+    const initial = history.value[0]
+    if (!initial) return false
+    const { lyrics, ...edits } = draft.value
+    const { lyrics: previous, ...baseline } = initial
+    return !areLyricsEqual(lyrics, previous) || JSON.stringify(edits) !== JSON.stringify(baseline)
+  })
 
-  function begin(lyrics: Lyrics) {
-    draft.value = saved.value ?? normalizeLyrics(lyrics)
+  function begin(lyrics: Lyrics): void {
+    draft.value = saved.value ?? { lyrics: normalizeLyrics(lyrics) }
     history.value = [draft.value]
     cursor.value = 0
     error.value = ''
     editing.value = true
   }
 
-  function change(next: Lyrics) {
+  function change(edits: ScoreEdits): void {
     if (!editing.value || saving.value) return
+    const next = mergeEdits(draft.value, edits) as Draft
     history.value = [...history.value.slice(0, cursor.value + 1), next]
     cursor.value++
     draft.value = next
   }
 
-  function step(direction: -1 | 1) {
+  function step(direction: -1 | 1): void {
     const next = history.value[cursor.value + direction]
     if (!next || saving.value) return
     cursor.value += direction
     draft.value = next
   }
 
-  function close() {
+  function close(): void {
     editing.value = false
     history.value = []
-    draft.value = []
+    draft.value = { lyrics: [] }
     cursor.value = 0
     error.value = ''
   }
 
-  async function finish(persist: SaveLyrics) {
+  async function finish(persist: SaveScore): Promise<void> {
     if (saving.value) return
     if (!dirty.value) return close()
     saving.value = true
@@ -58,7 +66,7 @@ export function useLyricDraft() {
       saved.value = draft.value
       close()
     } catch (cause) {
-      error.value = cause instanceof ScoreStorageError ? cause.message : 'Could not save lyrics. Try again.'
+      error.value = cause instanceof ScoreStorageError ? cause.message : 'Could not save score. Try again.'
     } finally {
       saving.value = false
     }

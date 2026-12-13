@@ -23,6 +23,7 @@ export default defineConfig({
         url: 'http://localhost:3300',
         env: {
           NUXT_BUILD_DIR: '.nuxt-e2e',
+          NUXT_DEVTOOLS_ENABLED: 'false',
         },
         reuseExistingServer: false,
         timeout: 120_000,

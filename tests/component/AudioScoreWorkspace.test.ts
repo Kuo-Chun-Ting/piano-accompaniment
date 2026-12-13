@@ -30,7 +30,7 @@ afterEach(() => {
 
 const ResultStub = {
   name: 'AudioScoreResult',
-  props: ['data', 'saveLyrics', 'draftLyrics', 'transposeOffset'],
+  props: ['data', 'saveScore', 'scoreDraft', 'transposeOffset'],
   emits: ['draftChange', 'transpose'],
   template: '<div class="result-stub"><slot name="navigation" :disabled="false" /></div>',
 }
@@ -782,11 +782,11 @@ test('test_AudioScoreWorkspace_when_score_edited_then_saves_lyrics_draft_and_key
   const lyrics = [[{ startBeat: 1, text: '陪你' }]]
 
   // Act
-  result.vm.$emit('draftChange', lyrics)
+  result.vm.$emit('draftChange', { lyrics })
   result.vm.$emit('transpose', 2)
   await flushPromises()
   const draft = (await store.get('score-1'))!.document.draft
-  await result.props('saveLyrics')(lyrics)
+  await result.props('saveScore')({ lyrics })
 
   // Assert
   expect(draft).toEqual({ lyrics })
@@ -802,8 +802,8 @@ test('test_AudioScoreWorkspace_when_score_saved_in_another_tab_then_save_reports
   await store.save('score-1', { lyrics: [[]] }, 0)
 
   // Act & Assert
-  await expect(wrapper.getComponent({ name: 'AudioScoreResult' }).props('saveLyrics')([[]]))
-    .rejects.toThrow('Lyrics changed in another tab. Reload to see the saved version.')
+  await expect(wrapper.getComponent({ name: 'AudioScoreResult' }).props('saveScore')({ lyrics: [[]] }))
+    .rejects.toThrow('Score changed in another tab. Reload to see the saved version.')
   wrapper.unmount()
 })
 
@@ -819,7 +819,7 @@ test('test_AudioScoreWorkspace_when_stored_score_has_draft_and_key_then_passes_t
 
   // Assert
   const result = wrapper.getComponent({ name: 'AudioScoreResult' })
-  expect(result.props('draftLyrics')).toEqual([[{ startBeat: 1, text: '草稿' }]])
+  expect(result.props('scoreDraft')).toEqual({ lyrics: [[{ startBeat: 1, text: '草稿' }]] })
   expect(result.props('transposeOffset')).toBe(-3)
   wrapper.unmount()
 })

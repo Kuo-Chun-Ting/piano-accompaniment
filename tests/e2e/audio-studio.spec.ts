@@ -385,4 +385,7 @@ test('test_audio_studio_when_file_selected_then_brand_icon_matches_toolbar_and_o
   expect(colors.uploadIcon).toBe(colors.toolbarIcon)
   expect(colors.play).toBe(colors.remove)
   expect(colors.play).not.toBe(colors.transcribe)
+  const transcribe = page.getByRole('button', { name: 'Transcribe', exact: true })
+  await transcribe.hover()
+  await expect(transcribe).toHaveCSS('background-color', 'rgb(0, 102, 204)')
 })

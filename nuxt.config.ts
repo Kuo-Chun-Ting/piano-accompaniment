@@ -3,7 +3,7 @@ import { APPEARANCE_STORAGE_KEY } from './shared/ui/appearance'
 export default defineNuxtConfig({
   compatibilityDate: '2026-07-18',
   buildDir: process.env.NUXT_BUILD_DIR || '.nuxt',
-  devtools: { enabled: true },
+  devtools: { enabled: process.env.NUXT_DEVTOOLS_ENABLED !== 'false' },
   css: ['~/assets/theme.css'],
   app: {
     head: {

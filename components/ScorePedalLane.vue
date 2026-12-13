@@ -1,0 +1,86 @@
+<script setup lang="ts">
+import type { ScoreEditor } from '~/composables/useScoreEditor'
+import type { ScorePedalInterval } from '~/shared/arrangement/types'
+import { nearestBeat, type BarLayout } from '~/shared/score-editing/layout'
+import { getScoreCueX } from '~/shared/ui/scoreLayout'
+import { changePedal } from '~/shared/score-editing/markings'
+
+const props = defineProps<{ editor: ScoreEditor; bars: BarLayout[]; length: number }>()
+const lane = ref<HTMLElement>()
+const drag = shallowRef<{ index: number; edge: keyof ScorePedalInterval; interval: ScorePedalInterval }>()
+const from = computed(() => props.bars[0]!.index * 4)
+const until = computed(() => from.value + props.bars.length * 4)
+const segments = computed(() => props.editor.pedals.flatMap((original, index) => {
+  const interval = index === drag.value?.index ? drag.value.interval : original
+  if (interval.startBeatOffset >= until.value || interval.endBeatOffset <= from.value) return []
+  const left = xAt(Math.max(interval.startBeatOffset, from.value), false)
+  const right = xAt(Math.min(interval.endBeatOffset, until.value), true)
+  return [{ index, left, right, interval }]
+}))
+
+function xAt(beat: number, end: boolean): number {
+  const offset = beat - from.value
+  const bar = end ? Math.ceil(offset / 4) - 1 : Math.floor(offset / 4)
+  return getScoreCueX(offset - bar * 4 + 1, props.bars[bar]!.positions)
+}
+
+function add(event: MouseEvent): void {
+  const x = event.clientX - lane.value!.getBoundingClientRect().left
+  const at = nearestBeat(props.bars, x, 2)
+  props.editor.pedal(-1, { startBeatOffset: at, endBeatOffset: at + 1 })
+}
+
+function begin(event: PointerEvent, index: number, edge: keyof ScorePedalInterval): void {
+  if (!event.isPrimary) return
+  props.editor.select({ kind: 'pedal', index })
+  drag.value = { index, edge, interval: props.editor.pedals[index]! }
+  lane.value!.setPointerCapture(event.pointerId)
+}
+
+function move(event: PointerEvent): void {
+  if (!drag.value) return
+  const { index, edge, interval } = drag.value
+  const x = event.clientX - lane.value!.getBoundingClientRect().left
+  const next = { ...interval, [edge]: nearestBeat(props.bars, x, 2, true) }
+  if (next.startBeatOffset >= next.endBeatOffset) return
+  const bounded = changePedal(props.editor.pedals, index, next, props.length)
+  drag.value = { index, edge, interval: bounded[index]! }
+}
+
+function finish(): void {
+  if (!drag.value) return
+  const { index, interval } = drag.value
+  const current = props.editor.pedals[index]!
+  drag.value = undefined
+  if (current.startBeatOffset !== interval.startBeatOffset || current.endBeatOffset !== interval.endBeatOffset) {
+    props.editor.pedal(index, interval)
+  }
+}
+</script>
+
+<template>
+  <div ref="lane" class="pedal-lane" @pointermove="move" @pointerup="finish" @pointercancel="drag = undefined">
+    <button class="add" aria-label="Add pedal" @click="add">Ped.</button>
+    <div v-for="{ index, left, right, interval } in segments" :key="index"
+      class="segment" :style="{ left: left + 'px', width: right - left + 'px' }"
+      :class="{ chosen: editor.selection?.kind === 'pedal' && editor.selection.index === index }">
+      <button class="bar" :aria-label="`Pedal ${index + 1}`" @click="editor.select({ kind: 'pedal', index })" />
+      <button v-if="interval.startBeatOffset >= from" class="handle start" aria-label="Pedal start"
+        @pointerdown="begin($event, index, 'startBeatOffset')" />
+      <button v-if="interval.endBeatOffset <= until" class="handle end" aria-label="Pedal end"
+        @pointerdown="begin($event, index, 'endBeatOffset')" />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.pedal-lane { position: relative; height: 32px; user-select: none; }
+button { position: absolute; border: 0; padding: 0; cursor: pointer; background: transparent; }
+.add { inset: 0; padding-left: 18px; text-align: left; font: italic 15px Georgia, serif; color: #74767d; }
+.segment { position: absolute; top: 5px; height: 22px; color: #677589; }
+.segment.chosen { color: #0071e3; }
+.bar { inset: 0; color: inherit; background: currentColor; border-radius: 5px; opacity: .23; border-bottom: 2px solid; }
+.handle { width: min(45%, 18px); height: 100%; color: inherit; touch-action: none; cursor: ew-resize; }
+.handle::after { content: ''; display: block; height: 14px; width: 3px; margin: auto; border-radius: 4px; background: currentColor; }
+.start { left: 0; } .end { right: 0; }
+</style>

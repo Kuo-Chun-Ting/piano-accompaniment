@@ -2,9 +2,10 @@
 import { analyzeScore, transposeVersion } from '~/shared/arrangement/transpose'
 import ScoreKeyControl from './ScoreKeyControl.vue'
 import StudioSurface from './StudioSurface.vue'
-import type { ArrangementLevelName, ArrangementSet, ScoreLyricCue, ScoreMetadata } from '~/shared/arrangement/types'
+import type { ArrangementLevelName, ArrangementSet, ScoreLyricCue, ScoreMetadata, ScoreVersion } from '~/shared/arrangement/types'
 import type { ReferenceAudio } from '~/shared/audio/referenceAudio'
-import type { SaveLyrics } from '~/composables/useLyricDraft'
+import type { SaveScore } from '~/composables/useScoreDraft'
+import { applyNotation, type ScoreEdits } from '~/shared/score-library/scoreDocument'
 import { getMeasureSeekSeconds } from '~/shared/audio/playbackSchedule'
 import {
   DEFAULT_PLAYBACK_BPM,
@@ -17,14 +18,15 @@ const props = withDefaults(defineProps<{
   chart: ScoreMetadata | null
   showVersionSwitcher?: boolean
   referenceAudio?: ReferenceAudio
-  saveLyrics?: SaveLyrics
-  /** Unsaved lyrics from an earlier visit; editing resumes with them. */
-  draftLyrics?: ScoreLyricCue[][]
+  saveScore?: SaveScore
+  scoreDraft?: ScoreEdits
+  sourceVersion?: ScoreVersion
+  correctedSignature?: ScoreEdits['keySignature']
   transposeOffset?: number
 }>(), {
   showVersionSwitcher: true,
 })
-const emit = defineEmits<{ draftChange: [lyrics: ScoreLyricCue[][] | null], transpose: [offset: number] }>()
+const emit = defineEmits<{ draftChange: [edits: ScoreEdits | null], transpose: [offset: number] }>()
 
 const selectedLevel = ref<ArrangementLevelName>('rich')
 const workspace = ref<HTMLElement | null>(null)
@@ -35,16 +37,17 @@ const {
   errorMessage: playbackErrorMessage,
   mode: playbackMode,
   position: playbackPosition,
+  previewPitch,
   togglePlayback,
   seekPlayback,
   changePlaybackTempo,
   setPlaybackMode,
   stopPlayback,
 } = usePianoPlayback(toRef(props, 'referenceAudio'))
-const playbackBpm = ref(DEFAULT_PLAYBACK_BPM)
+const practiceBpm = ref<number | null>(null)
 const exportingPdf = ref(false)
 const pdfError = ref('')
-const { editing, saving, saved, draft, error: lyricError, canUndo, canRedo, dirty, begin, change, step, close, finish } = useLyricDraft()
+const { editing, saving, saved, draft, error: editError, canUndo, canRedo, dirty, begin, change, step, close, finish } = useScoreDraft()
 const focusedMeasure = ref(0)
 const replayingBar = ref<number | null>(null)
 
@@ -52,16 +55,40 @@ const originalVersion = computed(() =>
   props.arrangements?.versions.find(version => version.level === selectedLevel.value) || null,
 )
 const offset = ref(props.transposeOffset ?? 0)
-const tonality = computed(() => originalVersion.value && analyzeScore(originalVersion.value))
-const transposed = computed(() => originalVersion.value && tonality.value
-  && transposeVersion(originalVersion.value, offset.value, tonality.value))
+const edits = computed(() => editing.value ? draft.value : saved.value)
+const scoreTitle = computed(() => edits.value?.title ?? (props.chart?.title || 'Piano accompaniment'))
+const sourceBpm = computed(() => edits.value?.tempo ?? props.chart?.tempo ?? null)
+const playbackBpm = computed(() => practiceBpm.value ?? resolveInitialPlaybackBpm(sourceBpm.value))
+const bars = computed(() => edits.value?.bars)
+const pedalIntervals = computed(() => edits.value?.pedalIntervals)
+const signature = computed(() => edits.value?.keySignature ?? props.correctedSignature)
+const startBeat = computed(() => edits.value?.playbackStartBeat)
+const baseVersion = computed(() => {
+  const source = originalVersion.value
+  if (!source) return null
+  if (!bars.value && !pedalIntervals.value && !signature.value && startBeat.value === undefined) return source
+  return applyNotation(source, {
+    bars: bars.value, keySignature: signature.value, pedalIntervals: pedalIntervals.value, playbackStartBeat: startBeat.value,
+  })
+})
+// Reopening a saved score must not infer a new key from the user's edits.
+const originalKey = computed(() => {
+  const source = props.sourceVersion ?? originalVersion.value
+  return source && analyzeScore(source, signature.value)
+})
+const tonality = computed(() => {
+  if (!originalKey.value || !baseVersion.value) return null
+  if (baseVersion.value === (props.sourceVersion ?? originalVersion.value)) return originalKey.value
+  const { minOffset, maxOffset } = analyzeScore(baseVersion.value)
+  return { ...originalKey.value, minOffset, maxOffset }
+})
 const currentVersion = computed(() => {
-  const version = transposed.value
-  const lyrics = saved.value
-  if (!version || !lyrics) return version
+  if (!baseVersion.value || !tonality.value) return null
+  const version = transposeVersion(baseVersion.value, offset.value, tonality.value)
+  const lyrics = saved.value?.lyrics
+  if (!lyrics || editing.value) return version
   return { ...version, measures: version.measures.map((measure, i) => ({ ...measure, lyrics: lyrics[i]! })) }
 })
-const sourceBpm = computed(() => props.chart?.tempo ?? null)
 const scoreDurationSeconds = computed(() =>
   currentVersion.value
     ? getMeasureSeekSeconds(currentVersion.value.measures.length, 0, playbackBpm.value)
@@ -107,14 +134,15 @@ const typingLyrics = shallowRef<ScoreLyricCue[][] | null>(null)
 watch([draft, editing], () => { typingLyrics.value = null })
 const pendingDraft = computed(() => {
   if (!editing.value) return null
-  return typingLyrics.value ?? (dirty.value ? draft.value : null)
+  if (typingLyrics.value) return { ...draft.value, lyrics: typingLyrics.value }
+  return dirty.value ? draft.value : null
 })
-watch(pendingDraft, lyrics => emit('draftChange', lyrics))
+watch(pendingDraft, edits => emit('draftChange', edits))
 watch(offset, value => emit('transpose', value))
 onMounted(() => {
-  if (!props.draftLyrics || !props.saveLyrics) return
+  if (!props.scoreDraft || !props.saveScore) return
   beginEdit()
-  change(props.draftLyrics)
+  change(toRaw(props.scoreDraft))
 })
 
 function beginEdit() {
@@ -128,18 +156,29 @@ function flushLyricField() {
   if (field instanceof HTMLElement && field.matches('.score-lyric-editor [role="textbox"]')) field.blur()
 }
 
+const discardDialog = ref<HTMLDialogElement>()
+
 function cancelEdit() {
   flushLyricField()
-  if (!dirty.value || window.confirm('Discard your changes?')) close()
+  if (!dirty.value) return close()
+  discardDialog.value?.showModal()
 }
 
+function discardChanges() {
+  discardDialog.value?.close()
+  close()
+}
+
+const scoreSheet = ref<{ canSave?: () => boolean; dismissEditor?: () => void }>()
 function saveEdit() {
+  if (scoreSheet.value?.canSave?.() === false) return
   flushLyricField()
-  if (props.saveLyrics) void finish(props.saveLyrics)
+  if (props.saveScore) void finish(props.saveScore)
 }
 
 const historyDirection = ref<-1 | 1>(-1)
 function stepHistory(direction: -1 | 1) {
+  scoreSheet.value?.dismissEditor?.()
   historyDirection.value = direction
   step(direction)
 }
@@ -185,10 +224,15 @@ onBeforeUnmount(() => {
 async function changeKey(value: number) {
   if (offset.value === value || playbackStatus.value === 'loading') return
   offset.value = value
-  if (playbackMode.value === 'score' && playbackStatus.value === 'playing' && currentVersion.value) {
-    await changePlaybackTempo(currentVersion.value, playbackBpm.value)
-  }
 }
+
+watch([offset, bars, pedalIntervals, playbackBpm], (next, previous) => {
+  const tempoChanged = next[3] !== previous[3]
+  if (!currentVersion.value) return
+  if (tempoChanged || (playbackMode.value === 'score' && playbackStatus.value === 'playing')) {
+    void changePlaybackTempo(currentVersion.value, playbackBpm.value)
+  }
+})
 watch(
   () => props.active,
   async (active) => {
@@ -199,13 +243,6 @@ watch(
     await nextTick()
     scoreStage.value?.scrollTo({ top: 0, left: 0 })
   },
-)
-watch(
-  () => props.chart,
-  chart => {
-    playbackBpm.value = resolveInitialPlaybackBpm(chart?.tempo ?? null)
-  },
-  { immediate: true },
 )
 
 async function handlePlayback(): Promise<void> {
@@ -236,15 +273,8 @@ async function handleOverallSeek(progress: number): Promise<void> {
   )
 }
 
-async function handleTempoChange(bpm: number): Promise<void> {
-  if (bpm === playbackBpm.value) {
-    return
-  }
-
-  playbackBpm.value = bpm
-  if (currentVersion.value) {
-    await changePlaybackTempo(currentVersion.value, bpm)
-  }
+function handleTempoChange(bpm: number): void {
+  if (bpm !== playbackBpm.value) practiceBpm.value = bpm
 }
 
 async function handlePlaybackMode(mode: 'score' | 'reference'): Promise<void> {
@@ -257,13 +287,13 @@ async function handlePlaybackMode(mode: 'score' | 'reference'): Promise<void> {
 async function handleExportPdf(): Promise<void> {
   if (import.meta.server || exportingPdf.value || !currentVersion.value) return
   const version = currentVersion.value
-  const scoreTitle = props.chart?.title || 'Piano accompaniment'
-  const tempo = playbackBpm.value
+  const title = scoreTitle.value
+  const tempo = sourceBpm.value ?? DEFAULT_PLAYBACK_BPM
   exportingPdf.value = true
   pdfError.value = ''
   try {
     const { exportScoreAsPdf } = await import('~/shared/ui/scorePdf')
-    await exportScoreAsPdf({ version, scoreTitle, tempo })
+    await exportScoreAsPdf({ version, scoreTitle: title, tempo })
   } catch (error) {
     console.error('PDF export failed', error)
     pdfError.value = 'PDF export failed. Please try again.'
@@ -295,7 +325,17 @@ async function handleExportPdf(): Promise<void> {
       </header>
 
       <p v-if="pdfError" role="alert" class="playback-error">{{ pdfError }}</p>
-      <p v-if="lyricError" role="alert" class="playback-error">{{ lyricError }}</p>
+      <p v-if="editError" role="alert" class="playback-error">{{ editError }}</p>
+
+      <dialog v-if="editing" ref="discardDialog" class="discard-dialog glass"
+        aria-labelledby="discard-title" aria-describedby="discard-description" @keydown.stop>
+        <h2 id="discard-title">Discard changes?</h2>
+        <p id="discard-description">Your unsaved changes will be lost.</p>
+        <div>
+          <button type="button" autofocus @click="discardDialog?.close()">Keep Editing</button>
+          <button type="button" class="discard" @click="discardChanges">Discard</button>
+        </div>
+      </dialog>
 
       <div ref="scoreStage" class="score-stage" data-workspace-scroll @click="reading && showExit()">
         <StudioSurface v-if="!reading" as="header" class="score-controls" :class="{ 'editing-controls': editing }" data-score-controls>
@@ -364,7 +404,7 @@ async function handleExportPdf(): Promise<void> {
               <button class="tool-button save-lyrics" type="button" aria-label="Save" :disabled="saving" @click="saveEdit">{{ saving ? 'Saving…' : 'Save' }}</button>
             </template>
             <template v-else>
-              <button v-if="props.saveLyrics" class="tool-button icon" type="button" aria-label="Edit score" title="Edit score" @click="beginEdit">
+              <button v-if="props.saveScore" class="tool-button icon" type="button" aria-label="Edit score" title="Edit score" @click="beginEdit">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12z" /></svg>
               </button>
               <button class="tool-button icon" type="button" aria-label="Reading mode" title="Reading mode (F)" :disabled="playbackStatus === 'loading'" @click="enterReading">
@@ -396,18 +436,23 @@ async function handleExportPdf(): Promise<void> {
         <p v-if="playbackErrorMessage" class="playback-error">{{ playbackErrorMessage }}</p>
         <ClientOnly>
           <PianoScore
-            :title="props.chart?.title || 'Piano accompaniment'"
-            :tempo="playbackBpm"
+            ref="scoreSheet"
+            :title="scoreTitle"
+            :tempo="sourceBpm ?? DEFAULT_PLAYBACK_BPM"
+            :base-version="baseVersion ?? undefined"
+            :offset="offset"
+            @edit-score="change"
+            @preview-pitch="previewPitch"
             :version="currentVersion"
             :playback-position="playbackPosition"
             :show-playback-position="showPlaybackPosition"
             :playing="playbackStatus === 'playing'"
             :editing-lyrics="editing"
             :lyric-history-direction="historyDirection"
-            :draft-lyrics="draft"
+            :draft-lyrics="draft.lyrics"
             :inert="saving"
             :style="sheetStyle"
-            @change-lyrics="change"
+            @change-lyrics="change({ lyrics: $event })"
             @typing-lyrics="typingLyrics = $event"
             @focus-measure="focusedMeasure = $event"
             @seek-measure="handleSeekMeasure"
@@ -431,6 +476,33 @@ async function handleExportPdf(): Promise<void> {
 </template>
 
 <style scoped>
+.discard-dialog {
+  box-sizing: border-box;
+  width: min(332px, calc(100% - 32px));
+  padding: 22px 16px 16px;
+  border: 0;
+  border-radius: 24px;
+  color: var(--label);
+  text-align: center;
+  font-family: var(--font);
+}
+.discard-dialog::backdrop { background: #0000004d; }
+.discard-dialog h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.discard-dialog p { margin: 6px 0 20px; font-size: 14px; line-height: 1.4; }
+.discard-dialog div { display: flex; gap: 8px; }
+.discard-dialog button {
+  flex: 1;
+  min-height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--fill);
+  color: inherit;
+  font: 500 15px var(--font);
+  cursor: pointer;
+}
+.discard-dialog .discard { color: var(--danger); background: var(--danger-bg); font-weight: 600; }
+.discard-dialog button:hover { filter: brightness(.9); }
+.discard-dialog button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .score-workspace {
   height: 100%;
   min-width: 0;
@@ -479,8 +551,9 @@ async function handleExportPdf(): Promise<void> {
 .pdf-spinner { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .pdf-spinner { animation: none; } }
-.score-controls.editing-controls { box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 2px var(--accent), var(--glass-shadow); }
-.edit-mode { color: var(--accent); font-size: 13px; font-weight: 600; }
+.edit-mode { color: var(--label); font-size: 13px; font-weight: 600; }
+.editing-controls :deep(.transport .play) { background: var(--fill); color: var(--label); }
+.editing-controls :deep(.transport .play:not(:disabled):hover) { background: var(--fill-2); }
 .score-controls {
   position: sticky;
   top: 12px;

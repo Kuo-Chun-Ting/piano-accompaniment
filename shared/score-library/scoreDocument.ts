@@ -1,9 +1,14 @@
-import type { ScoreLyricCue } from '../arrangement/types'
+import type { ScoreLyricCue, ScoreVersion, ScoreStaff, ScoreChord } from '../arrangement/types'
 import type { ViewerScoreData } from '../../tools/audio-score-viewer/viewerData'
 
 export const SCORE_DOCUMENT_SCHEMA_VERSION = 1
 
-export type ScoreEdits = { lyrics?: ScoreLyricCue[][] }
+export type ScoreEdits = Pick<ScoreVersion, 'keySignature' | 'pedalIntervals' | 'playbackStartBeat'> & {
+  title?: string
+  tempo?: number
+  lyrics?: ScoreLyricCue[][]
+  bars?: Record<number, { staves: ScoreStaff[]; chords: ScoreChord[] }>
+}
 export type ScoreView = { transposeOffset: number }
 
 export type ScoreDocument = {
@@ -62,11 +67,31 @@ export function sortNewestFirst(summaries: ScoreDocumentSummary[]): ScoreDocumen
   return [...summaries].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
 
+export function mergeEdits(previous: ScoreEdits, change: ScoreEdits): ScoreEdits {
+  const merged = { ...previous, ...change }
+  if (change.bars) merged.bars = { ...previous.bars, ...change.bars }
+  return merged
+}
+
+export function applyNotation(version: ScoreVersion, edits: ScoreEdits): ScoreVersion {
+  const { bars, keySignature, pedalIntervals, playbackStartBeat } = edits
+  const result = { ...version }
+  if (keySignature) result.keySignature = keySignature
+  if (pedalIntervals) result.pedalIntervals = pedalIntervals
+  if (playbackStartBeat !== undefined) result.playbackStartBeat = playbackStartBeat
+  if (bars) result.measures = version.measures.map((measure, i) => {
+    const bar = bars[i]
+    return bar ? { ...measure, ...bar, chordSymbols: bar.chords.map(c => c.symbol) } : measure
+  })
+  return result
+}
+
 export function applyScoreEdits(source: ViewerScoreData, edits: ScoreEdits): ViewerScoreData {
-  const lyrics = edits.lyrics
-  if (!lyrics) return source
-  const measures = source.version.measures.map((measure, index) => ({ ...measure, lyrics: lyrics[index] ?? measure.lyrics }))
-  return { ...source, version: { ...source.version, measures } }
+  if (!Object.keys(edits).length) return source
+  const version = applyNotation(source.version, edits)
+  if (edits.lyrics) version.measures = version.measures.map((measure, i) =>
+    ({ ...measure, lyrics: edits.lyrics?.[i] ?? measure.lyrics }))
+  return { ...source, title: edits.title ?? source.title, tempo: edits.tempo ?? source.tempo, version }
 }
 
 /** What the score page shows: the transcription with the document's title and saved edits. */
@@ -86,7 +111,8 @@ export function saveScoreDraft(document: ScoreDocument, draft: ScoreEdits | null
 
 export function saveScoreEdits(document: ScoreDocument, edits: ScoreEdits, expectedRevision: number, now: Date): ScoreDocument | null {
   if (document.revision !== expectedRevision) return null
-  return updateScoreDocument(document, { edits, draft: null, revision: document.revision + 1 }, now)
+  const { title = document.title, ...notation } = edits
+  return updateScoreDocument(document, { title, edits: notation, draft: null, revision: document.revision + 1 }, now)
 }
 
 export function scoreNotFound(): Error {

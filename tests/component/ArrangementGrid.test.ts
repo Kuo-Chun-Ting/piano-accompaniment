@@ -257,9 +257,9 @@ function buildScoreMetadata(): ScoreMetadata {
 }
 
 test('test_ArrangementGrid_when_lyrics_saved_then_editor_undo_and_pdf_use_same_lyrics', async () => {
-  const saveLyrics = vi.fn().mockResolvedValue(undefined)
+  const saveScore = vi.fn().mockResolvedValue(undefined)
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveLyrics },
+    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version','editingLyrics','draftLyrics'], template: '<div />' } } },
   })
   const sheet = wrapper.getComponent({name: 'PianoScore'})
@@ -271,7 +271,7 @@ test('test_ArrangementGrid_when_lyrics_saved_then_editor_undo_and_pdf_use_same_l
   expect(sheet.props('draftLyrics')).not.toEqual(edited)
   await wrapper.get('[aria-label="Redo"]').trigger('click')
   await wrapper.get('[aria-label="Save"]').trigger('click')
-  expect(saveLyrics).toHaveBeenCalledWith(edited)
+  expect(saveScore).toHaveBeenCalledWith({ lyrics: edited })
   await wrapper.get('[aria-label="Export score as PDF"]').trigger('click')
   await vi.waitFor(() => expect(exportPdf).toHaveBeenCalled())
   expect(exportPdf.mock.calls[0][0].version.measures[0].lyrics).toEqual(edited[0])
@@ -282,7 +282,7 @@ test('opening the lyrics editor previews the current playback bar on each visit'
   playback.position.value.measureIndex = 1
   playback.position.value.elapsedSeconds = 4
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveLyrics: vi.fn() },
+    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore: vi.fn() },
     global: { stubs: { PianoScore: true } },
   })
   await wrapper.get('[aria-label="Edit score"]').trigger('click')
@@ -301,7 +301,7 @@ test('test_ArrangementGrid_when_mounted_with_draft_then_resumes_editing_with_und
 
   // Act
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements, chart: buildScoreMetadata(), saveLyrics: vi.fn(), draftLyrics },
+    props: { active: true, arrangements, chart: buildScoreMetadata(), saveScore: vi.fn(), scoreDraft: { lyrics: draftLyrics } },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
   })
 
@@ -318,7 +318,7 @@ test('test_ArrangementGrid_when_undo_keys_pressed_with_an_input_method_then_undo
   const arrangements = buildArrangementSet()
   const draftLyrics = arrangements.versions[1]!.measures.map(() => [{ startBeat: 1, text: '草稿' }])
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements, chart: buildScoreMetadata(), saveLyrics: vi.fn(), draftLyrics },
+    props: { active: true, arrangements, chart: buildScoreMetadata(), saveScore: vi.fn(), scoreDraft: { lyrics: draftLyrics } },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
   })
   const sheet = wrapper.getComponent({ name: 'PianoScore' })
@@ -337,9 +337,8 @@ test('test_ArrangementGrid_when_undo_keys_pressed_with_an_input_method_then_undo
 
 test('test_ArrangementGrid_when_draft_changes_or_edit_cancelled_then_emits_draft_change', async () => {
   // Arrange
-  vi.stubGlobal('confirm', vi.fn(() => true))
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveLyrics: vi.fn() },
+    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore: vi.fn() },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
   })
   const sheet = wrapper.getComponent({ name: 'PianoScore' })
@@ -352,14 +351,18 @@ test('test_ArrangementGrid_when_draft_changes_or_edit_cancelled_then_emits_draft
   await wrapper.findAll('.score-actions button').find(button => button.text() === 'Cancel')!.trigger('click')
 
   // Assert
-  expect(wrapper.emitted('draftChange')).toEqual([[edited], [null]])
-  vi.unstubAllGlobals()
+  const dialog = wrapper.get('dialog[open]')
+  expect(dialog.text()).toContain('Discard changes?')
+  expect(wrapper.emitted('draftChange')).toEqual([[{ lyrics: edited }]])
+  await dialog.get('.discard').trigger('click')
+  expect(wrapper.emitted('draftChange')).toEqual([[{ lyrics: edited }], [null]])
+  wrapper.unmount()
 })
 
 test('test_ArrangementGrid_when_lyric_typed_without_committing_then_emits_it_as_draft_until_edit_closes', async () => {
   // Arrange
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveLyrics: vi.fn() },
+    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore: vi.fn() },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
   })
   const sheet = wrapper.getComponent({ name: 'PianoScore' })
@@ -373,13 +376,13 @@ test('test_ArrangementGrid_when_lyric_typed_without_committing_then_emits_it_as_
   await nextTick()
 
   // Assert
-  expect(wrapper.emitted('draftChange')).toEqual([[typed], [null]])
+  expect(wrapper.emitted('draftChange')).toEqual([[{ lyrics: typed }], [null]])
 })
 
 test('test_ArrangementGrid_when_typed_lyric_withdrawn_then_drafts_committed_edits_again', async () => {
   // Arrange
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveLyrics: vi.fn() },
+    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore: vi.fn() },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
   })
   const sheet = wrapper.getComponent({ name: 'PianoScore' })
@@ -396,7 +399,7 @@ test('test_ArrangementGrid_when_typed_lyric_withdrawn_then_drafts_committed_edit
   await nextTick()
 
   // Assert
-  expect(wrapper.emitted('draftChange')).toEqual([[edited], [typed], [edited]])
+  expect(wrapper.emitted('draftChange')).toEqual([[{ lyrics: edited }], [{ lyrics: typed }], [{ lyrics: edited }]])
 })
 
 test('test_ArrangementGrid_when_mounted_with_offset_then_shows_transposed_and_emits_key_changes', async () => {
@@ -427,7 +430,7 @@ test('test_ArrangementGrid_when_key_changed_while_editing_then_keeps_draft_histo
   playback.position.value.measureIndex = 1
   playback.position.value.elapsedSeconds = 4
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveLyrics: vi.fn() },
+    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore: vi.fn() },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
   })
   const edit = wrapper.get('[aria-label="Edit score"]')
@@ -456,7 +459,7 @@ async function mountReading(status = 'idle') {
   const playback = mockUsePianoPlayback()
   playback.status.value = status
   return mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveLyrics: vi.fn() },
+    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore: vi.fn() },
     slots: { navigation: '<button class="back">Scores</button>' },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version'], template: '<div />' } } },
     attachTo: document.body,
@@ -587,4 +590,90 @@ test('test_ArrangementGrid_when_reading_mode_idle_then_hides_exit_button_until_p
     wrapper.unmount()
     vi.useRealTimers()
   }
+})
+
+test('test_ArrangementGrid_when_editing_during_playback_then_undo_restores_schedule_and_pdf_uses_saved_markings', async () => {
+  // Arrange
+  const playback = mockUsePianoPlayback()
+  playback.status.value = 'playing'
+  const mock_saveScore = vi.fn().mockResolvedValue(undefined)
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore: mock_saveScore },
+    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'title', 'tempo'], template: '<div />' } } },
+  })
+  const sheet = wrapper.getComponent({ name: 'PianoScore' })
+  const pedalIntervals = [{ startBeatOffset: 0, endBeatOffset: 2 }]
+  // Act
+  await wrapper.get('[aria-label="Edit score"]').trigger('click')
+  sheet.vm.$emit('editScore', { pedalIntervals })
+  await nextTick()
+  // Assert
+  expect(mockChangePlaybackTempo).toHaveBeenLastCalledWith(expect.objectContaining({ pedalIntervals }), 72)
+  await wrapper.get('[aria-label="Undo"]').trigger('click')
+  expect(mockChangePlaybackTempo.mock.calls.at(-1)![0].pedalIntervals).toBeUndefined()
+  await wrapper.get('[aria-label="Redo"]').trigger('click')
+  sheet.vm.$emit('editScore', { title: 'New title', keySignature: 'F', tempo: 88 })
+  await nextTick()
+  expect(wrapper.get<HTMLInputElement>('[aria-label="Playback BPM"]').element.value).toBe('88')
+  await wrapper.get('[aria-label="Save"]').trigger('click')
+  expect(mock_saveScore).toHaveBeenCalledWith(expect.objectContaining({ title: 'New title', keySignature: 'F', tempo: 88, pedalIntervals }))
+  await wrapper.get('[aria-label="Export score as PDF"]').trigger('click')
+  await vi.waitFor(() => expect(exportPdf).toHaveBeenCalledWith({
+    scoreTitle: 'New title', version: expect.objectContaining({ pedalIntervals, keySignature: 'F' }), tempo: 88,
+  }))
+  wrapper.unmount()
+})
+
+test('test_ArrangementGrid_when_reopening_edited_pitches_then_keeps_source_key_for_transposition', async () => {
+  // Arrange
+  const arrangements = buildArrangementSet()
+  const edited = arrangements.versions[1]!
+  const sourceVersion = structuredClone(edited)
+  for (const [version, chord] of [[sourceVersion, ['D4', 'F#4', 'A4']], [edited, ['G4', 'B4', 'D5']]] as const) {
+    for (const measure of version.measures) {
+      for (const staff of measure.staves) {
+        for (const event of staff.voices[0]!.events) event.notes = chord.map(pitch => ({ pitch }))
+      }
+    }
+  }
+  // Act
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements, chart: buildScoreMetadata(), sourceVersion, transposeOffset: -2 },
+    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version'], template: '<div />' } } },
+  })
+  // Assert
+  expect(wrapper.get('[aria-label="Score key"]').text()).toContain('C major')
+  expect(wrapper.getComponent({ name: 'PianoScore' }).props('version').keySignature).toBe('C')
+  wrapper.unmount()
+})
+
+test('test_ArrangementGrid_when_practice_tempo_set_then_marking_undo_and_save_keep_practice_speed', async () => {
+  // Arrange
+  const mock_saveScore = vi.fn().mockResolvedValue(undefined)
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore: mock_saveScore },
+    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['tempo'], template: '<div />' } } },
+  })
+  const sheet = wrapper.getComponent({ name: 'PianoScore' })
+  const practice = wrapper.get<HTMLInputElement>('[aria-label="Playback BPM"]')
+  await practice.setValue('80')
+  // Act
+  await wrapper.get('[aria-label="Edit score"]').trigger('click')
+  sheet.vm.$emit('editScore', { tempo: 110 })
+  await nextTick()
+  // Assert
+  expect(sheet.props('tempo')).toBe(110)
+  expect(practice.element.value).toBe('80')
+  await wrapper.get('[aria-label="Undo"]').trigger('click')
+  expect(sheet.props('tempo')).toBe(72)
+  expect(practice.element.value).toBe('80')
+  await wrapper.get('[aria-label="Redo"]').trigger('click')
+  await wrapper.get('[aria-label="Save"]').trigger('click')
+  await vi.waitFor(() => expect(mock_saveScore).toHaveBeenCalledWith(expect.objectContaining({ tempo: 110 })))
+  expect(practice.element.value).toBe('80')
+  await wrapper.get('button.play').trigger('click')
+  expect(mockTogglePlayback).toHaveBeenLastCalledWith(expect.anything(), 80)
+  await wrapper.get('[aria-label="Export score as PDF"]').trigger('click')
+  await vi.waitFor(() => expect(exportPdf).toHaveBeenCalledWith(expect.objectContaining({ tempo: 110 })))
+  wrapper.unmount()
 })

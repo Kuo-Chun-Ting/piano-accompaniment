@@ -7,14 +7,14 @@ type Mode = 'major' | 'minor'
 type Key = { tonic: number, mode: Mode, signature: ScoreKeySignature }
 export type ScoreTonality = { key: Key | null, estimated: boolean, minOffset: number, maxOffset: number }
 
-function signatureAt(value: number, source?: ScoreKeySignature): ScoreKeySignature {
+export function signatureAt(value: number, source?: ScoreKeySignature): ScoreKeySignature {
   const pc = chroma(value)
   if (source && chroma(noteValue(source)) === pc) return source
   if (pc === 6 && source && (source.includes('b') || source === 'F')) return 'Gb'
   return preferredSignatures[pc]!
 }
 
-export function analyzeScore(version: ScoreVersion): ScoreTonality {
+export function analyzeScore(version: ScoreVersion, corrected?: ScoreKeySignature): ScoreTonality {
   const notes = []
   let minOffset = -12
   let maxOffset = 12
@@ -35,13 +35,16 @@ export function analyzeScore(version: ScoreVersion): ScoreTonality {
     }
   }
   const match = detectKey(notes)
-  const key = match && {
+  const mode = match?.best.mode ?? 'major'
+  const key = corrected ? {
+    signature: corrected, mode, tonic: chroma(noteValue(corrected) + (mode === 'minor' ? 9 : 0)),
+  } : match && {
     tonic: match.best.tonic, mode: match.best.mode,
     signature: signatureAt(match.best.tonic + (match.best.mode === 'minor' ? 3 : 0), version.keySignature),
   }
   return {
     key,
-    estimated: !!match && (new Set(notes.map(n => chroma(n.midi))).size < 5 ||
+    estimated: !corrected && !!match && (new Set(notes.map(n => chroma(n.midi))).size < 5 ||
       match.best.score - match.runnerUp.score < 0.1 || (!!version.keySignature && key?.signature !== version.keySignature)),
     minOffset: Math.min(0, minOffset),
     maxOffset: Math.max(0, maxOffset),
@@ -69,12 +72,13 @@ export function transposeVersion(version: ScoreVersion, offset: number, source: 
   const signature = source.key?.signature ?? version.keySignature ?? 'C'
   const keySignature = signatureAt(noteValue(signature) + offset, signature)
   const names = namesForSignature(keySignature)
-  const shiftChord = (chord: string) => chord.replace(/(^|\/)([A-G][#b]?)/g,
-    (_, prefix: string, name: string) => prefix + names[chroma(noteValue(name) + offset)])
+  const shiftChord = (chord: string) => transposeChord(chord, offset, keySignature)
   return {
     ...version, keySignature,
     measures: version.measures.map(measure => ({
-      ...measure, chordSymbols: measure.chordSymbols.map(shiftChord),
+      ...measure,
+      ...(measure.chords && { chords: measure.chords.map(c => ({ ...c, symbol: shiftChord(c.symbol) })) }),
+      chordSymbols: measure.chordSymbols.map(shiftChord),
       staves: measure.staves.map(staff => ({
         ...staff, voices: staff.voices.map(voice => ({
           ...voice, events: voice.events.map(event => ({
@@ -85,4 +89,11 @@ export function transposeVersion(version: ScoreVersion, offset: number, source: 
       })),
     })),
   }
+}
+
+export function transposeChord(chord: string, offset: number, signature: ScoreKeySignature): string {
+  if (!offset) return chord
+  const names = namesForSignature(signature)
+  return chord.replace(/(^|\/)([A-G][#b]?)/g,
+    (_, prefix: string, name: string) => prefix + names[chroma(noteValue(name) + offset)])
 }

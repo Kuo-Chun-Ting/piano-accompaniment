@@ -48,10 +48,14 @@ test('test_PianoScore_when_system_is_clicked_then_emits_exact_measure_position',
 })
 
 test.each([
-  ['behind_toolbar', 170, 420, true],
-  ['below_scroll_area', 430, 680, true],
-  ['fully_visible', 220, 470, false],
-] as const)('test_PianoScore_when_playback_row_is_%s_then_scrolls_only_if_obscured', async (_condition, top, bottom, shouldScroll) => {
+  { condition: 'behind_toolbar', top: 170, bottom: 420, shouldScroll: true },
+  { condition: 'below_scroll_area', top: 430, bottom: 680, shouldScroll: true },
+  { condition: 'fully_visible', top: 220, bottom: 470, shouldScroll: false },
+  { condition: 'editing_same_line', top: 430, bottom: 680, editing: true, shouldScroll: false },
+  { condition: 'editing_next_line', top: 430, bottom: 680, editing: true, nextBar: 4, shouldScroll: true },
+])('test_PianoScore_when_playback_row_is_$condition_then_scrolls_only_as_needed', async ({
+  top, bottom, editing = false, nextBar = 1, shouldScroll,
+}) => {
   // Arrange: browser geometry is external to the component.
   const container = document.createElement('div')
   container.setAttribute('data-workspace-scroll', '')
@@ -64,15 +68,18 @@ test.each([
   const position = { elapsedSeconds: 0, totalDurationSeconds: 8, progress: 0, measureIndex: 0, measureProgress: 0, beat: 1, activeEventIds: [] }
   const wrapper = await mountSuspended(PianoScore, {
     attachTo: container,
-    props: { title: 'Scroll fixture', version: buildVersion(), playbackPosition: position, showPlaybackPosition: true },
+    props: {
+      title: 'Scroll fixture', version: buildVersion(8), playbackPosition: position,
+      showPlaybackPosition: true, editingLyrics: editing,
+    },
     global: { stubs: { PianoScoreSystem: true } },
   })
-  const row = wrapper.get('.system-row').element as HTMLElement
+  const row = wrapper.findAll('.system-row')[nextBar === 4 ? 1 : 0]!.element as HTMLElement
   vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 1000, bottom - top))
   const mock_scroll = vi.spyOn(row, 'scrollIntoView').mockImplementation(() => {})
   try {
     // Act
-    await wrapper.setProps({ playbackPosition: { ...position, measureIndex: 1 } })
+    await wrapper.setProps({ playbackPosition: { ...position, measureIndex: nextBar } })
     await wrapper.vm.$nextTick()
     // Assert
     expect(mock_scroll).toHaveBeenCalledTimes(shouldScroll ? 1 : 0)
@@ -84,10 +91,10 @@ test.each([
   }
 })
 
-function buildVersion(): ScoreVersion {
+function buildVersion(count = 4): ScoreVersion {
   return {
     level: 'rich',
-    measures: Array.from({ length: 4 }, (_, index) => buildMeasure(index)),
+    measures: Array.from({ length: count }, (_, index) => buildMeasure(index)),
   }
 }
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ScoreEdits } from '~/shared/score-library/scoreDocument'
 import type { ComponentPublicInstance } from 'vue'
 import type { ScoreLyricCue, ScoreVersion } from '~/shared/arrangement/types'
 import type { PlaybackPosition } from '~/shared/audio/playbackSchedule'
@@ -7,12 +8,15 @@ import {
   buildScoreSystems,
   getScoreSystemProgress,
   getScoreSystemSeekTarget,
+  type ScoreSystem,
 } from '~/shared/ui/scoreSystems'
 
 const props = defineProps<{
   title: string
   tempo?: number
   version: ScoreVersion
+  baseVersion?: ScoreVersion
+  offset?: number
   playbackPosition: PlaybackPosition
   showPlaybackPosition: boolean
   lyricHistoryDirection?: -1 | 1
@@ -22,12 +26,24 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  editScore: [edits: ScoreEdits]
+  previewPitch: [pitch: string]
   seekMeasure: [measureIndex: number, progress: number]
   changeLyrics: [lyrics: ScoreLyricCue[][]]
   typingLyrics: [lyrics: ScoreLyricCue[][] | null]
   focusMeasure: [index: number]
 }>()
 
+const sheet = ref<HTMLElement>()
+const editor = useScoreEditor(props, {
+  edit: edits => emit('editScore', edits),
+  preview: pitch => emit('previewPitch', pitch),
+  focus: bar => emit('focusMeasure', bar),
+})
+function openDetails(): void {
+  editor.select({ kind: 'details' })
+}
+defineExpose({ canSave: () => !editor.invalid, dismissEditor: editor.dismiss })
 const lyricFocus = shallowRef<LyricFocus | null>(null)
 type Lyrics = ScoreLyricCue[][]
 const beatRange = ref<{anchor: number; end: number} | null>(null)
@@ -93,17 +109,23 @@ const systems = computed(() => {
 })
 const systemElements = new Map<number, HTMLElement>()
 
+function containsMeasure(system: ScoreSystem, index: number): boolean {
+  return index >= system.startMeasureIndex && index < system.startMeasureIndex + system.measures.length
+}
+
 watch(
   () => props.showPlaybackPosition ? props.playbackPosition.measureIndex : null,
-  async (measureIndex) => {
+  async (measureIndex, previous) => {
     if (measureIndex === null) {
       return
     }
 
     await nextTick()
-    const systemIndex = systems.value.findIndex(system =>
-      measureIndex >= system.startMeasureIndex
-      && measureIndex < system.startMeasureIndex + system.measures.length)
+    const systemIndex = systems.value.findIndex(system => containsMeasure(system, measureIndex))
+    const system = systems.value[systemIndex]
+    if (!system) return
+    // The lyric controls can temporarily make the row taller than the viewport.
+    if (props.editingLyrics && previous != null && containsMeasure(system, previous)) return
     const element = systemElements.get(systemIndex)
     if (element && !isVisible(element)) {
       element.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -171,11 +193,15 @@ function isVisible(element: HTMLElement): boolean {
 </script>
 
 <template>
-  <div class="score-sheet" aria-label="Piano score">
+  <div ref="sheet" class="score-sheet" :class="{ 'editing-score': editingLyrics }" aria-label="Piano score">
     <header class="score-title">
-      <h2>{{ props.title }}</h2>
+      <h2><button v-if="editingLyrics" class="edit-heading" @click="openDetails">{{ props.title }}</button><template v-else>{{ props.title }}</template></h2>
     </header>
-    <p v-if="props.tempo" class="score-marking">♩ = {{ props.tempo }}</p>
+    <p v-if="props.tempo" class="score-marking">
+      <button v-if="editingLyrics" class="edit-heading" @click="openDetails">♩ = {{ props.tempo }}</button>
+      <template v-else>♩ = {{ props.tempo }}</template>
+    </p>
+    <ScoreEditPanel v-if="editingLyrics && sheet" :sheet="sheet" :editor="editor" :title="title" :tempo="tempo" />
 
     <article
       v-for="(system, systemIndex) in systems"
@@ -204,9 +230,12 @@ function isVisible(element: HTMLElement): boolean {
         :pedal-intervals="props.version.pedalIntervals"
         :active-lyric="activeLyric"
       >
-        <template v-if="editingLyrics && draftLyrics" #lyrics="{ anchors }">
-          <ScoreLyricEditor v-model:beat-range="beatRange" :lyrics="draftLyrics" :anchors="anchors" :focus-request="lyricFocus" :active-lyric="activeLyric"
+        <template v-if="editingLyrics && draftLyrics" #lyrics="{ anchors, bars }">
+          <ScoreNoteLayer v-for="(bar, index) in bars" :key="bar.index" :bar="bar" :first-in-row="index === 0"
+            :editor="editor" :measure="version.measures[bar.index]!" />
+          <ScoreLyricEditor @focusin="editor.dismiss" v-model:beat-range="beatRange" :lyrics="draftLyrics" :anchors="anchors" :focus-request="lyricFocus" :active-lyric="activeLyric"
             @change="changeDraft" @typing="emit('typingLyrics', $event)" @layout-commit="commitLayout" @move-focus="rememberMove" @focus-request="lyricFocus = $event" @focus-applied="clearAppliedFocus" @focus-measure="emit('focusMeasure', $event)" />
+          <ScorePedalLane v-if="bars?.length" :bars="bars" :editor="editor" :length="version.measures.length * 4" />
         </template>
       </PianoScoreSystem>
     </article>
@@ -225,6 +254,9 @@ function isVisible(element: HTMLElement): boolean {
   color: #111;
   box-shadow: 0 10px 30px rgba(0,0,0,.12);
 }
+.editing-score { padding-bottom: min(50vh, 360px); }
+.edit-heading { color: inherit; font: inherit; background: transparent; border: none; cursor: pointer; padding: 4px; border-radius: 8px; }
+.edit-heading:hover { background: #0071e314; }
 .score-title {
   position: relative;
   margin-bottom: 30px;
