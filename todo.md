@@ -12,7 +12,7 @@
 ## 產品品質
 
 - [ ] 讓 `audio:score:verify` 用目前程式建置的正式版前端，載入《安靜》和《楓》既有的 `score.json` 與參考音訊，不重跑 AI 轉譜。即使舊的 `index.html` 遺失或過時，也要能驗證樂譜顯示、播放和跳轉。
-- [ ] 統一 `CLAUDE.md` 和 `AGENTS.md` 對 `audio:score:verify` 的執行條件。修改轉譜、五線譜渲染或播放器後，前者要求每次驗證，後者只在使用者要求更新實際產物時才要求重建並驗證。
+- [ ] 用固定的辨識資料重建《安靜》和《楓》的 `score.json`，驗證排譜結果，不重跑 AI。
 - [ ] 讓使用者直接調整既有音符的起拍位置。
 - [ ] 讓選取的小節自動循環播放，方便切換樂譜和原曲鋼琴音軌比對。
 - [ ] 支援直接上傳 MP3、M4A，由伺服器轉換格式。
@@ -47,6 +47,7 @@
 
 ## 已完成
 
+- [x] 統一 `AGENTS.md` 和 `CLAUDE.md` 的測試範圍與執行時機。
 - [x] 修正正式版建置時找不到 `shared/audio-transcription/job.ts` 的問題。
 - [x] 將 Nuxt、Python、FFmpeg、相依套件和模型準備流程打包成同一個 Docker image。
 - [x] 設定 GitHub Actions，在推送到 `main` 後執行測試，將通過測試的 image 推到 GHCR，再部署到 Azure Container Apps。閒置時副本數可降到零。
