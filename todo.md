@@ -2,6 +2,8 @@
 
 ## 公開展示
 
+- [ ] [分開部署前端與轉譜服務](docs/2026-12-14-frontend-backend-separation-design.md)。用 Azure Static Web Apps 免費方案提供書架和編輯器，使用者要轉譜時才喚醒 Azure Container Apps，等待期間顯示啟動狀態。
+- [ ] 正式上線前，評估讓 Static Web Apps 成為唯一網站入口，Container Apps 只提供轉譜 API。關閉舊站前，先驗證書架搬移流程，處理無法匯出的舊譜，並將健康檢查從首頁改到 `/api/ready`。
 - [ ] 在 Azure 上用約 1 分鐘的 WAV 測試上傳、進度顯示和取消轉譜。再跑一次完整轉譜，確認樂譜和原曲鋼琴音軌（Original Piano）都能播放、跳轉，並能匯出 PDF。
 - [ ] 讓 Azure 容器副本數降到零後，仍能查出轉譜在哪個階段失敗。
   - [ ] 將每個階段的開始、結束、逾時和取消事件輸出到主控台。

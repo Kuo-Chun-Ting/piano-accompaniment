@@ -1,6 +1,11 @@
+import { apiOrigin } from './shared/ui/apiOrigin'
 import { APPEARANCE_STORAGE_KEY } from './shared/ui/appearance'
 
+const staticOrigin = process.env.STATIC_API_ORIGIN
+
 export default defineNuxtConfig({
+  runtimeConfig: { public: { apiOrigin: staticOrigin === undefined ? '' : apiOrigin(staticOrigin) } },
+  nitro: staticOrigin === undefined ? {} : { output: { dir: '.output/static' } },
   compatibilityDate: '2026-07-18',
   buildDir: process.env.NUXT_BUILD_DIR || '.nuxt',
   devtools: { enabled: process.env.NUXT_DEVTOOLS_ENABLED !== 'false' },

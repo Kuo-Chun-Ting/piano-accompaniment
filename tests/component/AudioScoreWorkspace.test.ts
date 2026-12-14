@@ -160,7 +160,7 @@ test('test_AudioScoreWorkspace_when_busy_then_blocks_replacement_and_removal', a
 
 test('test_AudioScoreWorkspace_when_upload_fails_then_shows_error_and_allows_retry', async () => {
   // Arrange
-  fetchMock.mockRejectedValue({ data: { message: 'Another transcription is running.' } })
+  fetchMock.mockResolvedValueOnce({ ready: true }).mockRejectedValue({ data: { message: 'Another transcription is running.' } })
   const wrapper = await mountAudio()
   await chooseFile(wrapper, '楓.wav')
   // Act
@@ -257,11 +257,12 @@ test.each([
 
 test('test_AudioScoreWorkspace_when_upload_pending_then_shows_first_phase_and_keeps_preview', async () => {
   // Arrange
-  fetchMock.mockImplementation(() => new Promise(() => {}))
+  fetchMock.mockResolvedValueOnce({ ready: true }).mockImplementation(() => new Promise(() => {}))
   const wrapper = await mountAudio()
   await chooseFile(wrapper, 'song.wav')
   // Act
   await wrapper.get('[data-test=start-transcription]').trigger('click')
+  await flushPromises()
   // Assert
   expect(wrapper.get('[role=status]').text()).toBe('Uploading audio…')
   expect(wrapper.findAll('.phase-progress li')[0].attributes('aria-current')).toBe('step')
@@ -316,7 +317,7 @@ test('test_AudioScoreWorkspace_when_transcribing_then_keeps_preview_enabled_and_
   await chooseFile(wrapper, '楓.wav')
   let resolveCancel!: (value: unknown) => void
   let cancelled = false
-  fetchMock.mockImplementation((_url, options) => {
+  fetchMock.mockResolvedValueOnce({ ready: true }).mockImplementation((_url, options) => {
     if (options?.method === 'DELETE') return new Promise(resolve => { resolveCancel = resolve })
     return Promise.resolve({ id: 'job-1', title: '楓', status: cancelled ? 'cancelled' : 'running', stage: 'separate-piano' })
   })
@@ -505,7 +506,7 @@ test('test_AudioScoreWorkspace_when_first_score_transcribing_then_full_page_card
   const wrapper = await mountAudio()
   await chooseFile(wrapper, '楓.wav')
   const closeBeforeStart = wrapper.find('[aria-label=Close]').exists()
-  fetchMock.mockResolvedValue({ id: 'job-1', title: '楓', status: 'running', stage: 'separate-piano' })
+  fetchMock.mockResolvedValueOnce({ ready: true }).mockResolvedValue({ id: 'job-1', title: '楓', status: 'running', stage: 'separate-piano' })
   await wrapper.get('[data-test=start-transcription]').trigger('click')
   await flushPromises()
   const shelfWhileOpen = wrapper.find('.score-shelf').exists()
@@ -640,7 +641,7 @@ test('test_AudioScoreWorkspace_when_upload_fails_after_minimizing_then_shows_fai
   const wrapper = await mountAudio()
   await chooseFile(wrapper, 'song.wav')
   let rejectUpload!: (cause: unknown) => void
-  fetchMock.mockImplementation(() => new Promise((_, reject) => { rejectUpload = reject }))
+  fetchMock.mockResolvedValueOnce({ ready: true }).mockImplementation(() => new Promise((_, reject) => { rejectUpload = reject }))
   await wrapper.get('[data-test=start-transcription]').trigger('click')
   await wrapper.get('[aria-label=Close]').trigger('click')
 
@@ -905,4 +906,122 @@ test('test_AudioScoreWorkspace_when_storage_is_full_then_keeps_shelf_and_accepts
   expect(window.location.search).toBe('')
   expect(fetchMock).not.toHaveBeenCalled()
   wrapper.unmount()
+})
+
+test.each([null, 'job-1'])('test_AudioScoreWorkspace_when_bookmark_missing_then_only_restores_tracked_job_%s', async tracked => {
+  // Arrange
+  window.history.replaceState(null, '', '/?score=gone')
+  if (tracked) sessionStorage.setItem('audio-score-job', tracked)
+  fetchMock.mockResolvedValue({ id: tracked, title: 'song', status: 'running', stage: 'starting' })
+
+  // Act
+  const wrapper = await mountAudio()
+
+  // Assert
+  expect(window.location.search).toBe('')
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(tracked ? ['/api/audio-scores/job-1'] : [])
+  expect(sessionStorage.getItem('audio-score-job')).toBe(tracked)
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_starting_then_can_minimize_and_cancel_without_upload', async () => {
+  // Arrange
+  const pending = Promise.withResolvers<{ ready: boolean }>()
+  fetchMock.mockReturnValueOnce(pending.promise)
+  const wrapper = await mountAudio()
+  await chooseFile(wrapper, 'song.wav')
+
+  // Act & Assert
+  await wrapper.get('[data-test=start-transcription]').trigger('click')
+  expect(fetchMock).toHaveBeenCalledWith('/api/ready', expect.objectContaining({ retry: false }))
+  expect(wrapper.get('[role=status]').text()).toBe('Starting transcription service…')
+  expect(wrapper.find('.phase-progress').exists()).toBe(false)
+  await wrapper.get('[aria-label=Close]').trigger('click')
+  expect(wrapper.get('.transcription-tile').text()).toContain('Starting transcription service…')
+  expect(wrapper.get('.new-score input').attributes('disabled')).toBeDefined()
+  expect(wrapper.get('input[accept*=json]').attributes('disabled')).toBeDefined()
+  await wrapper.get('.transcription-tile button').trigger('click')
+  await wrapper.get('.import-footer .secondary').trigger('click')
+  expect(fetchMock.mock.calls[0]![1].signal.aborted).toBe(true)
+  pending.resolve({ ready: true })
+  await flushPromises()
+  expect(fetchMock).toHaveBeenCalledOnce()
+  expect(wrapper.get('.file-info').text()).toContain('song.wav')
+  expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeUndefined()
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_retry_cancelled_then_ignores_late_result_and_never_deletes_previous_job', async () => {
+  // Arrange
+  const pending = Promise.withResolvers<{ ready: boolean }>()
+  const failed = { id: 'old', title: 'song', status: 'failed', stage: 'starting', error: 'Failed' }
+  fetchMock.mockResolvedValueOnce({ ready: true }).mockResolvedValueOnce(failed).mockResolvedValueOnce(failed)
+    .mockReturnValueOnce(pending.promise).mockResolvedValueOnce({ ready: true })
+    .mockResolvedValue({ ...failed, id: 'new', status: 'running' })
+  const wrapper = await mountAudio()
+  await chooseFile(wrapper, 'song.wav')
+  const start = () => wrapper.get('[data-test=start-transcription]').trigger('click')
+  await start()
+  await flushPromises()
+
+  // Act
+  await start()
+  await wrapper.get('.import-footer .secondary').trigger('click')
+  await start()
+  pending.resolve({ ready: true })
+  await flushPromises()
+
+  // Assert
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    '/api/ready', '/api/audio-scores', '/api/audio-scores/old',
+    '/api/ready', '/api/ready', '/api/audio-scores', '/api/audio-scores/new',
+  ])
+  expect(sessionStorage.getItem('audio-score-job')).toBe('new')
+  wrapper.unmount()
+})
+
+test.each(['invalid', 'offline', 'timeout'])('test_AudioScoreWorkspace_when_ready_%s_then_keeps_file_for_manual_retry', async failure => {
+  // Arrange
+  vi.useFakeTimers()
+  const wrapper = await mountAudio()
+  try {
+    await chooseFile(wrapper, 'song.wav')
+    if (failure === 'offline') fetchMock.mockRejectedValue(new Error('offline'))
+    if (failure === 'invalid') fetchMock.mockResolvedValue({ ready: 'true' })
+    if (failure === 'timeout') fetchMock.mockImplementation((_url, { signal }) =>
+      new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))))
+
+    // Act
+    await wrapper.get('[data-test=start-transcription]').trigger('click')
+    await vi.advanceTimersByTimeAsync(210_000)
+    await flushPromises()
+
+    // Assert
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(wrapper.get('[role=alert]').text()).toBe('Service unavailable. Try again.')
+    expect(wrapper.get('.file-info').text()).toContain('song.wav')
+    expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeUndefined()
+  } finally {
+    wrapper.unmount()
+    vi.useRealTimers()
+  }
+})
+
+test('test_AudioScoreWorkspace_when_unmounted_while_waiting_then_aborts_before_upload', async () => {
+  // Arrange
+  const pending = Promise.withResolvers<{ ready: boolean }>()
+  fetchMock.mockReturnValueOnce(pending.promise)
+  const wrapper = await mountAudio()
+  await chooseFile(wrapper, 'song.wav')
+  await wrapper.get('[data-test=start-transcription]').trigger('click')
+
+  // Act
+  wrapper.unmount()
+  pending.resolve({ ready: true })
+  await flushPromises()
+
+  // Assert
+  expect(fetchMock).toHaveBeenCalledOnce()
+  expect(fetchMock.mock.calls[0]![0]).toBe('/api/ready')
+  expect(fetchMock.mock.calls[0]![1].signal.aborted).toBe(true)
 })

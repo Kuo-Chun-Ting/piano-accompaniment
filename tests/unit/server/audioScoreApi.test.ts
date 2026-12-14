@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createApp, createRouter, toNodeListener } from 'h3'
 import { afterEach, expect, test, vi } from 'vitest'
+import ready from '../../../server/api/ready.get'
 import upload from '../../../server/api/audio-scores/index.post'
 import status from '../../../server/api/audio-scores/[id].get'
 import audio from '../../../server/api/audio-scores/[id]/audio'
@@ -47,4 +48,20 @@ test('test_audioScoreApi_when_wav_uploaded_then_polls_result_and_serves_seekable
   expect(Buffer.from(await part.arrayBuffer())).toEqual(flac.subarray(1000, 2000))
   const unknown = await fetch(`${origin}/api/audio-scores/unknown/audio`)
   expect(unknown.status).toBe(404)
+})
+
+test('test_ready_when_service_started_then_returns_uncached_readiness_without_creating_job', async () => {
+  // Arrange
+  const router = createRouter().get('/api/ready', ready)
+  server = createServer(toNodeListener(createApp().use(router)))
+  await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve))
+
+  // Act
+  const response = await fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/api/ready`)
+
+  // Assert
+  expect(response.status).toBe(200)
+  expect(response.headers.get('cache-control')).toBe('no-store')
+  expect(await response.json()).toEqual({ ready: true })
+  expect(globals.audioScoreJobs).toBeUndefined()
 })

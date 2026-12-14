@@ -4,6 +4,7 @@ node_modules
 .nuxt
 .nuxt-e2e
 .output
+/dist
 audio-score-output/
 .audio-score/
 .audio-score-venv/

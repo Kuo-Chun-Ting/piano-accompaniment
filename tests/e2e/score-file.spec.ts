@@ -1,3 +1,4 @@
+import { restoreJob } from './restoreJob'
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { buildAudioScoreFixture, buildAudioWavFixture, readPianoFlac } from '../fixtures/audioScore'
@@ -12,7 +13,7 @@ async function exportDraft(page: Page): Promise<string> {
   result.version.suggestions = [{ id: 'one', kind: 'pitch', at: 0, staff: 'treble', pitch: 'F#4', candidates: ['G4'], chord: 'C' }]
   await page.route('**/api/audio-scores/original', route => route.fulfill({ json: { id: 'original', title: result.title, status: 'succeeded', result } }))
   await page.route('**/piano.flac', route => route.fulfill({ contentType: 'audio/flac', body: readPianoFlac() }))
-  await page.goto('/?score=original')
+  await restoreJob(page, 'original')
   await button(page, 'Edit score').click()
   await button(page, 'Next suggestion').click()
   await button(page, 'Change to G4').click()
@@ -115,7 +116,7 @@ test('test_scoreFile_when_legacy_audio_reopened_then_plays_but_requires_new_tran
   page.on('download', file => downloads.push(file.suggestedFilename()))
   await page.route('**/api/audio-scores/old', route => route.fulfill({ json: { id: 'old', title: result.title, status: 'succeeded', result } }))
   await page.route('**/piano.wav', route => route.fulfill({ contentType: 'audio/wav', body: buildAudioWavFixture() }))
-  await page.goto('/?score=old')
+  await restoreJob(page, 'old')
   await expect(button(page, 'Export')).toBeVisible()
   await page.reload()
   // Act & Assert

@@ -1,16 +1,19 @@
 import { MAX_AUDIO_UPLOAD_BYTES, type AudioScoreJob } from '~/shared/audio-transcription/job'
-import { readScoreIdFromUrl, writeScoreIdToUrl } from '~/shared/ui/scoreUrl'
+import { writeScoreIdToUrl } from '~/shared/ui/scoreUrl'
 
 const STORAGE_KEY = 'audio-score-job'
+const READY_TIMEOUT_MS = 210_000
 
 export function useAudioScoreWorkspace() {
+  const apiUrl = useAudioScoreApiUrl()
+  const starting = ref(false)
   const file = shallowRef<File | null>(null)
   const job = shallowRef<AudioScoreJob | null>(null)
   const error = ref('')
   const uploading = ref(false)
   const reconnecting = ref(false)
   const cancelling = ref(false)
-  const busy = computed(() => cancelling.value || uploading.value || job.value?.status === 'running' || job.value?.status === 'uploading')
+  const busy = computed(() => starting.value || cancelling.value || uploading.value || job.value?.status === 'running' || job.value?.status === 'uploading')
   let timer: ReturnType<typeof setTimeout> | undefined
   let request: AbortController | undefined
   let disposed = false
@@ -42,7 +45,7 @@ export function useAudioScoreWorkspace() {
     request = new AbortController()
     const signal = request.signal
     try {
-      const next = await $fetch<AudioScoreJob>(`/api/audio-scores/${id}`, { signal })
+      const next = await $fetch<AudioScoreJob>(apiUrl(`/api/audio-scores/${id}`), { signal })
       if (disposed || signal.aborted) return
       job.value = next
       error.value = next.error ?? ''
@@ -55,23 +58,41 @@ export function useAudioScoreWorkspace() {
       error.value = requestError(cause, 'Connection lost. Please reconnect.')
       if ((cause as { statusCode?: number })?.statusCode === 404) {
         job.value = null
-        remember()
-        // The URL may name a stored score while this job ran in the background.
-        if (readScoreIdFromUrl() === id) writeScoreIdToUrl()
+        if (trackedJobId() === id) remember()
         reconnecting.value = false
       } else reconnecting.value = true
     }
   }
 
   async function start(): Promise<void> {
-    if (!file.value || busy.value) return
+    if (!file.value || busy.value || reconnecting.value) return
+    const wav = file.value
     error.value = ''
-    uploading.value = true
-    request = new AbortController()
+    starting.value = true
+    const controller = new AbortController()
+    request = controller
+    const timeout = setTimeout(() => controller.abort(), READY_TIMEOUT_MS)
     try {
-      const next = await $fetch<AudioScoreJob>('/api/audio-scores', {
-        method: 'POST', body: file.value, signal: request.signal,
-        headers: { 'Content-Type': 'audio/wav', 'X-Audio-Filename': encodeURIComponent(file.value.name) },
+      const response = await $fetch<{ ready: boolean }>(apiUrl('/api/ready'), {
+        signal: controller.signal, retry: false, cache: 'no-store',
+      })
+      if (controller.signal.aborted || response?.ready !== true) throw new Error('Service unavailable')
+    } catch {
+      if (request === controller && !disposed) error.value = 'Service unavailable. Try again.'
+      return
+    } finally {
+      clearTimeout(timeout)
+      if (request === controller) starting.value = false
+    }
+    if (!disposed && request === controller) await upload(wav, controller.signal)
+  }
+
+  async function upload(wav: File, signal: AbortSignal): Promise<void> {
+    uploading.value = true
+    try {
+      const next = await $fetch<AudioScoreJob>(apiUrl('/api/audio-scores'), {
+        method: 'POST', body: wav, signal, retry: false,
+        headers: { 'Content-Type': 'audio/wav', 'X-Audio-Filename': encodeURIComponent(wav.name) },
       })
       remember(next.id)
       if (disposed) return
@@ -83,13 +104,19 @@ export function useAudioScoreWorkspace() {
   }
 
   async function cancel(): Promise<void> {
+    if (starting.value) {
+      request?.abort()
+      request = undefined
+      starting.value = false
+      return
+    }
     if (!job.value || cancelling.value) return
     cancelling.value = true
     clearTimeout(timer)
     request?.abort()
     const id = job.value.id
     try {
-      await $fetch(`/api/audio-scores/${id}`, { method: 'DELETE' })
+      await $fetch(apiUrl(`/api/audio-scores/${id}`), { method: 'DELETE' })
       if (!disposed) await poll(id)
     } catch (cause) {
       cancelling.value = false
@@ -141,7 +168,7 @@ export function useAudioScoreWorkspace() {
     request?.abort()
   })
 
-  return { file, job, error, busy, uploading, reconnecting, cancelling, selectFile, start, cancel, reset,
+  return { file, job, error, busy, starting, uploading, reconnecting, cancelling, selectFile, start, cancel, reset,
     trackedJobId, restore, complete, reconnect: () => job.value && poll(job.value.id) }
 }
 

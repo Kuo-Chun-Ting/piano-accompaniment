@@ -3,10 +3,10 @@ import ProductIcon from './ProductIcon.vue'
 import StudioSurface from './StudioSurface.vue'
 import { AUDIO_SCORE_PHASES, audioScorePhase, audioScoreStageLabel } from '~/shared/audio-transcription/job'
 import { ScoreStorageError } from '~/shared/score-library/scoreDocument'
-import { readScoreIdFromUrl } from '~/shared/ui/scoreUrl'
+import { readScoreIdFromUrl, writeScoreIdToUrl } from '~/shared/ui/scoreUrl'
 const emit = defineEmits<{ busy: [value: boolean]; result: [value: boolean] }>()
 const {
-  file, job, error, busy, uploading, reconnecting, cancelling, selectFile, start, cancel, reset, reconnect,
+  file, job, error, busy, starting, uploading, reconnecting, cancelling, selectFile, start, cancel, reset, reconnect,
   trackedJobId, restore, complete,
 } = useAudioScoreWorkspace()
 const library = useScoreLibrary()
@@ -32,6 +32,7 @@ const stage = computed(() => uploading.value ? 'uploading' : job.value?.stage ??
 const phase = computed(() => audioScorePhase(stage.value))
 const advancing = computed(() => locked.value && !cancelling.value && !reconnecting.value)
 const statusText = computed(() => {
+  if (starting.value) return 'Starting transcription service…'
   if (saving.value) return 'Saving…'
   return cancelling.value ? 'Cancelling…' : reconnecting.value ? 'Connection lost' : audioScoreStageLabel(stage.value)
 })
@@ -80,9 +81,9 @@ onMounted(async () => {
     if (tracked && tracked !== shown) restore(tracked)
     return
   }
-  const id = shown || tracked
-  if (!id) return
-  restore(id)
+  if (shown) writeScoreIdToUrl()
+  if (!tracked) return
+  restore(tracked)
   uploadOpen.value = true
 })
 
@@ -190,7 +191,7 @@ function onDragLeave(event: DragEvent): void {
           </div>
           <footer class="import-footer">
             <div class="progress-slot">
-              <ol v-if="locked" class="phase-progress" :class="{ advancing }" aria-label="Transcription stages">
+              <ol v-if="locked && !starting" class="phase-progress" :class="{ advancing }" aria-label="Transcription stages">
                 <li v-for="(label, index) in AUDIO_SCORE_PHASES" :key="label"
                   :class="{ complete: index < phase, current: index === phase }"
                   :aria-label="label" :aria-current="index === phase ? 'step' : undefined" />

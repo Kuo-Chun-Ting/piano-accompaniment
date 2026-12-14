@@ -65,7 +65,7 @@ jobs:
   deploy:
     needs: publish
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
       id-token: write
@@ -80,14 +80,16 @@ jobs:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          SWA_TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
         run: |
-          if [[ -z "$AZURE_CLIENT_ID$AZURE_TENANT_ID$AZURE_SUBSCRIPTION_ID" ]]; then
+          if [[ -z "$AZURE_CLIENT_ID$AZURE_TENANT_ID$AZURE_SUBSCRIPTION_ID$SWA_TOKEN" ]]; then
             echo "Image published. Azure deployment is not configured." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           : "${AZURE_CLIENT_ID:?Missing AZURE_CLIENT_ID}"
           : "${AZURE_TENANT_ID:?Missing AZURE_TENANT_ID}"
           : "${AZURE_SUBSCRIPTION_ID:?Missing AZURE_SUBSCRIPTION_ID}"
+          : "${SWA_TOKEN:?Missing AZURE_STATIC_WEB_APPS_API_TOKEN}"
           head_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
           if [[ "$head_sha" == "$GITHUB_SHA" ]]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
@@ -101,6 +103,26 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: actions/checkout@v4
+        if: steps.target.outputs.deploy == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        if: steps.target.outputs.deploy == 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - name: Build and test the static site before updating either service
+        if: steps.target.outputs.deploy == 'true'
+        run: |
+          fqdn=$(az containerapp show --resource-group "$RESOURCE_GROUP" --name "$CONTAINER_APP" \
+            --query properties.configuration.ingress.fqdn --output tsv)
+          : "${fqdn:?Container App has no ingress hostname}"
+          npm ci
+          npx nuxt prepare
+          npx playwright install --with-deps chromium
+          STATIC_API_ORIGIN="https://$fqdn" bash scripts/test-e2e-static.sh
 
       - name: Update Azure Container App
         if: steps.target.outputs.deploy == 'true'
@@ -141,3 +163,14 @@ jobs:
             fi
             sleep 15
           done
+
+      - name: Publish the tested front end
+        if: steps.target.outputs.deploy == 'true'
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          app_location: .output/static/public
+          skip_app_build: true
+          skip_api_build: true
+          output_location: ''

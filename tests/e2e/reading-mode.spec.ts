@@ -1,3 +1,4 @@
+import { restoreJob } from './restoreJob'
 import { expect, test, type Page } from '@playwright/test'
 import { buildAudioScoreFixture, readPianoFlac } from '../fixtures/audioScore'
 
@@ -9,7 +10,7 @@ async function openScore(page: Page, measures = 12, lyric?: string) {
   }))
   await page.route('**/piano.flac', route => route.fulfill({ contentType: 'audio/flac', body: readPianoFlac() }))
   await page.route('**/api/audio-scores/reading', route => route.fulfill({ json: { id: 'reading', status: 'succeeded', title: result.title, result } }))
-  await page.goto('/?score=reading')
+  await restoreJob(page, 'reading')
   await expect(page.locator('.score-system[data-layout-ready=true]').first()).toBeVisible()
 }
 

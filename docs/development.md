@@ -2,20 +2,36 @@
 
 ## Deploy the Azure demo
 
-Push to `main` to run tests and publish the Linux amd64 image to GHCR. The [deployment workflow](../.github/workflows/deploy.yml) tags the image with the full commit SHA. With all three Azure secrets unset, it stops after publishing.
+Push to `main` to run tests and publish the Linux amd64 image to GHCR. The [deployment workflow](../.github/workflows/deploy.yml) tags the image with the full commit SHA. The deploy job skips Azure when all four secrets are unset or a newer commit is on `main`. Partial configuration fails before either site changes.
 
 Before enabling deployment for the first time:
 
 1. Open the existing `piano-accompaniment` Container App in `DefaultResourceGroup-EA`. Use single revision mode and external HTTPS ingress. Change the Quickstart target port from 80 to **3200** when switching to the real image; this app-wide change can briefly interrupt the sample site.
 2. After the first publish, confirm the package is **Private** in [GitHub Packages](https://github.com/Kuo-Chun-Ting?tab=packages).
    Create a [personal access token (classic)](https://github.com/settings/tokens/new) with only `read:packages`. Set a custom expiry one year from today and a reminder before it expires. This scope covers all packages the account can read. In the Container App's registry settings, enter `ghcr.io`, your GitHub username and the token as the password. [Azure GHCR setup](https://learn.microsoft.com/en-us/azure/container-apps/github-actions#deploy-images-from-non-acr-registries)
-3. Grant the deployment identity permission to update this app and read its revisions. Configure its GitHub federated credential for the `main` branch of this repo. Set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` in [Actions secrets](https://github.com/Kuo-Chun-Ting/piano-accompaniment/settings/secrets/actions). Run the workflow on `main` or push the next commit. [Azure OIDC setup](https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect)
+3. Grant the deployment identity permission to update this app and read its revisions. Configure its GitHub federated credential for the `main` branch of this repo. Set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` in [Actions secrets](https://github.com/Kuo-Chun-Ting/piano-accompaniment/settings/secrets/actions). [Azure OIDC setup](https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect)
+4. Create an Azure Static Web App on the Free plan. Choose **Other** as the deployment source to keep the existing workflow. Copy **Manage deployment token** into the repository's `AZURE_STATIC_WEB_APPS_API_TOKEN` Actions secret.
+5. In the Container App, open **Networking → CORS**. Allow only the static site's HTTPS origin, methods GET, POST and DELETE, and headers `Content-Type` and `X-Audio-Filename`. Check OPTIONS preflight from the new site. CORS does not authenticate callers.
 
-After the revision is ready, open the public Application URL on a phone, upload a WAV of up to one minute, play the score and download its PDF. Record the cold-start and transcription times separately.
+Run the workflow on `main` or push the next commit. The deploy job reads the Container App's ingress hostname from Azure, generates and tests the website, updates the container and waits for the requested image to be ready. It publishes only `.output/static/public` to Static Web Apps, without a second build. The original URL continues serving the same UI with same-origin requests.
+
+To test the split locally, run the following after `npm ci` and `npx nuxt prepare`.
+
+```bash
+STATIC_API_ORIGIN=https://api.example.org bash scripts/test-e2e-static.sh
+```
+
+This builds a static site and runs Playwright on port 3500. The test intercepts API calls, checks the upload and FLAC download, then blocks the service and moves the library between two origins. The Docker suite still runs on port 3400. Neither suite verifies Azure ingress or starts AI inference.
+
+On Azure, open the new site with zero backend replicas and no pending job. Verify the shelf, a missing bookmark and WAV preview make no API requests. **Transcribe** checks `GET /api/ready` before sending audio. Test cancellation while waiting, then transcribe a one-minute test WAV, play Original Piano and download the PDF. Record startup and transcription times separately. Reload the saved score without a running backend.
+
+### Moving an existing library
+
+Each site has its own IndexedDB. In the original browser, finish any pending transcription on the old site. Export the shelf and import it on the new site. Check the saved edits, drafts, transposition and audio after a reload. Bookmark the new copies. Keep old WAV-only scores on the original site and transfer the others individually. The transfer does not delete scores from either site.
 
 Before the pull token expires, create a separate token with the same settings and update the `ghcr.io` password in Azure. Deploy a newly published image and confirm its revision is ready and the site opens. Then revoke the old token in GitHub.
 
-To roll back, revert the faulty commit on `main` and push. For immediate recovery, redeploy the full SHA from a previously successful deploy in [Actions](https://github.com/Kuo-Chun-Ting/piano-accompaniment/actions):
+To roll back both sites, revert the faulty commit on `main` and push. If static publication failed, check the live site and API compatibility first. For immediate backend-only recovery, redeploy the full SHA from a previously successful deploy in [Actions](https://github.com/Kuo-Chun-Ting/piano-accompaniment/actions):
 
 ```bash
 az containerapp update -g DefaultResourceGroup-EA -n piano-accompaniment \
@@ -103,4 +119,4 @@ docker compose logs -f web
 
 The server stores uploads, results, and logs in `.data/audio-scores/<job-id>/`. Docker stores this directory in the `audio-score-data` volume and models in `audio-score-models`. Stopping or rebuilding the container keeps both volumes. **`docker compose down -v` deletes both the data and downloaded models.**
 
-Completed scores reopen from their bookmarked URLs while their files remain in the data directory. Saved lyric edits are stored in each job's `lyrics.json`.
+Bookmarks resolve only in the current browser's library. The tab resumes a pending job from `sessionStorage`. The browser requests cleanup only after saving the score and audio locally. A failed download or write leaves the job available for recovery until it expires or the replica stops.

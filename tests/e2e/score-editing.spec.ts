@@ -1,3 +1,4 @@
+import { restoreJob } from './restoreJob'
 import { expect, test, type Page } from '@playwright/test'
 import { buildAudioScoreFixture, buildAudioWavFixture, readPianoFlac } from '../fixtures/audioScore'
 import { pitchReviewCase } from '../fixtures/scoreReview'
@@ -19,7 +20,7 @@ async function openEditor(page: Page, result = buildEditorScore()): Promise<void
   await page.route('https://cdn.jsdelivr.net/**/*.mp3', route => route.fulfill({ contentType: 'audio/wav', body: mock_sample }))
   await page.route('**/piano.flac', route => route.fulfill({ contentType: 'audio/flac', body: readPianoFlac() }))
   await page.route('**/api/audio-scores/edit', route => route.fulfill({ json: { id: 'edit', status: 'succeeded', result, title: result.title } }))
-  await page.goto('/?score=edit')
+  await restoreJob(page, 'edit')
   await page.getByRole('button', { name: 'Edit score' }).click()
 }
 

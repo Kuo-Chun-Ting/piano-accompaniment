@@ -15,6 +15,7 @@ type SucceededJob = AudioScoreJob & { result: ViewerScoreData }
 const CONFLICT_MESSAGE = 'Score changed in another tab. Reload to see the saved version.'
 
 export function useScoreLibrary() {
+  const apiUrl = useAudioScoreApiUrl()
   const scores = shallowRef<ScoreDocumentSummary[]>([])
   const opened = shallowRef<OpenedScore | null>(null)
   const persistent = ref(true)
@@ -72,6 +73,17 @@ export function useScoreLibrary() {
     scores.value = await store.list()
     void redrawThumbnail(document.id)
     void deleteServerJob(job.id)
+  }
+
+  async function downloadAudio(data: ViewerScoreData): Promise<Blob | undefined> {
+    if (!data.referenceAudio) return undefined
+    return await $fetch<Blob>(apiUrl(data.referenceAudio.src), { responseType: 'blob' })
+  }
+
+  /** The browser now holds everything the score needs, so the server copy is no longer used. */
+  async function deleteServerJob(id: string): Promise<void> {
+    // A failed delete only leaves the job on the server.
+    await $fetch(apiUrl(`/api/audio-scores/${id}`), { method: 'DELETE' }).catch(() => {})
   }
 
   async function importScores(batch: CreateScoreDocumentInput[]): Promise<void> {
@@ -213,17 +225,6 @@ export function useScoreLibrary() {
     if (!opened.value) throw new Error('No score is open.')
     return opened.value
   }
-}
-
-async function downloadAudio(data: ViewerScoreData): Promise<Blob | undefined> {
-  if (!data.referenceAudio) return undefined
-  return await $fetch<Blob>(data.referenceAudio.src, { responseType: 'blob' })
-}
-
-/** The browser now holds everything the score needs, so the server copy is no longer used. */
-async function deleteServerJob(id: string): Promise<void> {
-  // A failed delete only leaves the job on the server.
-  await $fetch(`/api/audio-scores/${id}`, { method: 'DELETE' }).catch(() => {})
 }
 
 async function refreshThumbnail(id: string, data: ViewerScoreData): Promise<boolean> {

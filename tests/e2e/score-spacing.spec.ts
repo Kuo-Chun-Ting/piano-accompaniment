@@ -1,3 +1,4 @@
+import { restoreJob } from './restoreJob'
 import { expect, test } from '@playwright/test'
 import { buildAudioScoreFixture, readPianoFlac } from '../fixtures/audioScore'
 import { SCORE_SYSTEM_LAYOUT } from '../../shared/ui/scoreLayout'
@@ -21,7 +22,7 @@ test('test_score_spacing_when_notes_stay_inside_the_staves_then_screen_and_pdf_l
   })
   await page.route('**/piano.flac', route => route.fulfill({ contentType: 'audio/flac', body: readPianoFlac() }))
   await page.route('**/api/audio-scores/spacing', route => route.fulfill({ json: { id: 'spacing', status: 'succeeded', title: result.title, result } }))
-  await page.goto('/?score=spacing')
+  await restoreJob(page, 'spacing')
   await expect(page.locator('.score-system[data-layout-ready=true]').first()).toBeVisible()
 
   // Act

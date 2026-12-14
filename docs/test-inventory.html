@@ -25,6 +25,7 @@
 <body>
   <h1>Test Inventory</h1>
   <p>音訊工作區、歌詞、閱讀模式、譜面編輯、間距、PDF 與 JSON 的 E2E 共用 <code>tests/fixtures/audio/piano.flac</code> 模擬轉譜後的鋼琴音軌。</p>
+  <p>書架、匯入匯出、編輯、閱讀模式、歌詞與間距測試用 <code>tests/e2e/restoreJob.ts</code> 設定本分頁的轉譜工作。重新整理後只用書籤開啟已存的譜。</p>
   <table>
     <thead>
       <tr>
@@ -1327,9 +1328,9 @@
       </tr>
       <tr>
         <td class="type">Integration</td><td class="file"><code>tests/unit/server/audioScoreApi.test.ts</code></td>
-        <td class="scope">真實 HTTP route 與檔案系統，僅隔離模型 worker。</td><td class="count">1</td>
-        <td class="function"><code>test_audioScoreApi_when_wav_uploaded_then_polls_result_and_serves_seekable_audio</code></td>
-        <td class="io">POST WAV → GET 工作 → GET FLAC 音訊 Range。</td><td class="io">202、成功結果、206、audio/flac 與正確位元組區段；未知工作 404。</td>
+        <td class="scope">真實 HTTP route 與檔案系統，僅隔離模型 worker。</td><td class="count">2</td>
+        <td class="function"><code>test_audioScoreApi_when_wav_uploaded_then_polls_result_and_serves_seekable_audio</code><br><code>test_ready_when_service_started_then_returns_uncached_readiness_without_creating_job</code></td>
+        <td class="io">GET /api/ready、POST WAV → GET 工作 → GET FLAC 音訊 Range。</td><td class="io">就緒回應不快取、不建立工作。上傳回 202、成功結果、206、audio/flac 與正確位元組區段；未知工作 404。</td>
       </tr>
       <tr>
         <td class="type">Integration</td><td class="file"><code>tests/unit/server/audioScoreWorker.test.ts</code></td>
@@ -1501,6 +1502,24 @@
         <td class="scope">跨瀏覽器匯出與匯入、舊版樂譜播放。</td><td class="count">3</td>
         <td class="function"><code>test_scoreFile_when_opened_in_another_browser_then_restores_draft_and_audio_without_server</code><br><code>test_scoreFile_when_legacy_audio_reopened_then_plays_but_requires_new_transcription_to_export</code><br><code>test_library_when_transferred_then_preserves_order_drafts_and_existing_scores</code></td>
         <td class="io">下載含音高修改、已處理提示、移調與踏板和歌詞草稿的 JSON，在新瀏覽器匯入兩次。從卡片下載 PDF 和單曲，再下載整架並匯回已有樂譜的書架。另開啟書架中使用 WAV 的舊譜。</td><td class="io">選到原始辨識檔會提示改選從 Scores 匯出的檔案。可用鍵盤操作選單。取消不新增，確認後新譜依序排在原譜前，重新整理仍可開啟草稿。兩份譜獨立。捨棄只撤回草稿，儲存後重整仍可聽譜和跳轉鋼琴音軌。移調只套一次，不呼叫轉譜 API。舊譜仍可播放，匯出時提示重新轉譜且不下載檔案。</td>
+      </tr>
+      <tr>
+        <td class="type">Unit</td><td class="file"><code>tests/unit/ui/apiOrigin.test.ts</code></td>
+        <td class="scope">靜態站的 API 網址</td><td class="count">8</td>
+        <td class="function"><code>test_apiOrigin_when_https_%s_then_normalizes_origin</code><br><code>test_apiOrigin_when_invalid_%s_then_blocks_static_build</code></td>
+        <td class="io">合法 HTTPS 來源、空值、HTTP、帳密、路徑和查詢參數。</td><td class="io">去掉結尾斜線，拒絕無效設定。</td>
+      </tr>
+      <tr>
+        <td class="type">Component</td><td class="file"><code>tests/component/AudioScoreWorkspace.test.ts</code></td>
+        <td class="scope">服務啟動與書籤恢復</td><td class="count">8</td>
+        <td class="function"><code>test_AudioScoreWorkspace_when_bookmark_missing_then_only_restores_tracked_job_%s</code><br><code>test_AudioScoreWorkspace_when_starting_then_can_minimize_and_cancel_without_upload</code><br><code>test_AudioScoreWorkspace_when_retry_cancelled_then_ignores_late_result_and_never_deletes_previous_job</code><br><code>test_AudioScoreWorkspace_when_ready_%s_then_keeps_file_for_manual_retry</code><br><code>test_AudioScoreWorkspace_when_unmounted_while_waiting_then_aborts_before_upload</code></td>
+        <td class="io">失效書籤、另一筆工作、收起、取消、重試、逾時、斷線、無效回應和離頁。</td><td class="io">只恢復本分頁的工作。等待期間可收起或取消，保留檔案，遲到的回應不觸發上傳。</td>
+      </tr>
+      <tr>
+        <td class="type">E2E</td><td class="file"><code>tests/static/separation.spec.ts</code></td>
+        <td class="scope">靜態站跨來源轉譜和書架搬移</td><td class="count">1</td>
+        <td class="function"><code>test_staticSite_when_transcribed_then_reopens_and_transfers_library_without_api</code></td>
+        <td class="io">在不同來源模擬就緒、上傳、工作完成與 FLAC 下載，存好後阻斷 API。</td><td class="io">所有請求送到指定後端，存好才清理。重開書籤、搬移書架與播放原曲不需要後端。</td>
       </tr>
     </tbody>
   </table>
