@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, vi } from 'vitest'
+import { z } from 'zod'
 import { buildAudioScoreFixture, buildAudioWavFixture, readPianoFlac } from '../../fixtures/audioScore'
 import { createScoreDocument, toScoreData } from '../../../shared/score-library/scoreDocument'
 import { exportLibraryFile, exportScoreFile, importScoreFile, MAX_SCORE_FILE_BYTES } from '../../../shared/score-library/scoreFile'
+import { parseViewerData, ViewerScoreDataSchema } from '../../../tools/audio-score-viewer/viewerData'
+import { buildPlaybackSchedule } from '../../../shared/audio/playbackSchedule'
 
 function fixture() {
   const source = buildAudioScoreFixture()
@@ -16,6 +20,21 @@ function fixture() {
 }
 
 const stub_decode = async () => 28
+
+test('test_sourceSchema_when_generated_then_matches_contract_and_plays_example', () => {
+  // Arrange
+  const schema = JSON.parse(readFileSync('docs/schemas/score-source.schema.json', 'utf8'))
+  const example = JSON.parse(readFileSync('docs/schemas/score-source.example.json', 'utf8'))
+  // Act
+  const data = parseViewerData(example)
+  // Assert
+  expect(schema).toEqual(z.toJSONSchema(ViewerScoreDataSchema))
+  expect(schema.required).toEqual(['title', 'tempo', 'version'])
+  expect(data.referenceAudio).toBeUndefined()
+  expect(buildPlaybackSchedule(data.version, data.tempo).events.length).toBeGreaterThan(0)
+  example.version.measures[0].staves[0].voices[0].events.pop()
+  expect(() => parseViewerData(example)).toThrow()
+})
 
 test('test_scoreFile_when_round_tripped_then_preserves_music_audio_and_edits_separately', async () => {
   // Arrange

@@ -32,6 +32,10 @@ Verify that revision is ready. The next deployment follows `main`; rerunning an 
 
 Transcription and pitch analysis use the original 32-bit float WAV stem. The last step encodes `piano.flac` for **Original Piano**. Export embeds it in `source.referenceAudio.src` as `data:audio/flac;base64,…`. Import restores the audio as a separate Blob. Existing shelf scores with WAV audio remain playable. Re-transcribing creates a new score without the old edits.
 
+For transcription experiments, give the model the [source schema](schemas/score-source.schema.json) and [one-bar example](schemas/score-source.example.json). Ask for `title`, `tempo` and `version`. Use `parseViewerData` to check rules such as four beats per voice. The resulting `source` can drive Score playback. To import it through the website, supply the matching 16-bit piano FLAC, beat timings and the [full file structure](../shared/score-library/scoreFile.ts).
+
+After changing [the shared score definition](../tools/audio-score-viewer/viewerData.ts), run `node --import tsx scripts/score-source-schema.ts` and `npm test` to regenerate and verify the schema.
+
 ## Models
 
 Docker downloads missing models into the `audio-score-models` volume before starting Nuxt. No host model directory or API key is needed. `AUDIO_SCORE_MODELS_DIR` is no longer used by Compose; existing host model files are left untouched.

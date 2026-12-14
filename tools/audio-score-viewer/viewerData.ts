@@ -19,7 +19,7 @@ const ScoreNoteSchema = z.object({
 })
 
 const ScoreEventSchema = z.object({
-  startBeat: z.number().min(1).max(4.75),
+  startBeat: z.number().min(1).max(4.75).describe('Beat within this measure, starting at 1.'),
   durationBeats: z.union([
     z.literal(0.25),
     z.literal(0.5),
@@ -30,14 +30,14 @@ const ScoreEventSchema = z.object({
     z.literal(3),
     z.literal(4),
   ]),
-  notes: z.array(ScoreNoteSchema),
+  notes: z.array(ScoreNoteSchema).describe('Simultaneous notes. Use an empty array for a rest.'),
   isSpacer: z.literal(true).optional(),
   chordSymbol: z.string().optional(),
 })
 
 const ScoreVoiceSchema = z.object({
   id: z.string().min(1),
-  events: z.array(ScoreEventSchema).min(1),
+  events: z.array(ScoreEventSchema).min(1).describe('Consecutive events filling exactly four beats, including rests.'),
 }).superRefine((voice, context) => {
   let expectedStartBeat = 1
   voice.events.forEach((event, index) => {
@@ -72,7 +72,7 @@ export const ScoreMeasureSchema = z.object({
   sectionLabel: z.string().min(1),
   index: z.number().int().positive(),
   chordSymbols: z.array(z.string()),
-  chords: z.array(z.object({ startBeat: z.number().min(1).max(4.75), symbol: z.string() })).optional(),
+  chords: z.array(z.object({ startBeat: z.number().min(1).max(4.75).describe('Beat within this measure, starting at 1.'), symbol: z.string() })).optional(),
   lyrics: z.array(z.object({
     startBeat: z.number().min(1).max(4.5),
     text: z.string(),
@@ -80,7 +80,7 @@ export const ScoreMeasureSchema = z.object({
     wordLink: z.enum(['', '-']).optional(),
   })),
   intensity: z.enum(['soft', 'medium', 'strong']),
-  staves: z.array(ScoreStaffSchema).length(2),
+  staves: z.array(ScoreStaffSchema).length(2).describe('One treble and one bass staff. The clef must match the staff id.'),
 }).superRefine((measure, context) => {
   const ids = new Set(measure.staves.map(staff => staff.id))
   if (!ids.has('treble') || !ids.has('bass')) {
@@ -93,8 +93,8 @@ export const ScoreMeasureSchema = z.object({
 })
 
 const ScorePedalIntervalSchema = z.object({
-  startBeatOffset: z.number().nonnegative(),
-  endBeatOffset: z.number().positive(),
+  startBeatOffset: z.number().nonnegative().describe('Beats from the beginning of the score, starting at 0.'),
+  endBeatOffset: z.number().positive().describe('Release after the start offset, measured from beat 0 of the score.'),
 }).refine(interval => interval.endBeatOffset > interval.startBeatOffset, {
   message: 'Pedal interval must end after it starts',
 })
@@ -115,7 +115,7 @@ const ReferenceAudioSchema = z.object({
 
 export const ViewerScoreDataSchema = z.object({
   title: z.string().trim().min(1),
-  tempo: z.number().int().positive(),
+  tempo: z.number().int().positive().describe('Tempo in beats per minute.'),
   version: z.object({
     level: z.enum(['easy', 'rich']),
     suggestions: z.array(SuggestionSchema).optional(),
@@ -124,7 +124,7 @@ export const ViewerScoreDataSchema = z.object({
     keySignature: ScoreKeySignatureSchema.optional(),
     pedalIntervals: z.array(ScorePedalIntervalSchema).optional(),
   }),
-  referenceAudio: ReferenceAudioSchema.optional(),
+  referenceAudio: ReferenceAudioSchema.optional().describe('Omit when transcribing music. Only full project files require embedded audio.'),
 })
 
 export type ViewerScoreData = {

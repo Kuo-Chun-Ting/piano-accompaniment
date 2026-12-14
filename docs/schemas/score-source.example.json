@@ -1,0 +1,36 @@
+{
+  "title": "Morning",
+  "tempo": 96,
+  "version": {
+    "level": "rich",
+    "keySignature": "C",
+    "pedalIntervals": [{ "startBeatOffset": 0, "endBeatOffset": 2 }],
+    "measures": [{
+      "index": 1,
+      "sectionId": "a",
+      "sectionLabel": "A",
+      "intensity": "medium",
+      "chordSymbols": ["C"],
+      "chords": [{ "startBeat": 1, "symbol": "C" }],
+      "lyrics": [],
+      "staves": [
+        {
+          "id": "treble",
+          "clef": "treble",
+          "voices": [{ "id": "1", "events": [
+            { "startBeat": 1, "durationBeats": 1, "notes": [{ "pitch": "E4" }] },
+            { "startBeat": 2, "durationBeats": 1, "notes": [{ "pitch": "G4" }] },
+            { "startBeat": 3, "durationBeats": 2, "notes": [{ "pitch": "C5" }] }
+          ] }]
+        },
+        {
+          "id": "bass",
+          "clef": "bass",
+          "voices": [{ "id": "1", "events": [
+            { "startBeat": 1, "durationBeats": 4, "notes": [{ "pitch": "C3" }, { "pitch": "G3" }] }
+          ] }]
+        }
+      ]
+    }]
+  }
+}
