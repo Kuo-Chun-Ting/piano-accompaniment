@@ -23,6 +23,12 @@ async function openEditor(page: Page, result = buildEditorScore()): Promise<void
   await page.getByRole('button', { name: 'Edit score' }).click()
 }
 
+async function saveAndReload(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Edit score', exact: true })).toBeVisible()
+  await page.reload()
+}
+
 test('test_scoreEditor_when_transposed_then_saves_original_pitch_and_combined_draft', async ({ page }) => {
   // Arrange
   await openEditor(page)
@@ -41,8 +47,7 @@ test('test_scoreEditor_when_transposed_then_saves_original_pitch_and_combined_dr
   await page.reload()
   // Assert
   await expect(button('D4, bar 1, beat 1')).toHaveAttribute('data-staff', 'bass')
-  await button('Save').click()
-  await page.reload()
+  await saveAndReload(page)
   await button('Score key').click()
   await page.getByRole('button', { name: /D major/ }).click()
   await button('Edit score').click()
@@ -77,8 +82,7 @@ test('test_scoreEditor_when_markings_edited_then_validates_chords_and_restores_s
   await panel.getByLabel('Chord name').fill('F#m7b5/C#')
   await panel.getByLabel('Chord name').press('Enter')
   await page.getByLabel('Add pedal').first().click()
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await page.reload()
+  await saveAndReload(page)
   await expect(page.getByRole('heading', { name: 'Evening' })).toBeVisible()
   await expect(page.locator('.score-marking')).toContainText('92')
   await expect(page.locator('.vf-pedal-marking')).toHaveCount(1)
@@ -465,8 +469,7 @@ test('test_scoreReview_when_transposed_and_resolved_then_undo_redo_and_save_keep
   await expect(page.locator('.segment.chosen .suggested')).toBeInViewport()
   await button('Lift pedal').click()
   await expect(button('Next suggestion')).toHaveCount(0)
-  await button('Save').click()
-  await page.reload()
+  await saveAndReload(page)
   await button('Edit score').click()
   await expect(button('Next suggestion')).toHaveCount(0)
   await button('Score key').click()
@@ -531,8 +534,7 @@ test('test_scoreReview_when_strong_pitch_and_pedal_suggestions_then_applies_only
   await expect.poll(pedalX).toBeCloseTo(initialX)
   await button('Next suggestion').click()
   await button('Keep').click()
-  await button('Save').click()
-  await page.reload()
+  await saveAndReload(page)
   await button('Edit score').click()
   await expect(button('F#4, bar 1, beat 1')).toBeVisible()
   await expect(button('G4, bar 1, beat 2.25')).toBeVisible()
