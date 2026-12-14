@@ -18,6 +18,7 @@ import type {
   TranscriptionInput,
 } from './types'
 import { inferKeySignature, type PitchSpelling } from './keySignature'
+import { resolveHandConflicts } from './handAssignment'
 
 const BEATS_PER_MEASURE = 4
 const LYRIC_CELLS_PER_BEAT = 2
@@ -30,15 +31,16 @@ const MIDDLE_C_MIDI = 60
 const SHARP_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const
 const FLAT_NOTE_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'] as const
 
-type QuantizedNote = {
+export type QuantizedNote = {
   midi: number
   startCell: number
   endCell: number
+  startSeconds: number
   endSeconds: number
   onsetGroupId: number
 }
 
-type AssignedNote = QuantizedNote & {
+export type AssignedNote = QuantizedNote & {
   staffId: ScoreStaff['id']
 }
 
@@ -75,6 +77,8 @@ export function convertTranscriptionToScore(input: TranscriptionInput, timeline?
   const staffNotes = assignNotesToStaves(quantizedNotes)
   const normalizedNotes = normalizeChordDurations(staffNotes)
   const assignedNotes = truncateNotesAtRepeatedAttack(normalizedNotes)
+  // Changing staves during normalization would shorten held notes at the next attack.
+  resolveHandConflicts(assignedNotes)
   const downbeats = grid.downbeatSeconds
   const lyricBeatOffset = !input.beatSeconds?.length && downbeats?.length
     ? (seconds: number) => lyricOffsetFromDownbeats(seconds, downbeats, input.bpm)
@@ -270,7 +274,7 @@ function isValidPedalEvent(event: TranscribedPedalEvent): boolean {
     && event.value <= 127
 }
 
-function groupNotesByOnset(
+export function groupNotesByOnset(
   notes: TranscribedNote[],
   toBeatOffset: (seconds: number) => number,
   totalCells: number,
@@ -351,7 +355,7 @@ function quantizeNote(
     totalCells,
   )
 
-  return { midi: note.midi, startCell, endCell, endSeconds: note.endSeconds, onsetGroupId }
+  return { midi: note.midi, startCell, endCell, startSeconds: note.startSeconds, endSeconds: note.endSeconds, onsetGroupId }
 }
 
 export function buildBeatOffsetConverter(
@@ -451,8 +455,8 @@ function assignNotesToStaves(notes: QuantizedNote[]): AssignedNote[] {
   notes.forEach((note, noteIndex) => {
     for (let candidateIndex = noteIndex + 1; candidateIndex < notes.length; candidateIndex += 1) {
       const candidate = notes[candidateIndex]!
-      const overlaps = note.startCell < candidate.endCell && candidate.startCell < note.endCell
-      if (overlaps && Math.abs(note.midi - candidate.midi) > PREFERRED_HAND_SPAN_SEMITONES) {
+      if (candidate.startCell >= note.endCell) break
+      if (Math.abs(note.midi - candidate.midi) > PREFERRED_HAND_SPAN_SEMITONES) {
         conflicts[noteIndex]!.push(candidateIndex)
         conflicts[candidateIndex]!.push(noteIndex)
       }

@@ -36,6 +36,10 @@ function active(head: NoteHead): boolean {
   return head.pitch === note.pitch && head.at >= note.start && head.at < note.start + note.duration
 }
 
+function suggested(head: NoteHead): boolean {
+  return !!props.editor.noteSuggestion({ staff: head.staff, pitch: head.pitch, start: head.at })
+}
+
 function isPanelAnchor(head: NoteHead): boolean {
   const target = selected.value
   return target?.kind === 'note' && target.at === head.at &&
@@ -94,7 +98,9 @@ function keyboardSelect(event: MouseEvent, head: NoteHead): void {
       @click="add($event, staff)" />
     <button v-for="head in bar.heads" :key="`${head.staff}:${head.at}:${head.pitch}`"
       :aria-label="`${head.pitch}, bar ${bar.index + 1}, beat ${head.at % 4 + 1}`"
-      :data-staff="head.staff" :aria-pressed="active(head)" class="head" :class="{ 'note-anchor': isPanelAnchor(head) }"
+      :data-staff="head.staff" :aria-pressed="active(head)" class="head"
+      :class="{ 'note-anchor': isPanelAnchor(head), suggested: suggested(head) }"
+      :aria-description="suggested(head) ? 'Review suggestion' : undefined"
       :style="{ left: head.x + 'px', top: head.y - (drag?.head === head ? drag.delta * bar.step : 0) + 'px' }"
       @pointerdown="begin($event, head)" @pointermove="move" @pointerup="release"
       @pointercancel="drag = undefined" @click="keyboardSelect($event, head)" />
@@ -112,6 +118,10 @@ button { position: absolute; padding: 0; border: 0; background: transparent; col
 .chord-label { width: max-content; transform: translateX(min(0px, calc(var(--room) - 100%))); }
 .chord-zone span { color: #74767d; font: 12px var(--font); }
 .head { width: 17px; height: 10px; transform: translate(-50%,-50%); border-radius: 50%; cursor: ns-resize; touch-action: none; }
+.head.suggested::after {
+  content: ''; position: absolute; top: 50%; right: 50%; transform: translate(-6px, -10px);
+  width: 7px; height: 7px; border-radius: 50%; background: #af6300; box-shadow: 0 0 0 1.5px white;
+}
 .head:hover, .head[aria-pressed=true] { background: #097df94d; box-shadow: 0 0 0 3px #0071e329; }
 .head[aria-pressed=true] { outline: 1.5px solid #0071e3; }
 .chord-anchor { position: absolute; top: 36px; height: 2px; width: 22px; background: #0071e3; }

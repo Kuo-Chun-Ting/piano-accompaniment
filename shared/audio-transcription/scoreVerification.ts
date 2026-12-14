@@ -1,6 +1,8 @@
 import { pitchToMidi } from '../arrangement/pitch'
 import type { ScoreVersion } from '../arrangement/types'
 import { buildPlaybackSchedule } from '../audio/playbackSchedule'
+import { durations } from '../score-editing/notes'
+import { MAX_HAND_SPAN_SEMITONES } from './handAssignment'
 import type { TranscribedNote, TranscribedPedalEvent } from './types'
 import {
   buildBeatOffsetConverter,
@@ -12,7 +14,6 @@ import {
 
 const ONSET_MATCH_TOLERANCE_SECONDS = 0.25
 const DURATION_TOLERANCE_SECONDS = 0.25
-const MAX_HAND_SPAN_SEMITONES = 16
 
 export type ScorePlaybackVerificationInput = {
   version: ScoreVersion
@@ -149,6 +150,11 @@ function isRedundantShortChordTie(
     || first.notes.length !== second.notes.length) {
     return false
   }
+
+  // A held voice can leave a 1¼- or 1¾-beat overlap that needs two symbols.
+  const extendsBeyondPair = first.notes.some(note => note.tieFromPrevious)
+    || second.notes.some(note => note.tieToNext)
+  if (extendsBeyondPair && !durations.includes(combinedDuration)) return false
 
   return first.notes.every((note) => {
     const continuation = second.notes.find(candidate => candidate.pitch === note.pitch)

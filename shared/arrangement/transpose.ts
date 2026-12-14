@@ -1,6 +1,6 @@
 import { detectKey } from '../audio-transcription/detectKey'
 import { chroma, namesForSignature, noteValue, pitchToMidi, spellPitch } from './pitch'
-import type { ScoreKeySignature, ScoreVersion } from './types'
+import type { ScoreKeySignature, ScoreSuggestion, ScoreVersion } from './types'
 
 const preferredSignatures: ScoreKeySignature[] = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
 type Mode = 'major' | 'minor'
@@ -73,8 +73,15 @@ export function transposeVersion(version: ScoreVersion, offset: number, source: 
   const keySignature = signatureAt(noteValue(signature) + offset, signature)
   const names = namesForSignature(keySignature)
   const shiftChord = (chord: string) => transposeChord(chord, offset, keySignature)
+  const shiftPitch = (pitch: string) => spellPitch(pitchToMidi(pitch) + offset, names)
+  const shiftSuggestion = (issue: ScoreSuggestion): ScoreSuggestion => {
+    if (issue.kind === 'pedal') return { ...issue, chord: shiftChord(issue.chord) }
+    if (issue.kind === 'repeat') return { ...issue, pitch: shiftPitch(issue.pitch) }
+    return { ...issue, pitch: shiftPitch(issue.pitch), chord: shiftChord(issue.chord), candidates: issue.candidates.map(shiftPitch) }
+  }
   return {
     ...version, keySignature,
+    ...(version.suggestions && { suggestions: version.suggestions.map(shiftSuggestion) }),
     measures: version.measures.map(measure => ({
       ...measure,
       ...(measure.chords && { chords: measure.chords.map(c => ({ ...c, symbol: shiftChord(c.symbol) })) }),
@@ -83,7 +90,7 @@ export function transposeVersion(version: ScoreVersion, offset: number, source: 
         ...staff, voices: staff.voices.map(voice => ({
           ...voice, events: voice.events.map(event => ({
             ...event, ...(event.chordSymbol && { chordSymbol: shiftChord(event.chordSymbol) }),
-            notes: event.notes.map(note => ({ ...note, pitch: spellPitch(pitchToMidi(note.pitch) + offset, names) })),
+            notes: event.notes.map(note => ({ ...note, pitch: shiftPitch(note.pitch) })),
           })),
         })),
       })),

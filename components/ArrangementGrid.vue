@@ -2,7 +2,7 @@
 import { analyzeScore, transposeVersion } from '~/shared/arrangement/transpose'
 import ScoreKeyControl from './ScoreKeyControl.vue'
 import StudioSurface from './StudioSurface.vue'
-import type { ArrangementLevelName, ArrangementSet, ScoreLyricCue, ScoreMetadata, ScoreVersion } from '~/shared/arrangement/types'
+import type { ArrangementLevelName, ArrangementSet, ScoreLyricCue, ScoreMetadata, ScoreSuggestion, ScoreVersion } from '~/shared/arrangement/types'
 import type { ReferenceAudio } from '~/shared/audio/referenceAudio'
 import type { SaveScore } from '~/composables/useScoreDraft'
 import { applyNotation, type ScoreEdits } from '~/shared/score-library/scoreDocument'
@@ -63,12 +63,13 @@ const bars = computed(() => edits.value?.bars)
 const pedalIntervals = computed(() => edits.value?.pedalIntervals)
 const signature = computed(() => edits.value?.keySignature ?? props.correctedSignature)
 const startBeat = computed(() => edits.value?.playbackStartBeat)
+const reviewed = computed(() => edits.value?.reviewed)
 const baseVersion = computed(() => {
   const source = originalVersion.value
   if (!source) return null
-  if (!bars.value && !pedalIntervals.value && !signature.value && startBeat.value === undefined) return source
+  if (!reviewed.value && !bars.value && !pedalIntervals.value && !signature.value && startBeat.value === undefined) return source
   return applyNotation(source, {
-    bars: bars.value, keySignature: signature.value, pedalIntervals: pedalIntervals.value, playbackStartBeat: startBeat.value,
+    reviewed: reviewed.value, bars: bars.value, keySignature: signature.value, pedalIntervals: pedalIntervals.value, playbackStartBeat: startBeat.value,
   })
 })
 // Reopening a saved score must not infer a new key from the user's edits.
@@ -169,7 +170,30 @@ function discardChanges() {
   close()
 }
 
-const scoreSheet = ref<{ canSave?: () => boolean; dismissEditor?: () => void }>()
+const scoreSheet = ref<{
+  canSave?: () => boolean
+  dismissEditor?: () => void
+  selectedSuggestion?: string
+  openSuggestion: (issue: ScoreSuggestion) => void
+}>()
+const suggestions = computed(() => editing.value ? currentVersion.value?.suggestions ?? [] : [])
+const selectedIndex = computed(() => suggestions.value.findIndex(s => s.id === scoreSheet.value?.selectedSuggestion))
+
+function navigateSuggestion(direction: 1 | -1) {
+  flushLyricField()
+  // A resolved suggestion has disappeared. Use its original place to resume in either direction.
+  const order = originalVersion.value?.suggestions ?? []
+  const from = scoreSheet.value?.selectedSuggestion ?? reviewed.value?.at(-1)
+  const index = order.findIndex(s => s.id === from)
+  const start = index < 0 && direction < 0 ? 0 : index
+  const pending = new Map(suggestions.value.map(issue => [issue.id, issue]))
+  for (let step = 1; step <= order.length; step++) {
+    const position = (start + direction * step + order.length) % order.length
+    const target = pending.get(order[position]!.id)
+    if (target) return scoreSheet.value?.openSuggestion(target)
+  }
+}
+
 function saveEdit() {
   if (scoreSheet.value?.canSave?.() === false) return
   flushLyricField()
@@ -339,7 +363,18 @@ async function handleExportPdf(): Promise<void> {
 
       <div ref="scoreStage" class="score-stage" data-workspace-scroll @click="reading && showExit()">
         <StudioSurface v-if="!reading" as="header" class="score-controls" :class="{ 'editing-controls': editing }" data-score-controls>
-          <strong v-if="editing" class="edit-mode">Edit</strong>
+          <strong v-if="editing" class="edit-mode" :class="{ reviewing: suggestions.length }">Edit</strong>
+          <div v-if="suggestions.length" class="review-nav" role="group" aria-label="Review suggestions">
+            <button class="tool-button icon" type="button" aria-label="Previous suggestion" title="Previous suggestion"
+              :disabled="saving" @click="navigateSuggestion(-1)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
+            </button>
+            <span aria-live="polite">{{ selectedIndex >= 0 ? (selectedIndex + 1) + ' / ' : '' }}{{ suggestions.length }}</span>
+            <button class="tool-button icon" type="button" aria-label="Next suggestion" title="Next suggestion"
+              :disabled="saving" @click="navigateSuggestion(1)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+            </button>
+          </div>
           <div class="player-controls">
             <PlaybackControls
               class="score-playback" :status="playbackStatus" :progress="playbackPosition.progress"
@@ -551,6 +586,9 @@ async function handleExportPdf(): Promise<void> {
 .pdf-spinner { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .pdf-spinner { animation: none; } }
+.review-nav { display: flex; flex: none; align-items: center; background: var(--fill); border-radius: 20px; }
+.review-nav span { display: flex; align-items: center; gap: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.review-nav span::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: light-dark(#af6300, #ffb344); }
 .edit-mode { color: var(--label); font-size: 13px; font-weight: 600; }
 .editing-controls :deep(.transport .play) { background: var(--fill); color: var(--label); }
 .editing-controls :deep(.transport .play:not(:disabled):hover) { background: var(--fill-2); }
@@ -679,7 +717,7 @@ async function handleExportPdf(): Promise<void> {
 .score-stage :deep(.score-sheet) { border-radius: 4px; box-shadow: var(--paper-shadow); }
 @media (max-width: 1080px) {
   .editing-controls { flex-wrap: wrap; gap: 8px; border-radius: 24px; }
-  .editing-controls .edit-mode { order: -2; }
+  .editing-controls .edit-mode, .review-nav { order: -2; }
   .editing-controls .score-actions { order: -1; margin-left: auto; border: 0; }
   .editing-controls .player-controls { flex-basis: 100%; }
 }
@@ -688,6 +726,7 @@ async function handleExportPdf(): Promise<void> {
   .editing-controls :deep(.key-panel) { left: 0; right: auto; }
 }
 @media (max-width: 620px) {
+  .editing-controls .edit-mode.reviewing { display: none; }
   .score-controls { left: 0; flex-wrap: wrap; gap: 8px; padding: 12px; border-radius: 24px; }
   .player-controls { display: contents; }
   .score-playback { flex-basis: 100%; }

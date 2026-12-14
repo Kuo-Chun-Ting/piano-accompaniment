@@ -38,7 +38,7 @@ export function useScorePanel(panel: Ref<HTMLElement | undefined>, sheet: HTMLEl
     const area = bounds()
     constrained.value = element.offsetHeight >= Math.floor(area.bottom - area.top)
     const target = editor.selection?.kind === 'details' ? sheet.querySelector('h2') :
-      sheet.querySelector('.note-anchor, .chord-anchor, .segment.chosen')
+      sheet.querySelector('.segment.chosen .suggested') ?? sheet.querySelector('.note-anchor, .chord-anchor, .segment.chosen')
     if (!target) return
     if (reveal) {
       const rect = target.getBoundingClientRect()

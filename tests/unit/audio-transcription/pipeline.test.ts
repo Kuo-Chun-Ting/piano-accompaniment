@@ -104,8 +104,8 @@ describe('audioScorePipeline', () => {
         '/tmp/My Score Output/work/stems/normalized_piano.wav',
         '--output',
         '/tmp/My Score Output/work/pitch-energy.json',
-        '--notes',
-        '/tmp/My Score Output/work/notes.json',
+        '--midi',
+        Array.from({ length: 88 }, (_, i) => 21 + i).join(','),
       ],
     })
     expect(commands[6]).toMatchObject({

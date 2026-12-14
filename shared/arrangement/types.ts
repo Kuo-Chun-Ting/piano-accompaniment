@@ -64,7 +64,15 @@ export type ScorePedalInterval = {
   endBeatOffset: number
 }
 
+type ReviewLocation = { id: string; at: number }
+type ReviewNote = ReviewLocation & { pitch: string; staff: ScoreStaff['id'] }
+export type ScoreSuggestion =
+  | (ReviewNote & { kind: 'repeat'; bridgeFrom?: number })
+  | (ReviewNote & { kind: 'pitch'; chord: string; candidates: string[] })
+  | (ReviewLocation & { kind: 'pedal'; start: number; end: number; chord: string })
+
 export type ScoreVersion = {
+  suggestions?: ScoreSuggestion[]
   playbackStartBeat?: number
   level: ArrangementLevelName
   measures: ScoreMeasure[]

@@ -180,8 +180,9 @@ export function buildAudioScorePipeline(config: AudioScorePipelineConfig): Pipel
         paths.pianoStem,
         '--output',
         paths.pitchEnergy,
-        '--notes',
-        paths.notes,
+        // A missed pitch won't be in the MIDI. Export all bands from the same spectrogram.
+        '--midi',
+        Array.from({ length: 88 }, (_, key) => key + 21).join(','),
       ],
     },
     {

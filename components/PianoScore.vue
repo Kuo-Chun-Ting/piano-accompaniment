@@ -43,7 +43,10 @@ const editor = useScoreEditor(props, {
 function openDetails(): void {
   editor.select({ kind: 'details' })
 }
-defineExpose({ canSave: () => !editor.invalid, dismissEditor: editor.dismiss })
+defineExpose({
+  canSave: () => !editor.invalid, dismissEditor: editor.dismiss,
+  selectedSuggestion: computed(() => editor.suggestion?.id), openSuggestion: editor.openSuggestion,
+})
 const lyricFocus = shallowRef<LyricFocus | null>(null)
 type Lyrics = ScoreLyricCue[][]
 const beatRange = ref<{anchor: number; end: number} | null>(null)
@@ -201,7 +204,7 @@ function isVisible(element: HTMLElement): boolean {
       <button v-if="editingLyrics" class="edit-heading" @click="openDetails">♩ = {{ props.tempo }}</button>
       <template v-else>♩ = {{ props.tempo }}</template>
     </p>
-    <ScoreEditPanel v-if="editingLyrics && sheet" :sheet="sheet" :editor="editor" :title="title" :tempo="tempo" />
+    <ScoreEditPanel v-if="editingLyrics && sheet" :sheet="sheet" :editor="editor" :playing="playing" :title="title" :tempo="tempo" />
 
     <article
       v-for="(system, systemIndex) in systems"

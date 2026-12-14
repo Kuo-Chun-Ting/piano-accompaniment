@@ -2,8 +2,17 @@ import { z } from 'zod'
 import type { ScoreVersion } from '../../shared/arrangement/types'
 import type { ReferenceAudio } from '../../shared/audio/referenceAudio'
 
+const pitch = z.string().regex(/^[A-G](?:#|b)?\d$/)
+const location = { id: z.string().min(1), at: z.number().nonnegative() }
+const noteLocation = { ...location, staff: z.enum(['treble', 'bass']), pitch }
+const SuggestionSchema = z.discriminatedUnion('kind', [
+  z.object({ ...noteLocation, kind: z.literal('repeat'), bridgeFrom: z.number().nonnegative().optional() }),
+  z.object({ ...noteLocation, kind: z.literal('pitch'), chord: z.string(), candidates: z.array(pitch) }),
+  z.object({ ...location, kind: z.literal('pedal'), start: z.number().nonnegative(), end: z.number().positive(), chord: z.string() }),
+])
+
 const ScoreNoteSchema = z.object({
-  pitch: z.string().regex(/^[A-G](?:#|b)?\d$/),
+  pitch,
   finger: z.number().int().min(1).max(5).optional(),
   tieToNext: z.boolean().optional(),
   tieFromPrevious: z.boolean().optional(),
@@ -109,6 +118,7 @@ const ViewerScoreDataSchema = z.object({
   tempo: z.number().int().positive(),
   version: z.object({
     level: z.enum(['easy', 'rich']),
+    suggestions: z.array(SuggestionSchema).optional(),
     playbackStartBeat: z.number().nonnegative().optional(),
     measures: z.array(ScoreMeasureSchema).min(1),
     keySignature: ScoreKeySignatureSchema.optional(),

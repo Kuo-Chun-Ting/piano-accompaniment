@@ -1,9 +1,11 @@
 import { chroma, noteValue, pitchToMidi } from '~/shared/arrangement/pitch'
 import { signatureAt, transposeChord } from '~/shared/arrangement/transpose'
-import type { ScoreKeySignature, ScorePedalInterval, ScoreVersion } from '~/shared/arrangement/types'
+import type { ScoreKeySignature, ScorePedalInterval, ScoreSuggestion, ScoreVersion } from '~/shared/arrangement/types'
 import type { ScoreEdits } from '~/shared/score-library/scoreDocument'
 import { canPlace, editNote, headPitchesAt, noteSpans, sameNote, sourcePitch, stepPitch, type NoteSpan } from '~/shared/score-editing/notes'
 import { changeChord, changePedal, readChords } from '~/shared/score-editing/markings'
+import { availablePitches, matchingNote, mergeRepeat, previousPress, resolveEdits } from '~/shared/score-editing/suggestions'
+import { adjustPedal } from '~/shared/audio-transcription/pedalReview'
 import type { NoteHead } from '~/shared/score-editing/layout'
 
 type Selection = { kind: 'note'; note: NoteSpan; at: number; group: boolean }
@@ -43,6 +45,73 @@ export function useScoreEditor(props: EditorProps, actions: EditorActions) {
       .filter((member): member is NoteSpan => !!member)
   })
 
+  const suggestions = computed(() => props.editingLyrics ? props.version.suggestions ?? [] : [])
+  function noteSuggestion(target: Pick<NoteSpan, 'staff' | 'pitch' | 'start'>) {
+    return suggestions.value.find(s => s.kind !== 'pedal' && s.staff === target.staff &&
+      s.pitch === target.pitch && s.at === target.start)
+  }
+
+  function pedalSuggestion(index: number) {
+    const interval = pedals.value[index]
+    return suggestions.value.find(s => s.kind === 'pedal' &&
+      s.start === interval?.startBeatOffset && s.end === interval.endBeatOffset)
+  }
+
+  const suggestion = computed(() => {
+    const target = selection.value
+    if (target?.kind === 'pedal') return pedalSuggestion(target.index)
+    if (target?.kind === 'note' && !target.group) return noteSuggestion(target.note)
+  })
+  const candidates = computed(() => suggestion.value?.kind === 'pitch' && note.value
+    ? availablePitches(notes.value, note.value, suggestion.value.candidates) : [])
+  const canMerge = computed(() => suggestion.value?.kind === 'repeat' && !!note.value &&
+    !!previousPress(notes.value, note.value, suggestion.value.bridgeFrom))
+
+  function openSuggestion(issue: ScoreSuggestion): void {
+    if (issue.kind === 'pedal') {
+      const index = pedals.value.findIndex(p => p.startBeatOffset === issue.start && p.endBeatOffset === issue.end)
+      if (index >= 0) select({ kind: 'pedal', index })
+      return
+    }
+    const target = matchingNote(notes.value, issue)
+    if (target) select({ kind: 'note', note: target, at: issue.at, group: false })
+  }
+
+  function edit(change: ScoreEdits): void {
+    actions.edit(resolveEdits(source.value, change))
+  }
+
+  function resolve(change: ScoreEdits = {}): void {
+    if (!suggestion.value) return
+    edit({ ...change, reviewed: [suggestion.value.id] })
+    dismiss()
+  }
+
+  function skip(): void {
+    const items = suggestions.value
+    const index = items.findIndex(s => s.id === suggestion.value?.id)
+    if (index < 0) return
+    const next = items[index + 1] ?? items[0]
+    resolve()
+    if (next && items.length > 1) openSuggestion(next)
+  }
+
+  function merge(): void {
+    const issue = source.value.suggestions?.find(s => s.id === suggestion.value?.id)
+    if (issue?.kind !== 'repeat') return
+    const original = matchingNote(noteSpans(source.value), issue)
+    const change = original && mergeRepeat(source.value, original)
+    if (change) resolve(change)
+  }
+
+  function adjust(): void {
+    const issue = suggestion.value
+    if (issue?.kind !== 'pedal') return
+    const pedalIntervals = source.value.pedalIntervals?.map(p =>
+      p.startBeatOffset === issue.start && p.endBeatOffset === issue.end ? adjustPedal(issue) : p)
+    resolve({ pedalIntervals })
+  }
+
   function dismiss(): void {
     selection.value = null
     invalid.value = false
@@ -55,7 +124,7 @@ export function useScoreEditor(props: EditorProps, actions: EditorActions) {
       && target.at === selection.value.at && target.group === selection.value.group && sameNote(target.note, selection.value.note)
     if (!reselected) selection.value = target
     if (target.kind === 'details') return
-    const beat = target.kind === 'pedal' ? pedals.value[target.index]?.startBeatOffset : target.at
+    const beat = target.kind === 'pedal' ? pedalSuggestion(target.index)?.at ?? pedals.value[target.index]?.startBeatOffset : target.at
     if (beat !== undefined) actions.focus(Math.floor(beat / 4))
     if (target.kind === 'note' && !target.group) actions.preview(target.note.pitch)
   }
@@ -76,13 +145,13 @@ export function useScoreEditor(props: EditorProps, actions: EditorActions) {
     const original = previous && noteSpans(source.value).find(n => n.staff === previous.staff &&
       n.start === previous.start && pitchToMidi(n.pitch) === pitchToMidi(previous.pitch) - offset)
     if (!next) {
-      actions.edit(editNote(source.value, original ?? null, null))
+      edit(editNote(source.value, original ?? null, null))
       return dismiss()
     }
     const pitch = original && previous?.pitch === next.pitch ? original.pitch :
       sourcePitch(next.pitch, offset, source.value.keySignature)
     const edits = editNote(source.value, original ?? null, { ...next, pitch })
-    actions.edit(edits)
+    edit(edits)
     if (previous && previous.duration !== next.duration) lastDuration.value = next.duration
     const display = { ...next, pitch: sourcePitch(pitch, -offset, signature.value) }
     if (previous && selection.value?.kind === 'note') {
@@ -115,20 +184,20 @@ export function useScoreEditor(props: EditorProps, actions: EditorActions) {
     const target = selection.value
     if (target?.kind !== 'chord' || value === chord.value) return
     const symbol = transposeChord(value, -(props.offset ?? 0), source.value.keySignature ?? 'C')
-    actions.edit(changeChord(source.value, target.at, symbol))
+    edit(changeChord(source.value, target.at, symbol))
   }
 
   function setSignature(value: ScoreKeySignature): void {
     const offset = props.offset ?? 0
     const keySignature = offset ? signatureAt(chroma(noteValue(value) - offset)) : value
-    actions.edit({ keySignature })
+    edit({ keySignature })
   }
 
   function pedal(index: number, next: ScorePedalInterval | null): void {
     if (invalid.value) return
     const pedalIntervals = changePedal(toRaw(pedals.value), index, next, length.value)
     if (pedalIntervals === toRaw(pedals.value)) return
-    actions.edit({ pedalIntervals })
+    edit({ pedalIntervals })
     if (!next) return dismiss()
     const active = index < 0 ? pedalIntervals.findIndex(p => p.startBeatOffset === next.startBeatOffset) : index
     if (active >= 0) {
@@ -167,7 +236,9 @@ export function useScoreEditor(props: EditorProps, actions: EditorActions) {
   onMounted(() => window.addEventListener('keydown', onKey))
   onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   return reactive({ selection, note, signature, members, pedals, chord, invalid, select, dismiss, findNote, addNote,
-    allowed, modify, shift, remove, pedal, setChord, setSignature, edit: actions.edit })
+    allowed, modify, shift, remove, pedal, setChord, setSignature, edit,
+    suggestion, noteSuggestion, pedalSuggestion, openSuggestion, candidates, canMerge, preview: actions.preview,
+    resolve, skip, merge, adjust })
 }
 
 export type ScoreEditor = ReturnType<typeof useScoreEditor>

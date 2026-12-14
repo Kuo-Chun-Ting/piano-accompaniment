@@ -677,3 +677,29 @@ test('test_ArrangementGrid_when_practice_tempo_set_then_marking_undo_and_save_ke
   await vi.waitFor(() => expect(exportPdf).toHaveBeenCalledWith(expect.objectContaining({ tempo: 110 })))
   wrapper.unmount()
 })
+
+test('test_ArrangementGrid_when_reviewing_a_draft_then_navigates_from_the_last_decision_and_restores_it_on_undo', async () => {
+  // Arrange
+  const arrangements = buildArrangementSet()
+  const version = arrangements.versions[1]!
+  version.suggestions = ['first', 'middle', 'last'].map((id, at) =>
+    ({ id, at, kind: 'repeat', staff: 'treble', pitch: 'C4' }))
+  const openSuggestion = vi.fn()
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements, chart: buildScoreMetadata(), saveScore: vi.fn(),
+      scoreDraft: { lyrics: [[], []], reviewed: ['middle'] } },
+    global: { stubs: { PianoScore: { name: 'PianoScore', methods: { openSuggestion }, template: '<div />' } } },
+  })
+  const review = () => wrapper.get('[aria-label="Review suggestions"]')
+  // Act & Assert
+  expect(review().text()).toBe('2')
+  await review().get('[aria-label="Next suggestion"]').trigger('click')
+  expect(openSuggestion).toHaveBeenLastCalledWith(version.suggestions![2])
+  await review().get('[aria-label="Previous suggestion"]').trigger('click')
+  expect(openSuggestion).toHaveBeenLastCalledWith(version.suggestions![0])
+  await wrapper.get('[aria-label="Undo"]').trigger('click')
+  expect(review().text()).toBe('3')
+  await review().get('[aria-label="Previous suggestion"]').trigger('click')
+  expect(openSuggestion).toHaveBeenLastCalledWith(version.suggestions![2])
+  wrapper.unmount()
+})

@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import type { ScoreEditor } from '~/composables/useScoreEditor'
+import { adjustPedal } from '~/shared/audio-transcription/pedalReview'
 import { durations } from '~/shared/score-editing/notes'
 import { parseChord } from '~/shared/score-editing/markings'
 import { MIN_PLAYBACK_BPM, MAX_PLAYBACK_BPM } from '~/shared/audio/playbackTempo'
 import type { ScoreKeySignature } from '~/shared/arrangement/types'
 
-const props = defineProps<{ editor: ScoreEditor; sheet: HTMLElement; title: string; tempo?: number }>()
+const props = defineProps<{ editor: ScoreEditor; sheet: HTMLElement; title: string; tempo?: number; playing?: boolean }>()
 const panel = ref<HTMLElement>()
+const fields = ref<HTMLElement>()
+const issue = computed(() => props.editor.suggestion)
 const { pinned, togglePin, style, side, constrained, dragging, startDrag, drag, stopDrag } =
   useScorePanel(panel, props.sheet, props.editor)
 const note = computed(() => props.editor.note)
@@ -69,6 +72,7 @@ function done(): void {
   if (!props.editor.invalid) props.editor.dismiss()
 }
 watch(selection, () => {
+  if (fields.value) fields.value.scrollTop = 0
   titleText.value = props.title
   tempoText.value = props.tempo
   chordText.value = props.editor.chord
@@ -94,7 +98,26 @@ watch(selection, () => {
         </button>
         <button type="button" class="close" aria-label="Close editor" @click="editor.dismiss">×</button>
       </header>
-      <div class="fields">
+      <div ref="fields" class="fields">
+        <section v-if="issue" class="suggestion" aria-label="Suggestion">
+          <p v-if="issue.kind === 'repeat'">This may be one sustained note.</p>
+          <p v-else-if="issue.kind === 'pitch'">Outside the {{ readable(issue.chord) }} chord and the key.</p>
+          <p v-else>Earlier notes ring into {{ readable(issue.chord) }}.</p>
+          <div v-for="pitch in editor.candidates" :key="pitch">
+            <button :disabled="playing" :aria-label="'Preview ' + readable(pitch)" @click="editor.preview(pitch)">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2a1 1 0 0 1 1.5-.85l10 6a1 1 0 0 1 0 1.7l-10 6A1 1 0 0 1 3 14Z" /></svg>
+            </button>
+            <button @click="editor.modify({ pitch })">Change to {{ readable(pitch) }}</button>
+          </div>
+          <div>
+            <button v-if="editor.canMerge" @click="editor.merge">Merge with previous</button>
+            <button v-if="issue.kind === 'pedal'" @click="editor.adjust">
+              {{ adjustPedal(issue).startBeatOffset > issue.start ? 'Delay pedal' : 'Lift pedal' }}
+            </button>
+            <button @click="editor.resolve()">Keep</button>
+            <button @click="editor.skip">Skip</button>
+          </div>
+        </section>
         <template v-if="selection.kind === 'note' && note">
           <div v-if="editor.members.length > 1" class="segments members" role="group" aria-label="Notes">
             <button v-for="member in editor.members" :key="member.pitch" :aria-pressed="!group && member.pitch === note.pitch"
@@ -194,6 +217,13 @@ header strong { font-size: 16px; font-weight: 600; }
 header .location, .row span { font-size: 12px; color: var(--label-2); }
 header .location { font-variant-numeric: tabular-nums; }
 .fields { display: grid; gap: 10px; padding: 3px 14px 14px; overflow: auto; overscroll-behavior: contain; }
+.suggestion { display: grid; gap: 6px; }
+.suggestion:not(:last-child) { padding-bottom: 10px; border-bottom: 1px solid var(--separator); }
+.suggestion p { color: var(--label); line-height: 1.4; }
+.suggestion div { display: flex; gap: 5px; flex-wrap: wrap; }
+.suggestion button { flex: 1 0 auto; }
+.suggestion button[aria-label] { flex: 0 0 40px; }
+.suggestion svg { width: 13px; height: 13px; fill: currentColor; vertical-align: middle; }
 label { justify-content: space-between; gap: 4px; }
 button, input, select {
   box-sizing: border-box; min-height: 32px; color: inherit; border: 0; border-radius: 9px;

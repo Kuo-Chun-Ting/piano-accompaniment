@@ -19,6 +19,7 @@ export type RejectedOnsetGroup = {
 export type CleanedTranscription = {
   notes: TranscribedNote[]
   rejectedGroups: RejectedOnsetGroup[]
+  suspectOnsets: TranscribedNote[]
 }
 
 type ExportedPitchEnergyFile = {
@@ -72,6 +73,7 @@ export function cleanTranscribedNotes(
   const confirmedOnsetByPitch = new Map<number, number>()
   const latestNoteByPitch = new Map<number, TranscribedNote>()
   const cleanedNotes: TranscribedNote[] = []
+  const suspectOnsets: TranscribedNote[] = []
   const rejectedGroups: RejectedOnsetGroup[] = []
 
   for (const group of groupTranscribedNotesByOnset(notes)) {
@@ -96,6 +98,8 @@ export function cleanTranscribedNotes(
 
     group.forEach((note, index) => {
       const retainedNote = { ...note }
+      const previous = latestNoteByPitch.get(note.midi)
+      if (previous && needsRepeatReview(note, previous, statuses[index]!)) suspectOnsets.push(retainedNote)
       cleanedNotes.push(retainedNote)
       latestNoteByPitch.set(note.midi, retainedNote)
       if (statuses[index] === 'confirmed') {
@@ -104,7 +108,15 @@ export function cleanTranscribedNotes(
     })
   }
 
-  return { notes: cleanedNotes, rejectedGroups }
+  return { notes: cleanedNotes, rejectedGroups, suspectOnsets }
+}
+
+function needsRepeatReview(note: TranscribedNote, previous: TranscribedNote, status: OnsetEvidenceStatus): boolean {
+  // A distant same-pitch sound is not a continuation. Only flag a rejected attack
+  // when the keys nearly touch and the second strike is much weaker.
+  const gap = note.startSeconds - previous.endSeconds
+  if (status === 'uncertain') return gap <= 0.1
+  return status === 'rejected' && gap <= 0.02 && note.velocity <= previous.velocity / 2
 }
 
 function classifyCandidate(

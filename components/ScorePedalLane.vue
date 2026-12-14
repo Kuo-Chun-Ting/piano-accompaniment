@@ -15,7 +15,9 @@ const segments = computed(() => props.editor.pedals.flatMap((original, index) =>
   if (interval.startBeatOffset >= until.value || interval.endBeatOffset <= from.value) return []
   const left = xAt(Math.max(interval.startBeatOffset, from.value), false)
   const right = xAt(Math.min(interval.endBeatOffset, until.value), true)
-  return [{ index, left, right, interval }]
+  const issue = props.editor.pedalSuggestion(index)
+  const marker = issue && issue.at >= from.value && issue.at < until.value ? xAt(issue.at, false) - left : null
+  return [{ index, left, right, interval, marker }]
 }))
 
 function xAt(beat: number, end: boolean): number {
@@ -61,10 +63,11 @@ function finish(): void {
 <template>
   <div ref="lane" class="pedal-lane" @pointermove="move" @pointerup="finish" @pointercancel="drag = undefined">
     <button class="add" aria-label="Add pedal" @click="add">Ped.</button>
-    <div v-for="{ index, left, right, interval } in segments" :key="index"
+    <div v-for="{ index, left, right, interval, marker } in segments" :key="index"
       class="segment" :style="{ left: left + 'px', width: right - left + 'px' }"
       :class="{ chosen: editor.selection?.kind === 'pedal' && editor.selection.index === index }">
-      <button class="bar" :aria-label="`Pedal ${index + 1}`" @click="editor.select({ kind: 'pedal', index })" />
+      <i v-if="marker !== null" class="suggested" :style="{ left: marker + 'px' }" />
+      <button class="bar" :aria-description="marker !== null ? 'Review suggestion' : undefined" :aria-label="`Pedal ${index + 1}`" @click="editor.select({ kind: 'pedal', index })" />
       <button v-if="interval.startBeatOffset >= from" class="handle start" aria-label="Pedal start"
         @pointerdown="begin($event, index, 'startBeatOffset')" />
       <button v-if="interval.endBeatOffset <= until" class="handle end" aria-label="Pedal end"
@@ -79,6 +82,10 @@ button { position: absolute; border: 0; padding: 0; cursor: pointer; background:
 .add { inset: 0; padding-left: 18px; text-align: left; font: italic 15px Georgia, serif; color: #74767d; }
 .segment { position: absolute; top: 5px; height: 22px; color: #677589; }
 .segment.chosen { color: #0071e3; }
+.suggested {
+  position: absolute; top: -3px; transform: translateX(-50%); z-index: 1; pointer-events: none;
+  width: 7px; height: 7px; border-radius: 50%; background: #af6300; box-shadow: 0 0 0 1.5px white;
+}
 .bar { inset: 0; color: inherit; background: currentColor; border-radius: 5px; opacity: .23; border-bottom: 2px solid; }
 .handle { width: min(45%, 18px); height: 100%; color: inherit; touch-action: none; cursor: ew-resize; }
 .handle::after { content: ''; display: block; height: 14px; width: 3px; margin: auto; border-radius: 4px; background: currentColor; }

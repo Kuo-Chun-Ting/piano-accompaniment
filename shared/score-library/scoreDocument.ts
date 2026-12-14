@@ -4,6 +4,7 @@ import type { ViewerScoreData } from '../../tools/audio-score-viewer/viewerData'
 export const SCORE_DOCUMENT_SCHEMA_VERSION = 1
 
 export type ScoreEdits = Pick<ScoreVersion, 'keySignature' | 'pedalIntervals' | 'playbackStartBeat'> & {
+  reviewed?: string[]
   title?: string
   tempo?: number
   lyrics?: ScoreLyricCue[][]
@@ -69,6 +70,7 @@ export function sortNewestFirst(summaries: ScoreDocumentSummary[]): ScoreDocumen
 
 export function mergeEdits(previous: ScoreEdits, change: ScoreEdits): ScoreEdits {
   const merged = { ...previous, ...change }
+  if (change.reviewed) merged.reviewed = [...new Set([...(previous.reviewed ?? []), ...change.reviewed])]
   if (change.bars) merged.bars = { ...previous.bars, ...change.bars }
   return merged
 }
@@ -76,6 +78,10 @@ export function mergeEdits(previous: ScoreEdits, change: ScoreEdits): ScoreEdits
 export function applyNotation(version: ScoreVersion, edits: ScoreEdits): ScoreVersion {
   const { bars, keySignature, pedalIntervals, playbackStartBeat } = edits
   const result = { ...version }
+  if (edits.reviewed && version.suggestions) {
+    const hidden = new Set(edits.reviewed)
+    result.suggestions = version.suggestions.filter(issue => !hidden.has(issue.id))
+  }
   if (keySignature) result.keySignature = keySignature
   if (pedalIntervals) result.pedalIntervals = pedalIntervals
   if (playbackStartBeat !== undefined) result.playbackStartBeat = playbackStartBeat

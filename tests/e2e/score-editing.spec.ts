@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { buildAudioScoreFixture, buildAudioWavFixture } from '../fixtures/audioScore'
+import { pitchReviewCase } from '../fixtures/scoreReview'
+import { reviewTranscription } from '../../shared/audio-transcription/scoreReview'
 
 function buildEditorScore(): ReturnType<typeof buildAudioScoreFixture> {
   const result = buildAudioScoreFixture()
@@ -425,4 +427,115 @@ test('test_scoreEditor_when_lyric_tools_extend_below_viewport_then_same_line_pla
   await expect(page.locator('.elapsed')).toHaveText('00:03')
   await expect(word).toBeFocused()
   expect(await scroll()).toBe(before)
+})
+
+function buildReviewScore(): ReturnType<typeof buildEditorScore> {
+  const result = buildEditorScore()
+  result.version.measures[0]!.staves[0]!.voices[0]!.events[0]!.notes.push({ pitch: 'G#4' })
+  result.version.pedalIntervals = [{ startBeatOffset: 38, endBeatOffset: 41 }]
+  result.version.suggestions = [
+    { kind: 'pitch', id: 'a', at: 0, pitch: 'G#4', staff: 'treble', chord: 'D', candidates: ['G4'] },
+    { kind: 'repeat', id: 'b', at: 4, pitch: 'D4', staff: 'treble' },
+    { kind: 'pedal', id: 'c', at: 40, start: 38, end: 41, chord: 'Em' },
+  ]
+  return result
+}
+
+test('test_scoreReview_when_transposed_and_resolved_then_undo_redo_and_save_keep_decisions', async ({ page }) => {
+  // Arrange
+  await openEditor(page, buildReviewScore())
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('Score key').click()
+  await button('C major').click()
+  // Act & Assert
+  await button('Next suggestion').click()
+  await expect(page.getByRole('dialog')).toContainText('C chord')
+  await expect(page.getByRole('group', { name: 'Review suggestions' })).toContainText('1 / 3')
+  await page.screenshot({ path: test.info().outputPath('review-pitch.png') })
+  await button('Preview F4').click()
+  await expect(button('Undo')).toBeDisabled()
+  await button('Change to F4').click()
+  await expect(button('F4, bar 1, beat 1')).toBeVisible()
+  await button('Undo').click()
+  await expect(page.locator('.head.suggested')).toHaveCount(2)
+  await button('Redo').click()
+  await button('Next suggestion').click()
+  await button('Skip').click()
+  await expect(page.getByRole('dialog')).toContainText('Dm')
+  await expect(page.locator('.segment.chosen .suggested')).toBeInViewport()
+  await button('Lift pedal').click()
+  await expect(button('Next suggestion')).toHaveCount(0)
+  await button('Save').click()
+  await page.reload()
+  await button('Edit score').click()
+  await expect(button('Next suggestion')).toHaveCount(0)
+  await button('Score key').click()
+  await page.getByRole('button', { name: /D major/ }).click()
+  await expect(button('G4, bar 1, beat 1')).toBeVisible()
+})
+
+test('test_scoreReview_when_touching_marker_then_can_merge_or_keep_and_discard', async ({ browser }) => {
+  // Arrange
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  await openEditor(page, buildReviewScore())
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  // Act & Assert
+  await button('D4, bar 2, beat 1').tap()
+  await page.getByRole('group', { name: 'Notes' }).getByRole('button', { name: 'D4' }).tap()
+  await expect(button('Merge with previous')).toBeInViewport()
+  await page.screenshot({ path: test.info().outputPath('review-repeat.png') })
+  await button('Merge with previous').tap()
+  await expect(page.locator('.head.suggested')).toHaveCount(1)
+  await button('Undo').tap()
+  await button('Previous suggestion').tap()
+  await expect(page.locator('.segment.chosen')).toBeInViewport()
+  await button('Keep').tap()
+  await button('Cancel').tap()
+  await button('Discard').tap()
+  await expect(page.locator('.suggested')).toHaveCount(0)
+  await button('Edit score').tap()
+  await expect(page.locator('.suggested')).toHaveCount(3)
+  await page.close()
+})
+
+test('test_scoreReview_when_strong_pitch_and_pedal_suggestions_then_applies_only_user_choices', async ({ page }) => {
+  // Arrange
+  const { version, input, timeline, energy } = pitchReviewCase()
+  const reviewed = reviewTranscription(version, input, timeline, energy, [])
+  await openEditor(page, { version: reviewed, tempo: input.bpm, title: 'Review' })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const pedal = button('Pedal start')
+  const suggestion = page.getByRole('region', { name: 'Suggestion' })
+  const pedalX = async () => (await pedal.boundingBox())!.x
+
+  // Act & Assert
+  await expect(button('F#4, bar 1, beat 2.25')).toBeVisible()
+  await expect(pedal).toBeVisible()
+  const initialX = await pedalX()
+  await button('Next suggestion').click()
+  await button('Keep').click()
+  await button('Next suggestion').click()
+  await button('Preview G4').click()
+  await expect(suggestion).toHaveCSS('border-bottom-width', '1px')
+  await expect(button('F#4, bar 1, beat 2.25')).toBeVisible()
+  await button('Change to G4').click()
+  await expect(button('G4, bar 1, beat 2.25')).toBeVisible()
+  await button('Next suggestion').click()
+  await expect(button('Delay pedal')).toBeVisible()
+  await expect(suggestion).toHaveCSS('border-bottom-width', '0px')
+  await expect(page.getByRole('dialog').locator('footer')).toHaveCSS('border-top-width', '1px')
+  expect(await pedalX()).toBeCloseTo(initialX)
+  await button('Delay pedal').click()
+  await expect.poll(pedalX).toBeGreaterThan(initialX)
+  await button('Undo').click()
+  await expect.poll(pedalX).toBeCloseTo(initialX)
+  await button('Next suggestion').click()
+  await button('Keep').click()
+  await button('Save').click()
+  await page.reload()
+  await button('Edit score').click()
+  await expect(button('F#4, bar 1, beat 1')).toBeVisible()
+  await expect(button('G4, bar 1, beat 2.25')).toBeVisible()
+  await expect(button('Next suggestion')).toHaveCount(0)
+  expect(await pedalX()).toBeCloseTo(initialX)
 })

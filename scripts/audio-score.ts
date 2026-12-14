@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { performance } from 'node:perf_hooks'
 import { parseAudioScoreArgs } from '../shared/audio-transcription/cli'
+import { reviewTranscription } from '../shared/audio-transcription/scoreReview'
 import { buildScoreTimeline } from '../shared/audio-transcription/scoreTimeline'
 import { convertTranscriptionToScore } from '../shared/audio-transcription/midiToScore'
 import {
@@ -140,7 +141,10 @@ export async function runAudioScoreCli(args = process.argv.slice(2)): Promise<vo
     measureCount: structureFile.downbeats.length || undefined,
   }
   const timeline = buildScoreTimeline(transcription)
-  const version = convertTranscriptionToScore(transcription, timeline)
+  const version = reviewTranscription(
+    convertTranscriptionToScore(transcription, timeline), transcription, timeline,
+    pitchEnergy, cleanedTranscription.suspectOnsets,
+  )
   const scoreData = parseViewerData({
     title: options.title,
     tempo: structureFile.bpm,
