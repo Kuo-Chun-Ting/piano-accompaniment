@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { buildAudioScoreFixture, buildAudioWavFixture } from '../fixtures/audioScore'
+import { buildAudioScoreFixture, readPianoFlac } from '../fixtures/audioScore'
 import { buildScoreSystems } from '../../shared/ui/scoreSystems'
 
 test('test_scorePdf_when_downloaded_then_exports_all_measures_without_changing_screen_layout', async ({ page }, testInfo) => {
@@ -30,7 +30,7 @@ test('test_scorePdf_when_downloaded_then_exports_all_measures_without_changing_s
   await page.route('**/api/audio-scores/pdf', route => route.fulfill({ json: {
     id: 'pdf', title: result.title, status: 'succeeded', stage: 'build-score', result,
   } }))
-  await page.route('**/piano.wav', route => route.fulfill({ contentType: 'audio/wav', body: buildAudioWavFixture(1) }))
+  await page.route('**/piano.flac', route => route.fulfill({ contentType: 'audio/flac', body: readPianoFlac() }))
   await page.goto('/')
   await expect(page.locator('.score-system[data-layout-ready=true]')).toHaveCount(buildScoreSystems(result.version.measures).length)
   const key = page.getByRole('button', { name: 'Score key' })
@@ -62,7 +62,8 @@ test('test_scorePdf_when_downloaded_then_exports_all_measures_without_changing_s
   await page.evaluate(() => { (window as unknown as { exportedSystems: Promise<string>[] }).exportedSystems.length = 0 })
   // Act
   const downloading = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export score as PDF' }).click()
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'PDF' }).click()
   const download = await downloading
   const output = testInfo.outputPath('score.pdf')
   await download.saveAs(output)
@@ -128,7 +129,7 @@ test('test_scorePdf_when_downloaded_then_exports_all_measures_without_changing_s
     expect(layout.outgoingGap).toBeGreaterThan(0)
     expect(layout.outgoingGap).toBeLessThanOrEqual(5)
   }
-  await expect(page.getByRole('button', { name: 'Export score as PDF' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled()
   expect(await page.locator('.score-sheet').boundingBox()).toEqual(screen)
   expect(await page.locator('[style*="-20000px"]').count()).toBe(0)
 })

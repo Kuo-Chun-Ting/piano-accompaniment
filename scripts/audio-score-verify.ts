@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
-import type { ReferenceAudio } from '../shared/audio/referenceAudio'
+import { PIANO_AUDIO_FILE, type ReferenceAudio } from '../shared/audio/referenceAudio'
 import type { ScoreVersion } from '../shared/arrangement/types'
 import {
   verifyScoreNotation,
@@ -55,7 +55,7 @@ async function verifyCase(testCase: VerificationCase) {
   const outputDirectory = resolve(projectDirectory, '.audio-score', testCase.name)
   const [referenceHash, pianoHash, score, notes, structure] = await Promise.all([
     hashDecodedAudio(resolve(projectDirectory, testCase.referenceAudio)),
-    hashDecodedAudio(resolve(outputDirectory, 'piano.wav')),
+    hashDecodedAudio(resolve(outputDirectory, PIANO_AUDIO_FILE)),
     readJson<ScoreFile>(resolve(outputDirectory, 'score.json')),
     readJson<MidiNotesFile>(resolve(outputDirectory, 'work', 'cleaned-notes.json')),
     readJson<StructureFile>(resolve(outputDirectory, 'work', 'structure', 'normalized.json')),
@@ -70,7 +70,7 @@ async function verifyCase(testCase: VerificationCase) {
     pedalEvents: notes.pedalEvents,
   })
   const notation = verifyScoreNotation(score.version)
-  const separationMatchesReference = referenceHash === pianoHash
+  const separationMatchesReference = referenceHash === pianoHash && score.referenceAudio?.src === PIANO_AUDIO_FILE
   const visual = await verifyViewer(resolve(outputDirectory, 'index.html'))
 
   return {
@@ -115,6 +115,7 @@ async function hashDecodedAudio(path: string): Promise<string> {
     '-v', 'error',
     '-i', path,
     '-map', '0:a:0',
+    '-c:a', 'pcm_s16le',
     '-f', 'md5',
     '-',
   ])

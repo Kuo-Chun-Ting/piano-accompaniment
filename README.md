@@ -32,7 +32,9 @@ Let users specify a song title and artist, then have the application find the so
 
 - Upload a WAV file up to 100 MB and follow transcription progress.
 - Preview the selected recording before uploading.
-- View the piano score and export it as PDF.
+- Choose **Export** next to a title or in an open score. **PDF** prints the current arrangement. **Score** saves an editable copy with piano audio, saved changes, unsaved edits and transposition.
+- Use **Export** beside **Scores** to back up the whole shelf. Use **Import** or drop either [file](docs/development.md#score-files) onto the shelf. Confirm to add independent copies, even for matching titles.
+- Older scores with WAV audio still play and support PDF. To include them in an editable backup, transcribe the recordings again. Each score has a 40 MiB limit.
 - Edit lyrics directly on the score in half-beat steps. Save your changes and bookmark the score to return to it.
 - Play the score or the separated piano audio (**Original Piano**), with seeking and tempo control.
 - Cancel transcription or reconnect after refreshing while the server remains running.

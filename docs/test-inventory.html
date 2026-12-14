@@ -24,6 +24,7 @@
 </head>
 <body>
   <h1>Test Inventory</h1>
+  <p>音訊工作區、歌詞、閱讀模式、譜面編輯、間距、PDF 與 JSON 的 E2E 共用 <code>tests/fixtures/audio/piano.flac</code> 模擬轉譜後的鋼琴音軌。</p>
   <table>
     <thead>
       <tr>
@@ -580,8 +581,8 @@
       <tr>
         <td class="type">Unit</td>
         <td class="function"><code>test_startAudioScoreServer_when_requesting_byte_range_then_returns_partial_content</code></td>
-        <td class="io">輸入 WAV 位元組區段請求</td>
-        <td class="io">預期回傳 206、Content-Range 與指定內容。</td>
+        <td class="io">輸入 FLAC 位元組區段請求</td>
+        <td class="io">預期回傳 206、audio/flac、Content-Range 與指定內容。</td>
       </tr>
       <tr>
         <td class="type">Unit</td><td class="function"><code>test_startAudioScoreServer_when_range_is_%s_then_returns_%s</code> (4 cases)</td><td class="io">開放尾端、suffix、超出範圍、反向範圍</td><td class="io">206 與正確內容，或 416。</td></tr>
@@ -602,7 +603,7 @@
         <td class="type">Unit</td>
         <td class="function"><code>test_buildAudioScorePipeline_when_paths_have_spaces_then_preserves_argument_boundaries</code></td>
         <td class="io">輸入含空白的 WAV、Python、模型與專案路徑</td>
-        <td class="io">七階段命令保留獨立參數。從鋼琴音軌匯出全部 88 鍵的能量（MIDI 21–108），沿用內部的 Whisper、CA、Hugging Face 與 Torch 路徑。</td>
+        <td class="io">八階段命令保留獨立參數。辨識沿用 WAV，最後用 FFmpeg 輸出 16 位元 FLAC。從鋼琴音軌匯出全部 88 鍵的能量（MIDI 21–108），沿用內部的 Whisper、CA、Hugging Face 與 Torch 路徑。</td>
       </tr>
       <tr>
         <td class="type">Unit</td>
@@ -1322,13 +1323,13 @@
         <td class="type">Unit</td><td class="file"><code>tests/unit/server/audioScoreJobs.test.ts</code></td>
         <td class="scope">上傳串流限制、工作生命週期、失敗、互斥、取消、刪除、過期清理、超時與結果驗證。</td><td class="count">18</td>
         <td class="function"><code>test_submit_when_valid_wav_then_reports_progress_and_serves_validated_result</code><br><code>test_submit_when_filename_is_%s_then_rejects_before_running</code> (4)<br><code>test_submit_when_invalid_or_oversized_data_then_releases_capacity</code> (2)<br><code>test_submit_when_worker_fails_then_exposes_safe_error_and_allows_retry</code><br><code>test_remove_when_processing_then_aborts_worker_without_publishing_partial_score</code><br><code>test_remove_when_job_finished_then_deletes_job_and_its_files</code><br><code>test_removeExpired_when_job_ended_over_an_hour_ago_then_deletes_it</code><br><code>test_removeExpired_when_long_job_ended_within_an_hour_then_keeps_it</code><br><code>test_removeExpired_when_job_still_running_then_keeps_it</code><br><code>test_removeExpired_when_folder_left_by_restart_is_over_an_hour_old_then_deletes_it</code><br><code>test_get_when_unknown_id_then_returns_not_found</code></td>
-        <td class="io">WAV、無效檔名／內容、大檔案、worker 成功／失敗／取消。另覆蓋 <code>test_submit_when_worker_exits_without_complete_artifacts_then_marks_job_failed</code> 與 <code>test_submit_when_processing_times_out_then_aborts_worker_and_reports_failure</code>。</td><td class="io">安全隔離的工作目錄；只有完整結果可播放；失敗可重試；同時最多一份錄音；轉譜中刪除只取消，已結束則刪除工作資料夾；結束超過一小時的工作與重啟留下的資料夾會被清掉，轉譜中的不清；30 分鐘超時後停止。</td>
+        <td class="io">上傳 WAV、工作輸出 piano.flac、無效檔名／內容、大檔案、worker 成功／失敗／取消。另覆蓋 <code>test_submit_when_worker_exits_without_complete_artifacts_then_marks_job_failed</code> 與 <code>test_submit_when_processing_times_out_then_aborts_worker_and_reports_failure</code>。</td><td class="io">安全隔離的工作目錄；只有完整結果可播放；失敗可重試；同時最多一份錄音；轉譜中刪除只取消，已結束則刪除工作資料夾；結束超過一小時的工作與重啟留下的資料夾會被清掉，轉譜中的不清；30 分鐘超時後停止。</td>
       </tr>
       <tr>
         <td class="type">Integration</td><td class="file"><code>tests/unit/server/audioScoreApi.test.ts</code></td>
         <td class="scope">真實 HTTP route 與檔案系統，僅隔離模型 worker。</td><td class="count">1</td>
         <td class="function"><code>test_audioScoreApi_when_wav_uploaded_then_polls_result_and_serves_seekable_audio</code></td>
-        <td class="io">POST WAV → GET 工作 → GET 音訊 Range。</td><td class="io">202、成功結果、206 正確位元組區段；未知工作 404。</td>
+        <td class="io">POST WAV → GET 工作 → GET FLAC 音訊 Range。</td><td class="io">202、成功結果、206、audio/flac 與正確位元組區段；未知工作 404。</td>
       </tr>
       <tr>
         <td class="type">Integration</td><td class="file"><code>tests/unit/server/audioScoreWorker.test.ts</code></td>
@@ -1344,7 +1345,7 @@
       </tr>
       <tr>
         <td class="type">Component</td><td class="file"><code>tests/component/AudioScoreWorkspace.test.ts</code></td>
-        <td class="scope">檔名與試聽同組，選檔與提交分離；無效替換保留原檔；轉譜不鎖試聽；取消等待背景結束。五階段映射、目前階段與已完成分段；取消及斷線停止動畫。<code>test_AudioScoreWorkspace_when_stage_is_%s_then_shows_current_phase</code>（9 種階段）及 <code>test_AudioScoreWorkspace_when_upload_pending_then_shows_first_phase_and_keeps_preview</code>。<code>test_AudioScoreWorkspace_when_%s_job_restored_without_file_then_offers_reselection</code>（failed、cancelled）確認缺少本機檔案時提供可用的重選入口，重選不自動提交。</td><td class="count">29</td>
+        <td class="scope">檔名與試聽同組，選檔與提交分離；無效替換保留原檔；轉譜不鎖試聽；取消等待背景結束。五階段映射、目前階段與已完成分段；取消及斷線停止動畫。<code>test_AudioScoreWorkspace_when_stage_is_%s_then_shows_current_phase</code>（10 種階段，含 encode-piano）及 <code>test_AudioScoreWorkspace_when_upload_pending_then_shows_first_phase_and_keeps_preview</code>。<code>test_AudioScoreWorkspace_when_%s_job_restored_without_file_then_offers_reselection</code>（failed、cancelled）確認缺少本機檔案時提供可用的重選入口，重選不自動提交。</td><td class="count">30</td>
         <td class="function"><code>test_AudioScoreWorkspace_when_empty_then_disables_transcribe_until_file_selected</code><br><code>test_AudioScoreWorkspace_when_file_selected_then_keeps_picker_separate_from_submit</code><br><code>test_AudioScoreWorkspace_when_wav_dropped_then_selects_file_without_starting_transcription</code><br><code>test_AudioScoreWorkspace_when_non_wav_selected_then_blocks_submit</code><br><code>test_AudioScoreWorkspace_when_upload_fails_then_shows_error_and_allows_retry</code><br><code>test_AudioScoreWorkspace_when_existing_job_restored_then_displays_processing_and_can_cancel</code><br><code>test_AudioScoreWorkspace_when_poll_connection_fails_then_keeps_active_job_recoverable</code><br><code>test_AudioScoreWorkspace_when_saved_job_no_longer_exists_then_allows_new_upload</code><br><code>test_AudioScoreWorkspace_when_restored_job_is_%s_then_can_clear_and_choose_again</code>（failed、cancelled）<br><code>test_AudioScoreWorkspace_when_invalid_replacement_dropped_then_preserves_selected_file</code><br><code>test_AudioScoreWorkspace_when_transcribing_then_keeps_preview_enabled_and_cancel_acknowledged</code><br><code>test_AudioScoreWorkspace_when_restoring_pending_job_then_shows_processing_feedback</code><br><code>test_AudioScoreWorkspace_when_cancel_accepted_but_worker_running_then_waits_for_terminal_status</code></td>
         <td class="io">選檔、拖放、移除、上傳錯誤、工作恢復、暫時斷線與 404。</td><td class="io">空白或無效檔案時顯示停用的 Transcribe；選檔不提交；移除恢復停用；處理中不能替換；恢復失敗或取消工作後仍能清除重選。另含 <code>test_AudioScoreWorkspace_when_file_removed_then_returns_to_empty_without_submitting</code>、<code>test_AudioScoreWorkspace_when_busy_then_blocks_replacement_and_removal</code>、<code>test_AudioScoreWorkspace_when_drag_leaves_picker_then_clears_highlight</code>。</td>
       </tr>
@@ -1364,7 +1365,7 @@
         <td class="type">E2E</td><td class="file"><code>tests/e2e/audio-studio.spec.ts</code></td>
         <td class="scope">選檔／鍵盤／拖放／清除；本機試聽不 POST、不自動播放；長檔名不溢出；轉譜中真實滑鼠按住拖曳 1.2 秒，前後跳轉與暫停仍可用。模型 API stub，真實 VexFlow 與 HTMLAudioElement。<code>test_audio_studio_when_phases_advance_then_updates_segments_without_moving_preview</code> 驗證階段依輪詢更新、試聽位置及面板尺寸不變，進度與取消在同一面板內。<code>test_audio_studio_when_viewport_changes_then_keeps_import_and_result_controls_readable</code> 驗證首頁按鈕置中、時間位於進度條下方、PDF 位於 New Upload 導覽列下方，與播放控制共用樂譜工具列、桌面 Player 同列、樂譜從固定工具列下方捲過，以及 390px／320px 水平捲動不移走控制。失敗重試測項另驗證重新整理後能重選檔案恢復試聽；擷取選檔、處理、失敗、恢復與結果畫面。選檔後上傳區音符與標頭 icon 同色，試聽 Play 與移除按鈕同為次要樣式，只有 Transcribe 使用強調色，滑過時為 #0066cc。</td><td class="count">7</td>
         <td class="function"><code>test_audio_studio_when_file_selected_then_previews_locally_and_clears_without_upload</code><br><code>test_audio_studio_when_phases_advance_then_updates_segments_without_moving_preview</code><br><code>test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_reference_audio</code><br><code>test_audio_studio_when_transcription_fails_then_can_retry_and_cancel</code><br><code>test_audio_studio_when_dragging_during_transcription_then_keeps_preview_interactive</code><br><code>test_audio_studio_when_viewport_changes_then_keeps_import_and_result_controls_readable</code><br><code>test_audio_studio_when_file_selected_then_brand_icon_matches_toolbar_and_only_transcribe_is_accented</code></td>
-        <td class="io">本機 WAV、上傳、工作輪詢、瀏覽器存好後刪除伺服器工作再重新整理、原曲前後跳轉、失敗重試與取消、390px 窄螢幕。</td><td class="io">從瀏覽器重開樂譜，原曲用本機音訊播放與跳轉；Scores 回到書架，New Score 直接選檔後開啟上傳視窗，Close 回到書架；blob 試聽／seek；清除停止播放並恢復入口；正確轉譜結果與雙模式 Player；共用播放控制保留 Score 停止與原曲跳轉；Tempo 不遮住時間。</td>
+        <td class="io">本機 WAV、上傳、工作輪詢、瀏覽器存好後刪除伺服器工作再重新整理、原曲前後跳轉、失敗重試與取消、390px 窄螢幕。</td><td class="io">從瀏覽器重開樂譜，原曲用本機 FLAC 播放與跳轉；Scores 回到書架，New Score 直接選檔後開啟上傳視窗，Close 回到書架；blob 試聽／seek；清除停止播放並恢復入口；正確轉譜結果與雙模式 Player；共用播放控制保留 Score 停止與原曲跳轉；Tempo 不遮住時間。匯出選單與 Scores 同列，在窄螢幕也能操作。</td>
       </tr>
       <tr>
         <td class="type">Component</td><td class="file"><code>tests/component/ProductIcon.test.ts</code></td>
@@ -1407,9 +1408,9 @@
       </tr>
       <tr>
         <td class="type">Unit</td><td class="file"><code>tests/unit/score-library/scoreDocumentStore.test.ts</code>（新增）</td>
-        <td class="scope">樂譜文件存取介面的共同規則；同一組測試跑記憶體版與 IndexedDB 版（fake-indexeddb）。</td><td class="count">29</td>
-        <td class="function"><code>test_get_when_score_created_then_returns_document_and_source</code><br><code>test_get_when_score_missing_then_returns_null</code><br><code>test_list_when_scores_updated_at_different_times_then_orders_newest_first_without_edits</code><br><code>test_saveDraft_when_draft_saved_then_keeps_saved_edits_and_updates_time</code><br><code>test_save_when_revision_matches_then_stores_edits_and_clears_draft</code><br><code>test_save_when_revision_is_stale_then_returns_conflict_without_changes</code><br><code>test_saveDraft_when_another_tab_saved_first_then_keeps_saved_version_without_draft</code><br><code>test_create_when_score_already_stored_then_keeps_stored_score</code><br><code>test_saveView_when_transposed_then_stores_offset</code><br><code>test_rename_when_called_then_stores_title_and_updates_time</code><br><code>test_setThumbnail_when_called_then_list_returns_thumbnail</code><br><code>test_remove_when_called_then_deletes_document_source_and_audio</code><br><code>test_getAudio_when_created_with_audio_then_returns_audio</code><br><code>test_saveDraft_when_score_missing_then_rejects</code>（各 2 種 store）<br><code>test_create_when_a_write_fails_then_rejects_with_its_error</code>（IndexedDB 版）</td>
-        <td class="io">建立、重複建立、草稿、另一分頁先存檔後的舊草稿、存檔、移調、改名、縮圖、刪除、讀音訊；固定時間。</td><td class="io">列表新到舊且不含編輯內容；重複建立保留已存的曲名、編輯、轉譜結果與音訊；舊 revision 的草稿不寫入；改名更新曲名與時間；存檔 revision 加 1 並清除草稿；revision 過期回傳衝突且不改資料；刪除同時清掉文件、轉譜結果與音訊；寫入失敗時以該次寫入的錯誤拒絕，不是空值。</td>
+        <td class="scope">樂譜文件存取介面的共同規則；同一組測試跑記憶體版與 IndexedDB 版（fake-indexeddb）。</td><td class="count">31</td>
+        <td class="function"><code>test_get_when_score_created_then_returns_document_and_source</code><br><code>test_get_when_score_missing_then_returns_null</code><br><code>test_list_when_scores_updated_at_different_times_then_orders_newest_first_without_edits</code><br><code>test_saveDraft_when_draft_saved_then_keeps_saved_edits_and_updates_time</code><br><code>test_save_when_revision_matches_then_stores_edits_and_clears_draft</code><br><code>test_save_when_revision_is_stale_then_returns_conflict_without_changes</code><br><code>test_saveDraft_when_another_tab_saved_first_then_keeps_saved_version_without_draft</code><br><code>test_create_when_score_already_stored_then_keeps_stored_score</code><br><code>test_saveView_when_transposed_then_stores_offset</code><br><code>test_rename_when_called_then_stores_title_and_updates_time</code><br><code>test_setThumbnail_when_called_then_list_returns_thumbnail</code><br><code>test_remove_when_called_then_deletes_document_source_and_audio</code><br><code>test_getAudio_when_created_with_audio_then_returns_audio</code><br><code>test_saveDraft_when_score_missing_then_rejects</code>（各 2 種 store）<br><code>test_create_when_a_write_fails_then_rejects_with_its_error</code>（IndexedDB 版）<br><code>test_createMany_when_second_id_exists_then_rolls_back_and_allows_retry</code></td>
+        <td class="io">批次匯入第二首 ID 衝突後重試、建立、重複建立、草稿、另一分頁先存檔後的舊草稿、存檔、移調、改名、縮圖、刪除、讀音訊；固定時間。</td><td class="io">整批失敗時不留下文件或音訊，重試後同名副本可獨立改名。列表新到舊且不含編輯內容；重複建立保留已存的曲名、編輯、轉譜結果與音訊；舊 revision 的草稿不寫入；改名更新曲名與時間；存檔 revision 加 1 並清除草稿；revision 過期回傳衝突且不改資料；刪除同時清掉文件、轉譜結果與音訊；寫入失敗時以該次寫入的錯誤拒絕，不是空值。</td>
       </tr>
       <tr>
         <td class="type">Unit</td><td class="file"><code>tests/unit/score-library/scoreDocument.test.ts</code>（新增）</td>
@@ -1425,15 +1426,15 @@
       </tr>
       <tr>
         <td class="type">Component</td><td class="file"><code>tests/component/ScoreShelf.test.ts</code>（新增）</td>
-        <td class="scope">首頁樂譜書架。</td><td class="count">9</td>
+        <td class="scope">首頁樂譜書架。</td><td class="count">10</td>
         <td class="function"><code>test_ScoreShelf_when_scores_listed_then_shows_titles_times_and_unsaved_edits</code><br><code>test_ScoreShelf_when_storage_is_not_persistent_then_says_scores_are_not_kept</code><br><code>test_ScoreShelf_when_tile_opened_or_file_chosen_from_new_score_then_emits_open_and_choose_file</code><br><code>test_ScoreShelf_when_delete_confirmed_then_emits_remove</code><br><code>test_ScoreShelf_when_delete_cancelled_then_keeps_score</code><br><code>test_ScoreShelf_when_renamed_then_emits_trimmed_title</code><br><code>test_ScoreShelf_when_name_blank_or_unchanged_then_does_not_rename</code><br><code>test_ScoreShelf_when_one_file_dropped_then_emits_choose_file</code><br><code>test_ScoreShelf_when_transcribing_then_shows_card_after_new_score_and_blocks_new_files</code></td>
-        <td class="io">樂譜摘要、縮圖、草稿狀態、儲存是否持久、刪除確認、改名與拖放 WAV。</td><td class="io">顯示曲名、相對時間與 <code>Unsaved edits</code>；可以保存時不顯示說明，無法持久保存時才顯示 <code>Not saved after closing this tab</code>；格狀第一格是 <code>New Score</code> 卡片，選檔或拖放 WAV 後送出檔案；轉譜中顯示轉譜卡片，並停用選檔與拖放；確認後才刪除；改名視窗帶入目前曲名，送出去掉前後空白的新名稱，空白或沒改時不送出。</td>
+        <td class="io">樂譜摘要、縮圖、草稿狀態、儲存是否持久、刪除確認、改名與拖放 WAV、MP3。</td><td class="io">顯示曲名、相對時間與 <code>Unsaved edits</code>；可以保存時不顯示說明，無法持久保存時才顯示 <code>Not saved after closing this tab</code>；第一格顯示原本的音符圖示和 <code>New Score</code> 文字，拖放 WAV 或 MP3 仍交給原本的音訊格式檢查；轉譜中顯示轉譜卡片，並停用選檔與拖放；確認後才刪除；改名視窗帶入目前曲名，送出去掉前後空白的新名稱，空白或沒改時不送出。</td>
       </tr>
       <tr>
         <td class="type">Component</td><td class="file"><code>tests/component/AudioScoreWorkspace.test.ts</code>（新增測項）</td>
         <td class="scope">書架、上傳視窗與瀏覽器儲存的串接；store 換成記憶體版，縮圖繪製 stub。</td><td class="count">21</td>
         <td class="function"><code>test_AudioScoreWorkspace_when_url_names_stored_score_then_opens_it_without_server</code><br><code>test_AudioScoreWorkspace_when_job_succeeds_then_saves_score_with_audio_opens_it_and_deletes_server_job</code><br><code>test_AudioScoreWorkspace_when_audio_download_fails_then_keeps_server_job_and_saves_nothing</code><br><code>test_AudioScoreWorkspace_when_file_chosen_from_new_score_then_opens_upload_dialog_over_shelf</code><br><code>test_AudioScoreWorkspace_when_upload_dialog_closed_before_transcribing_then_discards_file</code><br><code>test_AudioScoreWorkspace_when_transcribing_dialog_minimized_then_shows_card_that_reopens_it</code><br><code>test_AudioScoreWorkspace_when_first_score_transcribing_then_full_page_card_minimizes_to_shelf_and_reopens</code><br><code>test_AudioScoreWorkspace_when_reloaded_on_stored_score_while_tab_transcribes_another_then_keeps_both</code><br><code>test_AudioScoreWorkspace_when_job_succeeds_then_stays_locked_until_saved_and_opens_only_if_still_shown</code><br><code>test_AudioScoreWorkspace_when_file_dropped_while_saving_then_keeps_finished_job</code><br><code>test_AudioScoreWorkspace_when_page_beside_full_page_card_clicked_then_keeps_file</code><br><code>test_AudioScoreWorkspace_when_upload_fails_after_minimizing_then_shows_failed_card_with_error</code><br><code>test_AudioScoreWorkspace_when_minimized_job_succeeds_with_%i_stored_scores_then_saves_score_without_opening_it</code>（已有 1 份、0 份）<br><code>test_AudioScoreWorkspace_when_job_finishes_while_page_hidden_then_draws_preview_once_shown</code><br><code>test_AudioScoreWorkspace_when_tile_opened_then_back_returns_to_shelf</code><br><code>test_AudioScoreWorkspace_when_score_renamed_then_shelf_score_and_preview_use_new_title</code><br><code>test_AudioScoreWorkspace_when_score_deleted_then_returns_to_upload_card</code><br><code>test_AudioScoreWorkspace_when_score_edited_then_saves_lyrics_draft_and_key</code><br><code>test_AudioScoreWorkspace_when_score_saved_in_another_tab_then_save_reports_conflict</code><br><code>test_AudioScoreWorkspace_when_stored_score_has_draft_and_key_then_passes_them_to_score</code></td>
-        <td class="io">網址指向已存樂譜、轉譜完成、音訊下載失敗、頁面隱藏時轉譜完成、書架操作、改名、編輯與另一分頁先存檔。</td><td class="io">已存樂譜不呼叫伺服器；轉譜完成後連同音訊存進瀏覽器、清除 session，再刪除伺服器工作；音訊下載失敗時不建立文件也不刪除；從書架選檔後開啟上傳視窗；轉譜前關閉視窗會清除已選檔案；轉譜中關閉會縮小成書架上的轉譜卡片，點卡片重新打開；第一首轉譜時整頁上傳卡片在轉譜前沒有 ×，轉譜中可縮小成只有鎖住的 <code>New Score</code> 與轉譜卡片的書架，點卡片回到整頁卡片；縮小時轉譜完成只存進書架、不打開，第一首也一樣；轉譜完成到存好前顯示 <code>Saving…</code>、沒有 Cancel、<code>New Score</code> 仍停用，存好時已縮小就不打開，存檔中拖入其他檔案不會換掉工作；點整頁上傳卡片旁的空白不會清掉檔案；縮小後上傳失敗顯示失敗卡片，打開後看得到錯誤；在已存樂譜重新整理時照常打開，並在背景接回這個分頁的轉譜、完成後存進書架；頁面隱藏時轉譜完成，回到頁面才畫縮圖；改名後書架、打開的樂譜與重畫的縮圖都用新曲名；歌詞透過整份樂譜的儲存介面寫入，草稿與移調也寫回 store；revision 衝突顯示既有訊息。</td>
+        <td class="io">網址指向已存樂譜、轉譜完成、音訊下載失敗、頁面隱藏時轉譜完成、書架操作、改名、編輯與另一分頁先存檔。</td><td class="io">已存樂譜不呼叫伺服器；轉譜完成後連同音訊存進瀏覽器、清除 session，再刪除伺服器工作；音訊下載失敗時不建立文件也不刪除；從書架選檔後開啟上傳視窗，重新選檔提示為 <code>Choose another WAV file</code>；轉譜前關閉視窗會清除已選檔案；轉譜中關閉會縮小成書架上的轉譜卡片，點卡片重新打開；第一首轉譜時整頁上傳卡片在轉譜前沒有 ×，轉譜中可縮小成只有鎖住的 <code>New Score</code> 與轉譜卡片的書架，點卡片回到整頁進度，隱藏書架標題，再次關閉仍可看到同一筆轉譜工作；縮小時轉譜完成只存進書架、不打開，第一首也一樣；轉譜完成到存好前顯示 <code>Saving…</code>、沒有 Cancel、<code>New Score</code> 仍停用，存好時已縮小就不打開，存檔中拖入其他檔案不會換掉工作；點整頁上傳卡片旁的空白不會清掉檔案；縮小後上傳失敗顯示失敗卡片，打開後看得到錯誤；在已存樂譜重新整理時照常打開，並在背景接回這個分頁的轉譜、完成後存進書架；頁面隱藏時轉譜完成，回到頁面才畫縮圖；改名後書架、打開的樂譜與重畫的縮圖都用新曲名；歌詞透過整份樂譜的儲存介面寫入，草稿與移調也寫回 store；revision 衝突顯示既有訊息。</td>
       </tr>
       <tr>
         <td class="type">Component</td><td class="file"><code>tests/component/ArrangementGrid.test.ts</code>（新增測項）</td>
@@ -1471,10 +1472,40 @@
         <td class="function"><code>test_reading_mode_when_entered_then_shows_only_the_score_and_returns_without_playing</code><br><code>test_reading_mode_when_pages_turned_then_breaks_between_lines_and_returns_to_the_page_shown</code><br><code>test_reading_mode_when_swiped_then_page_follows_and_turns_past_half_or_on_a_flick_and_wraps_at_the_ends</code><br><code>test_reading_mode_when_a_phone_lies_sideways_then_each_page_shows_its_lines_and_lyrics_whole</code></td>
         <td class="io">1280 與 390 寬度下按 <code>Reading mode</code>、點樂譜中間、按 <code>Esc</code>、在注音輸入法下按 <code>F</code> 後點離開按鈕；十行的樂譜從第三行進入，用方向鍵、<code>Page Up</code>、注音輸入法下的 <code>Page Up</code> 翻頁，連按兩次方向鍵，離開後再以 390 寬度進入；從第一頁用觸控板兩指左右各滑過半個畫面、在第一頁往回翻、最後一頁往後翻、一指快速甩動、慢慢拖不到一半後放開、慢慢拖過一半，點畫面左、中、右；844 × 390 橫向開啟每小節都有歌詞的樂譜並翻頁。</td><td class="io">樂譜蓋滿視窗，沒有工具列與 <code>Scores</code>；點樂譜不播放，離開後 Stop 仍停用；兩種方式都回到原本畫面；輸入法不影響快捷鍵。從第三行所在的頁開始，頁首是完整的一行；按鍵翻頁並更新頁碼，滑動中再按也算數；離開後該頁第一行在工具列正下方；手機上整張樂譜縮到視窗寬度內。一次觸控板滑動只翻一頁；第一頁往回到最後一頁、最後一頁往後到第一頁；快速甩動就翻頁；拖動時下一頁從右邊跟進來，不到一半彈回、過一半翻頁；點畫面不翻頁。橫向時每頁都在視窗內，顯示的譜行與歌詞完整。</td>
       </tr>
+      <tr>
+        <td class="type">Unit</td><td class="file"><code>tests/unit/score-library/scoreFile.test.ts</code></td>
+        <td class="scope">書架與單曲匯入匯出。</td><td class="count">12</td>
+        <td class="function"><code>test_scoreFile_when_round_tripped_then_preserves_music_audio_and_edits_separately</code><br><code>test_importScoreFile_when_invalid_then_rejects_before_decoding</code><br><code>test_importScoreFile_when_audio_cannot_play_then_rejects_backup</code><br><code>test_scoreFile_when_missing_or_oversized_then_rejects_score</code><br><code>test_importScoreFile_when_exactly_at_limit_then_reads_json</code><br><code>test_exportScoreFile_when_legacy_wav_is_large_then_explains_retranscription_before_size_check</code><br><code>test_importScoreFile_when_flac_is_truncated_then_rejects_partial_decode</code><br><code>test_exportLibraryFile_when_round_tripped_then_preserves_order_and_independent_copies</code><br><code>test_importScoreFile_when_invalid_library_then_rejects_entire_file_and_identifies_bad_entry</code><br><code>test_exportLibraryFile_when_audio_unavailable_then_identifies_all_affected_titles</code><br><code>test_exportScoreFile_when_audio_is_stored_then_checks_header_without_decoding</code></td>
+        <td class="io">單曲、含一首與多首的書架、空書架、混用格式、內嵌 FLAC、舊版 WAV、編輯紀錄、草稿、移調、損壞與超限的檔案。</td><td class="io">書架保留順序與每首的版本。無效項目阻止整批匯入，匯出失敗列出所有受影響曲名。匯入保留音訊和修改，產生新 ID。舊 WAV 即使超限也先提示重新轉譜。匯出檢查 FLAC 檔頭和拍點，不解碼音軌。匯入拒絕只能部分解碼的 FLAC。兩者都拒絕缺拍、無效修改、外部音訊、錯誤版本與超限檔案。</td>
+      </tr>
+      <tr>
+        <td class="type">Component</td><td class="file"><code>tests/component/AudioScoreWorkspace.test.ts</code></td>
+        <td class="scope">匯入確認、失敗重試與縮圖。</td><td class="count">3</td>
+        <td class="function"><code>test_AudioScoreWorkspace_when_invalid_score_selected_or_dropped_then_can_retry_without_upload</code><br><code>test_AudioScoreWorkspace_when_storage_is_full_then_keeps_shelf_and_accepts_same_file_again</code><br><code>test_AudioScoreWorkspace_when_import_finishes_during_previous_thumbnail_then_draws_both</code></td>
+        <td class="io">選取或拖入無效檔案、取消匯入，模擬儲存空間不足後重試。</td><td class="io">讀取中顯示進度，取消不寫入。成功後留在書架，連續匯入仍會補齊縮圖。失敗保留舊譜，可重選同一檔案，不送出轉譜請求。</td>
+      </tr>
+      <tr>
+        <td class="type">Component</td><td class="file"><code>tests/component/ScoreShelf.test.ts</code></td>
+        <td class="scope">空書架、選檔與卡片匯出選單。</td><td class="count">3</td>
+        <td class="function"><code>test_ScoreShelf_when_json_selected_or_dropped_then_forwards_same_file</code><br><code>test_ScoreShelf_when_empty_then_only_import_is_available</code><br><code>test_ScoreShelf_when_card_export_opens_then_offers_both_formats_without_opening_score</code></td>
+        <td class="io">從 Import 選檔、拖放、開啟卡片選單後按 Esc。</td><td class="io">空書架只顯示匯入，選檔及拖放都交給匯入流程。卡片可選 PDF 或 Score，關閉選單不開譜。</td>
+      </tr>
+      <tr>
+        <td class="type">Component</td><td class="file"><code>tests/component/ArrangementGrid.test.ts</code></td>
+        <td class="scope">匯出時的欄位驗證與單一版本顯示。</td><td class="count">2</td>
+        <td class="function"><code>test_ArrangementGrid_when_exporting_then_checks_fields_and_keeps_uncommitted_lyrics</code><br><code>test_ArrangementGrid_when_imported_score_has_only_easy_level_then_displays_it</code></td>
+        <td class="io">無效欄位、正在輸入的歌詞、移調和只有簡易版的樂譜。</td><td class="io">無效時阻止匯出。有效時保留草稿與編輯狀態，PDF 也含正在輸入的歌詞。只有簡易版時正常顯示並可匯出。</td>
+      </tr>
+      <tr>
+        <td class="type">E2E</td><td class="file"><code>tests/e2e/score-file.spec.ts</code></td>
+        <td class="scope">跨瀏覽器匯出與匯入、舊版樂譜播放。</td><td class="count">3</td>
+        <td class="function"><code>test_scoreFile_when_opened_in_another_browser_then_restores_draft_and_audio_without_server</code><br><code>test_scoreFile_when_legacy_audio_reopened_then_plays_but_requires_new_transcription_to_export</code><br><code>test_library_when_transferred_then_preserves_order_drafts_and_existing_scores</code></td>
+        <td class="io">下載含音高修改、已處理提示、移調與踏板和歌詞草稿的 JSON，在新瀏覽器匯入兩次。從卡片下載 PDF 和單曲，再下載整架並匯回已有樂譜的書架。另開啟書架中使用 WAV 的舊譜。</td><td class="io">選到原始辨識檔會提示改選從 Scores 匯出的檔案。可用鍵盤操作選單。取消不新增，確認後新譜依序排在原譜前，重新整理仍可開啟草稿。兩份譜獨立。捨棄只撤回草稿，儲存後重整仍可聽譜和跳轉鋼琴音軌。移調只套一次，不呼叫轉譜 API。舊譜仍可播放，匯出時提示重新轉譜且不下載檔案。</td>
+      </tr>
     </tbody>
   </table>
   <h2>半拍歌詞編輯</h2>
-  <p>ScoreLyricEditor 元件測試確認正向與反向選取第二小節時的按鈕位置。lyrics-editing 端對端測試涵蓋 1100、1080、1040、1024、900、820、768、390、320 寬度的編輯工具列、試聽選取小節、編輯期間停用 Scores 但保留 Key、各寬度都能點到 Key 選單的降半音與升半音，以及離開後恢復 PDF 匯出。</p>
+  <p>ScoreLyricEditor 元件測試確認正向與反向選取第二小節時的按鈕位置。lyrics-editing 端對端測試涵蓋 1100、1080、1040、1024、900、820、768、390、320 寬度的編輯工具列、試聽選取小節、編輯期間停用 Scores 但保留 Key、各寬度都能點到 Key 選單的降半音與升半音，以及離開編輯後仍可使用頂端匯出選單。</p>
   <p>元件測試驗證 Link、Unlink 的按鈕文字與操作；端對端測試透過無障礙名稱 Link syllables、Unlink syllables 操作兩顆按鈕。</p>
   <p>版本相容性的測試同時涵蓋存檔、檢視器與既有中文歌詞。PDF 測試另檢查同行、跨譜行的連字號以及分頁後的歌詞。</p>
   <table>

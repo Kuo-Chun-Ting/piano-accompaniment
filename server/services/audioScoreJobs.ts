@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createError } from 'h3'
+import { PIANO_AUDIO_FILE } from '../../shared/audio/referenceAudio'
 import { MAX_AUDIO_UPLOAD_BYTES, type AudioScoreJob } from '../../shared/audio-transcription/job'
 import { parseViewerData } from '../../tools/audio-score-viewer/viewerData'
 
@@ -158,7 +159,7 @@ export function createAudioScoreJobs(options: JobOptions) {
     audioPath: async (id: string): Promise<string> => {
       const job = await findJob(id)
       if (job.state.status !== 'succeeded') throw createError({ statusCode: 409, message: 'Transcription is not ready yet.' })
-      return join(job.outputDirectory, 'piano.wav')
+      return join(job.outputDirectory, PIANO_AUDIO_FILE)
     },
   }
 }
@@ -193,7 +194,7 @@ async function saveUpload(source: Iterable<Uint8Array> | AsyncIterable<Uint8Arra
 
 async function readResult(job: JobRecord) {
   const result = parseViewerData(JSON.parse(await readFile(join(job.outputDirectory, 'score.json'), 'utf8')))
-  if (!result.referenceAudio || (await stat(join(job.outputDirectory, 'piano.wav'))).size === 0) {
+  if (!result.referenceAudio || (await stat(join(job.outputDirectory, PIANO_AUDIO_FILE))).size === 0) {
     throw new Error('Transcription did not produce reference audio')
   }
   return {

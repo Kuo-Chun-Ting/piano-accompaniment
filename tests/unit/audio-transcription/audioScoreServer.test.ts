@@ -32,16 +32,17 @@ test('test_startAudioScoreServer_when_requesting_file_then_returns_complete_cont
 test('test_startAudioScoreServer_when_requesting_byte_range_then_returns_partial_content', async () => {
   // Arrange
   const rootDirectory = await createTemporaryRoot()
-  await writeFile(join(rootDirectory, 'piano.wav'), Buffer.from('0123456789'))
+  await writeFile(join(rootDirectory, 'piano.flac'), Buffer.from('0123456789'))
   const server = await startTestServer(rootDirectory)
 
   // Act
-  const response = await fetch(`${server.origin}/piano.wav`, {
+  const response = await fetch(`${server.origin}/piano.flac`, {
     headers: { Range: 'bytes=3-6' },
   })
 
   // Assert
   expect(response.status).toBe(206)
+  expect(response.headers.get('content-type')).toBe('audio/flac')
   expect(response.headers.get('content-range')).toBe('bytes 3-6/10')
   expect(response.headers.get('content-length')).toBe('4')
   expect(await response.text()).toBe('3456')
@@ -53,10 +54,10 @@ test.each([
 ])('test_startAudioScoreServer_when_range_is_%s_then_returns_%s', async (range, status, body) => {
   // Arrange
   const rootDirectory = await createTemporaryRoot()
-  await writeFile(join(rootDirectory, 'piano.wav'), '0123456789')
+  await writeFile(join(rootDirectory, 'piano.flac'), '0123456789')
   const server = await startTestServer(rootDirectory)
   // Act
-  const response = await fetch(`${server.origin}/piano.wav`, { headers: { Range: range } })
+  const response = await fetch(`${server.origin}/piano.flac`, { headers: { Range: range } })
   // Assert
   expect(response.status).toBe(status)
   expect(await response.text()).toBe(body)
@@ -65,10 +66,10 @@ test.each([
 test('test_startAudioScoreServer_when_head_requested_then_returns_headers_without_body', async () => {
   // Arrange
   const rootDirectory = await createTemporaryRoot()
-  await writeFile(join(rootDirectory, 'piano.wav'), '0123456789')
+  await writeFile(join(rootDirectory, 'piano.flac'), '0123456789')
   const server = await startTestServer(rootDirectory)
   // Act
-  const response = await fetch(`${server.origin}/piano.wav`, { method: 'HEAD' })
+  const response = await fetch(`${server.origin}/piano.flac`, { method: 'HEAD' })
   // Assert
   expect(response.headers.get('content-length')).toBe('10')
   expect(await response.text()).toBe('')

@@ -24,6 +24,14 @@ az containerapp update -g DefaultResourceGroup-EA -n piano-accompaniment \
 
 Verify that revision is ready. The next deployment follows `main`; rerunning an older workflow skips deployment when its SHA differs from `main`.
 
+## Score files
+
+**Export → Score** creates a single `.score.json` file. **Export** beside **Scores** creates `Scores.library.json` with `schemaVersion: 1` and a nonempty `scores` array of complete, independently versioned scores. Each score is limited to 40 MiB of UTF-8 JSON including the Base64-encoded 16-bit FLAC. A problem with any score stops the whole download and identifies the affected titles.
+
+**Import** recognizes either format by content. The browser validates each score and decodes one recording at a time. After confirmation, one transaction adds all copies with fresh IDs and leaves the user on the shelf. Canceling or failing the import leaves existing scores untouched.
+
+Transcription and pitch analysis use the original 32-bit float WAV stem. The last step encodes `piano.flac` for **Original Piano**. Export embeds it in `source.referenceAudio.src` as `data:audio/flac;base64,…`. Import restores the audio as a separate Blob. Existing shelf scores with WAV audio remain playable. Re-transcribing creates a new score without the old edits.
+
 ## Models
 
 Docker downloads missing models into the `audio-score-models` volume before starting Nuxt. No host model directory or API key is needed. `AUDIO_SCORE_MODELS_DIR` is no longer used by Compose; existing host model files are left untouched.
@@ -79,7 +87,7 @@ npm run audio:score -- "./楓.wav"
 npm run audio:score:verify
 ```
 
-The source recordings are not included in Git. The verification script uses the tracked reference audio in `tests/fixtures/audio/`.
+The source recordings are not included in Git. The verification script compares the new FLAC and the tracked WAV in `tests/fixtures/audio/` after decoding both to 16-bit PCM.
 
 ## Docker Data and Logs
 

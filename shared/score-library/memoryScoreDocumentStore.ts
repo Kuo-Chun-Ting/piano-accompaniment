@@ -24,9 +24,16 @@ export class MemoryScoreDocumentStore implements ScoreDocumentStore {
 
   async create(input: CreateScoreDocumentInput): Promise<void> {
     if (this.records.has(input.document.id)) return
-    this.records.set(input.document.id, {
-      document: copyDocument(input.document), source: structuredClone(input.source), audio: input.audio,
-    })
+    await this.createMany([input])
+  }
+
+  async createMany(inputs: CreateScoreDocumentInput[]): Promise<void> {
+    const batch = new Map<string, MemoryRecord>()
+    for (const { document, source, audio } of inputs) {
+      if (this.records.has(document.id) || batch.has(document.id)) throw new Error('Duplicate score ID.')
+      batch.set(document.id, { document: copyDocument(document), source: structuredClone(source), audio })
+    }
+    for (const [id, record] of batch) this.records.set(id, record)
   }
 
   async saveDraft(id: string, draft: ScoreEdits | null, expectedRevision: number): Promise<void> {

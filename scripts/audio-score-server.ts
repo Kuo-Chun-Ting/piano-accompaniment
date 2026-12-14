@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { extname, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { PIANO_AUDIO_TYPE } from '../shared/audio/referenceAudio'
 import { sendRangeFile } from '../server/services/rangeFile'
 
 export interface AudioScoreServerOptions {
@@ -72,6 +73,7 @@ function contentType(filePath: string): string {
     '.mid': 'audio/midi',
     '.mp3': 'audio/mpeg',
     '.svg': 'image/svg+xml',
+    '.flac': PIANO_AUDIO_TYPE,
     '.wav': 'audio/wav',
   }
   return types[extname(filePath).toLowerCase()] ?? 'application/octet-stream'

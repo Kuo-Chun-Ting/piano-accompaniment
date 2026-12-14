@@ -31,7 +31,7 @@ describe('audioScorePipeline', () => {
       pitchEnergy: '/tmp/My Score Output/work/pitch-energy.json',
       cleanedNotes: '/tmp/My Score Output/work/cleaned-notes.json',
       lyrics: '/tmp/My Score Output/work/lyrics.json',
-      pianoAudio: '/tmp/My Score Output/piano.wav',
+      pianoAudio: '/tmp/My Score Output/piano.flac',
       score: '/tmp/My Score Output/score.json',
       report: '/tmp/My Score Output/report.json',
       viewer: '/tmp/My Score Output/index.html',
@@ -62,6 +62,7 @@ describe('audioScorePipeline', () => {
       'export-midi-notes',
       'export-pitch-energy',
       'transcribe-lyrics',
+      'encode-piano',
     ])
     expect(commands[0]).toMatchObject({
       executable: 'ffmpeg',
@@ -107,6 +108,11 @@ describe('audioScorePipeline', () => {
         '--midi',
         Array.from({ length: 88 }, (_, i) => 21 + i).join(','),
       ],
+    })
+    expect(commands[7]).toMatchObject({
+      executable: 'ffmpeg',
+      args: expect.arrayContaining(['-i', '/tmp/My Score Output/work/stems/normalized_piano.wav',
+        '-c:a', 'flac', '-sample_fmt', 's16', '/tmp/My Score Output/piano.flac']),
     })
     expect(commands[6]).toMatchObject({
       executable: '/tmp/audio venv/bin/python',

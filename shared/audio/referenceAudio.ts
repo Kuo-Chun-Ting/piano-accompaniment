@@ -1,3 +1,6 @@
+export const PIANO_AUDIO_FILE = 'piano.flac'
+export const PIANO_AUDIO_TYPE = 'audio/flac'
+
 export type ReferenceAudio = {
   src: string
   scoreStartSeconds: number

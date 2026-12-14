@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, readdir, rm, utimes, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
+import { readPianoFlac } from '../../fixtures/audioScore'
 import { createAudioScoreJobs, type AudioScoreWorker } from '../../../server/services/audioScoreJobs'
 
 const directories: string[] = []
@@ -14,7 +15,7 @@ const score = {
       { startBeat: 1, durationBeats: 4, notes: [{ pitch: 'C4' }] },
     ] }] })),
   }] },
-  referenceAudio: { src: 'piano.wav', sourceBpm: 72, scoreStartSeconds: 2, beatSeconds: [2, 3] },
+  referenceAudio: { src: 'piano.flac', sourceBpm: 72, scoreStartSeconds: 2, beatSeconds: [2, 3] },
 }
 
 afterEach(async () => {
@@ -33,7 +34,7 @@ test('test_submit_when_valid_wav_then_reports_progress_and_serves_validated_resu
     onStage('transcribe-midi')
     await mkdir(outputDirectory, { recursive: true })
     await writeFile(join(outputDirectory, 'score.json'), JSON.stringify(score))
-    await writeFile(join(outputDirectory, 'piano.wav'), wav)
+    await writeFile(join(outputDirectory, 'piano.flac'), readPianoFlac())
   })
   // Act
   const job = await jobs.submit('楓.wav', [wav])
@@ -99,7 +100,7 @@ test('test_remove_when_job_finished_then_deletes_job_and_its_files', async () =>
   const jobs = await createJobs(async ({ outputDirectory }) => {
     await mkdir(outputDirectory, { recursive: true })
     await writeFile(join(outputDirectory, 'score.json'), JSON.stringify(score))
-    await writeFile(join(outputDirectory, 'piano.wav'), wav)
+    await writeFile(join(outputDirectory, 'piano.flac'), readPianoFlac())
   })
   const { id } = await jobs.submit('song.wav', [wav])
   await vi.waitFor(() => expect(jobs.get(id).status).toBe('succeeded'))
@@ -116,7 +117,7 @@ const twoHoursAgo = () => new Date(Date.now() - 2 * HOUR)
 async function writeOutputs(outputDirectory: string) {
   await mkdir(outputDirectory, { recursive: true })
   await writeFile(join(outputDirectory, 'score.json'), JSON.stringify(score))
-  await writeFile(join(outputDirectory, 'piano.wav'), wav)
+  await writeFile(join(outputDirectory, 'piano.flac'), readPianoFlac())
 }
 
 test('test_removeExpired_when_job_ended_over_an_hour_ago_then_deletes_it', async () => {
@@ -208,7 +209,7 @@ test('test_load_when_server_restarted_then_restores_finished_score_from_disk', a
   const jobs = await createJobs(async ({ outputDirectory }) => {
     await mkdir(outputDirectory, { recursive: true })
     await writeFile(join(outputDirectory, 'score.json'), JSON.stringify(score))
-    await writeFile(join(outputDirectory, 'piano.wav'), wav)
+    await writeFile(join(outputDirectory, 'piano.flac'), readPianoFlac())
   })
   const { id } = await jobs.submit('song.wav', [wav])
   await vi.waitFor(() => expect(jobs.get(id).status).toBe('succeeded'))

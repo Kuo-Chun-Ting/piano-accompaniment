@@ -703,3 +703,48 @@ test('test_ArrangementGrid_when_reviewing_a_draft_then_navigates_from_the_last_d
   expect(openSuggestion).toHaveBeenLastCalledWith(version.suggestions![2])
   wrapper.unmount()
 })
+
+test('test_ArrangementGrid_when_exporting_then_checks_fields_and_keeps_uncommitted_lyrics', async () => {
+  // Arrange
+  const saveScore = vi.fn()
+  const exportScore = vi.fn()
+  const canSave = vi.fn().mockReturnValue(false)
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), transposeOffset: 2, saveScore, exportScore },
+    global: { stubs: { PianoScore: { name: 'PianoScore', methods: { canSave }, template: '<div />' } } },
+  })
+  const sheet = wrapper.getComponent({ name: 'PianoScore' })
+  await wrapper.get('[aria-label="Edit score"]').trigger('click')
+  const lyrics = [[{ startBeat: 1, text: '陪' }], []]
+  sheet.vm.$emit('typingLyrics', lyrics)
+  // Act & Assert
+  await wrapper.get('[aria-label=Export]').trigger('click')
+  await wrapper.findAll('[role=menuitem]')[1]!.trigger('click')
+  expect(exportScore).not.toHaveBeenCalled()
+  canSave.mockReturnValue(true)
+  await wrapper.get('[aria-label=Export]').trigger('click')
+  await wrapper.findAll('[role=menuitem]')[1]!.trigger('click')
+  expect(exportScore).toHaveBeenCalledWith({ lyrics }, { transposeOffset: 2 })
+  await wrapper.get('[aria-label=Export]').trigger('click')
+  await wrapper.get('[role=menuitem]').trigger('click')
+  await vi.waitFor(() => expect(exportPdf).toHaveBeenCalled())
+  expect(exportPdf.mock.calls[0][0].version.measures[0].lyrics).toEqual(lyrics[0])
+  expect(saveScore).not.toHaveBeenCalled()
+  expect(wrapper.find('[aria-label="Undo"]').exists()).toBe(true)
+  wrapper.unmount()
+})
+
+test('test_ArrangementGrid_when_imported_score_has_only_easy_level_then_displays_it', async () => {
+  // Arrange
+  const arrangements = buildArrangementSet()
+  arrangements.versions = arrangements.versions.filter(version => version.level === 'easy')
+  // Act
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements, chart: buildScoreMetadata(), showVersionSwitcher: false, exportScore: vi.fn() },
+    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version'], template: '<div />' } } },
+  })
+  // Assert
+  expect(wrapper.getComponent({ name: 'PianoScore' }).props('version').level).toBe('easy')
+  expect(wrapper.find('[aria-label=Export]').exists()).toBe(true)
+  wrapper.unmount()
+})

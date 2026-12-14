@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { buildAudioScoreFixture, buildAudioWavFixture } from '../fixtures/audioScore'
+import { buildAudioScoreFixture, readPianoFlac } from '../fixtures/audioScore'
 import type { ScoreLyricCue } from '../../shared/arrangement/types'
 
 // The browser saves a score only together with its original audio.
 test.beforeEach(async ({ page }) => {
-  await page.route('**/piano.wav', route => route.fulfill({ contentType: 'audio/wav', body: buildAudioWavFixture(1) }))
+  await page.route('**/piano.flac', route => route.fulfill({ contentType: 'audio/flac', body: readPianoFlac() }))
 })
 
 test('test_lyrics_when_edited_then_retries_save_keeps_draft_and_reopens_from_browser', async ({ page }) => {
@@ -261,6 +261,6 @@ test('score and lyric actions stay near the selection and in reach at each viewp
     await key.click()
   }
   await toolbar.getByRole('button',{name:'Cancel',exact:true}).click()
-  await expect(toolbar.getByRole('button',{name:'Export score as PDF'})).toBeVisible()
+  await expect(page.getByRole('button',{name:'Export',exact:true})).toBeVisible()
   await expect(page.getByRole('button',{name:'Scores'})).toBeEnabled()
 })

@@ -1,4 +1,5 @@
 import { dirname, join } from 'node:path'
+import { PIANO_AUDIO_FILE } from '../audio/referenceAudio'
 
 export type AudioScorePaths = {
   outputDirectory: string
@@ -64,7 +65,7 @@ export function resolveAudioScorePaths(outputDirectory: string): AudioScorePaths
     pitchEnergy: join(workDirectory, 'pitch-energy.json'),
     cleanedNotes: join(workDirectory, 'cleaned-notes.json'),
     lyrics: join(workDirectory, 'lyrics.json'),
-    pianoAudio: join(outputDirectory, 'piano.wav'),
+    pianoAudio: join(outputDirectory, PIANO_AUDIO_FILE),
     score: join(outputDirectory, 'score.json'),
     report: join(outputDirectory, 'report.json'),
     viewer: join(outputDirectory, 'index.html'),
@@ -204,6 +205,16 @@ export function buildAudioScorePipeline(config: AudioScorePipelineConfig): Pipel
         HF_HOME: join(config.modelsDirectory, 'huggingface'),
         HF_HUB_CACHE: join(config.modelsDirectory, 'huggingface', 'hub'),
       },
+    },
+    {
+      stage: 'encode-piano',
+      executable: config.ffmpegExecutable ?? 'ffmpeg',
+      args: [
+        '-hide_banner', '-loglevel', 'error', '-y',
+        '-i', paths.pianoStem,
+        '-c:a', 'flac', '-sample_fmt', 's16',
+        paths.pianoAudio,
+      ],
     },
   ]
 }

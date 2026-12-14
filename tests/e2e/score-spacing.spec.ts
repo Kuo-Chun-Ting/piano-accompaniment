@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { buildAudioScoreFixture, buildAudioWavFixture } from '../fixtures/audioScore'
+import { buildAudioScoreFixture, readPianoFlac } from '../fixtures/audioScore'
 import { SCORE_SYSTEM_LAYOUT } from '../../shared/ui/scoreLayout'
 
 // The bass staff's bottom line: VexFlow leaves four line spaces of 10px above a staff's top line.
@@ -19,7 +19,7 @@ test('test_score_spacing_when_notes_stay_inside_the_staves_then_screen_and_pdf_l
       return original(blob)
     }
   })
-  await page.route('**/piano.wav', route => route.fulfill({ contentType: 'audio/wav', body: buildAudioWavFixture(1) }))
+  await page.route('**/piano.flac', route => route.fulfill({ contentType: 'audio/flac', body: readPianoFlac() }))
   await page.route('**/api/audio-scores/spacing', route => route.fulfill({ json: { id: 'spacing', status: 'succeeded', title: result.title, result } }))
   await page.goto('/?score=spacing')
   await expect(page.locator('.score-system[data-layout-ready=true]').first()).toBeVisible()
@@ -29,7 +29,8 @@ test('test_score_spacing_when_notes_stay_inside_the_staves_then_screen_and_pdf_l
     system.querySelector<SVGGraphicsElement>('.vf-pedal-marking')!.getBBox().y)
   await page.evaluate(() => { (window as unknown as { exportedSystems: Promise<string>[] }).exportedSystems.length = 0 })
   const downloading = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export score as PDF' }).click()
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'PDF' }).click()
   await downloading
   const printed = await page.evaluate(async () => {
     const [svg] = await Promise.all((window as unknown as { exportedSystems: Promise<string>[] }).exportedSystems)

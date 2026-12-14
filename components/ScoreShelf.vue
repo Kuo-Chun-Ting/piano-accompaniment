@@ -1,15 +1,39 @@
 <script setup lang="ts">
 import type { ScoreDocumentSummary } from '~/shared/score-library/scoreDocument'
 import { formatScoreTime } from '~/shared/ui/scoreTime'
+import ScoreExportMenu from './ScoreExportMenu.vue'
+import ScoreTransferButton from './ScoreTransferButton.vue'
 import ProductIcon from './ProductIcon.vue'
 
 /** `transcription` is the job in progress; the server transcribes one recording at a time. */
 const props = defineProps<{
-  scores: ScoreDocumentSummary[], persistent: boolean, now?: Date, transcription?: { title: string, label: string }
+  scores: ScoreDocumentSummary[]
+  persistent: boolean
+  now?: Date
+  transcription?: { title: string, label: string }
+  locked?: boolean
+  progress?: 'Import' | 'Export' | { id: string }
+  confirmation?: { title: string, description: string, action: 'Import' | 'Export' }
+  transferError?: string
 }>()
 const emit = defineEmits<{
+  importFile: [file: File]
+  exportLibrary: []
+  exportCard: [id: string, format: 'pdf' | 'score']
+  confirmTransfer: []
+  cancelTransfer: []
+  clearError: []
   open: [id: string], remove: [id: string], rename: [id: string, title: string], chooseFile: [file: File], showTranscription: []
 }>()
+const picker = ref<HTMLInputElement>()
+const transferDialog = ref<HTMLDialogElement>()
+const fileLocked = computed(() => Boolean(props.locked || props.progress || props.transcription))
+
+watch(() => props.confirmation, value => {
+  if (value) transferDialog.value?.showModal()
+  else transferDialog.value?.close()
+}, { flush: 'post' })
+
 const confirmDialog = ref<HTMLDialogElement | null>(null)
 const pending = shallowRef<ScoreDocumentSummary | null>(null)
 const renameDialog = ref<HTMLDialogElement | null>(null)
@@ -60,26 +84,45 @@ function onFile(event: Event): void {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (file) emit('chooseFile', file)
+  if (!file || fileLocked.value) return
+  if (input === picker.value) emit('importFile', file)
+  else emit('chooseFile', file)
 }
 
 function onDrop(event: DragEvent): void {
-  if (props.transcription || event.dataTransfer?.files.length !== 1) return
-  emit('chooseFile', event.dataTransfer.files[0]!)
+  if (fileLocked.value || event.dataTransfer?.files.length !== 1) return
+  const file = event.dataTransfer.files[0]!
+  if (file.name.toLowerCase().endsWith('.json') || file.type === 'application/json') emit('importFile', file)
+  else emit('chooseFile', file)
 }
 </script>
 
 <template>
   <section class="score-shelf" aria-label="Scores" @dragover.prevent @drop.prevent="onDrop">
     <header class="shelf-head">
-      <h1>Scores</h1>
-      <p v-if="!persistent">Not saved after closing this tab</p>
+      <div>
+        <h1>Scores</h1>
+        <p v-if="!persistent">Not saved after closing this tab</p>
+      </div>
+      <div class="transfers">
+        <input ref="picker" type="file" hidden accept=".json,application/json" :disabled="fileLocked" @change="onFile">
+        <ScoreTransferButton label="Import" importing :busy="progress === 'Import'" :disabled="fileLocked"
+          @click="emit('clearError'); picker?.click()" />
+        <ScoreTransferButton v-if="scores.length" label="Export" title="Export all scores" :busy="progress === 'Export'"
+          :disabled="Boolean(progress)" @click="emit('exportLibrary')" />
+      </div>
     </header>
-    <ul class="grid">
+    <p v-if="transferError" role="alert" class="alert">
+      {{ transferError }}
+      <button type="button" aria-label="Dismiss" @click="emit('clearError')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M6 18L18 6"/></svg>
+      </button>
+    </p>
+    <ul v-if="scores.length || transcription" class="grid" :inert="Boolean(progress)">
       <li class="new-tile">
-        <label class="new-score" :class="{ disabled: transcription }">
+        <label class="new-score" :class="{ disabled: fileLocked }">
           <ProductIcon class="note-icon" />New Score
-          <input type="file" accept=".wav,audio/wav" :disabled="Boolean(transcription)" @change="onFile">
+          <input type="file" accept=".wav,audio/wav" :disabled="fileLocked" @change="onFile">
         </label>
       </li>
       <li v-if="transcription" class="tile transcription-tile">
@@ -105,6 +148,8 @@ function onDrop(event: DragEvent): void {
         <button class="tile-action delete" type="button" :aria-label="`Delete ${score.title}`" :title="`Delete ${score.title}`" @click="askToRemove(score)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg>
         </button>
+        <ScoreExportMenu class="card-export" :score-title="score.title" :busy="typeof progress === 'object' && progress.id === score.id"
+          @select="emit('exportCard', score.id, $event)" />
       </li>
     </ul>
     <dialog ref="confirmDialog" class="confirm" aria-labelledby="confirm-delete-title">
@@ -125,12 +170,25 @@ function onDrop(event: DragEvent): void {
         </div>
       </form>
     </dialog>
+    <dialog ref="transferDialog" class="confirm transfer-dialog" aria-labelledby="transfer-title"
+      @cancel.prevent="emit('cancelTransfer')" @click.self="emit('cancelTransfer')">
+      <h2 id="transfer-title">{{ confirmation?.title }}</h2>
+      <p>{{ confirmation?.description }}</p>
+      <div class="dialog-actions">
+        <button type="button" class="cancel" @click="emit('cancelTransfer')">Cancel</button>
+        <button type="button" class="primary" @click="emit('confirmTransfer')">{{ confirmation?.action }}</button>
+      </div>
+    </dialog>
   </section>
 </template>
 
 <style scoped>
-.score-shelf { width: min(1040px, 100%); margin: 0 auto 64px; }
-.shelf-head { display: grid; gap: 2px; margin-bottom: 18px; }
+.transfers { display: flex; gap: 9px; }
+.alert { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--danger-bg); color: var(--danger); font-size: 13px; padding: 6px 10px 6px 12px; border-radius: 12px; margin: 0 0 16px; line-height: 1.4; overflow-wrap: anywhere; }
+.alert button { display: grid; place-items: center; min-width: 30px; height: 30px; border: 0; padding: 0; background: transparent; color: inherit; cursor: pointer; }
+.alert svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.score-shelf { width: min(1040px, 100%); margin: 0 auto; }
+.shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 18px; }
 .shelf-head h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
 .shelf-head p { margin: 0; color: var(--label-2); font-size: 13px; }
 .new-score { position: relative; display: grid; place-items: center; align-content: center; gap: 12px; width: 100%; aspect-ratio: 3 / 4; padding: 0; border: 0; border-radius: 6px; background: var(--fill); color: var(--label); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background .15s; }
@@ -140,8 +198,12 @@ function onDrop(event: DragEvent): void {
 .new-score.disabled input { cursor: default; }
 .new-score input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .note-icon { box-sizing: border-box; width: 44px; height: 48px; padding: 9px 10px; border-radius: 11px; background: var(--card); box-shadow: 0 1px 3px #0000001a; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 32px 28px; margin: 0; padding: 0; list-style: none; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 32px 28px; margin: 0 0 64px; padding: 0; list-style: none; }
 .tile { position: relative; min-width: 0; }
+.tile:not(.transcription-tile) { container-type: inline-size; }
+.card-export { position: absolute; right: -5px; top: calc(100cqw * 4 / 3 + 4px); }
+.tile:not(.transcription-tile) .text { padding-right: 34px; }
+.tile:not(.transcription-tile) .open { grid-template-columns: minmax(0, 1fr); }
 .open { display: grid; gap: 10px; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .sheet { position: relative; display: block; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 6px; background: #fff; box-shadow: var(--paper-shadow); transition: transform .2s, box-shadow .2s; }
 .sheet.working { display: grid; place-items: center; background: var(--fill); box-shadow: none; }
@@ -161,6 +223,7 @@ function onDrop(event: DragEvent): void {
 .rename-score:hover { color: #000; }
 .delete:hover { color: #d70015; }
 .confirm { width: 300px; padding: 20px 20px 16px; border: 0; border-radius: 16px; background: var(--card); color: var(--label); box-shadow: 0 20px 60px #00000040; text-align: center; }
+.transfer-dialog { max-width: calc(100vw - 32px); overflow-wrap: anywhere; }
 .confirm::backdrop { background: #0000004d; }
 .confirm h2 { margin: 0 0 6px; font-size: 15px; overflow-wrap: anywhere; }
 .confirm p { margin: 0 0 18px; color: var(--label-2); font-size: 13px; line-height: 1.45; }
@@ -168,10 +231,16 @@ function onDrop(event: DragEvent): void {
 .dialog-actions button { flex: 1; min-height: 40px; border: 0; border-radius: 20px; background: var(--fill); color: var(--label); font: inherit; font-size: 14px; cursor: pointer; }
 .dialog-actions .danger { background: var(--danger); color: #fff; font-weight: 600; }
 .dialog-actions .primary { background: var(--accent); color: #fff; font-weight: 600; }
+.transfer-dialog .primary { background: var(--accent-fill); }
 .dialog-actions .primary:disabled { opacity: .4; cursor: default; }
 .rename h2 { margin-bottom: 14px; }
 .rename input { box-sizing: border-box; width: 100%; min-height: 40px; margin-bottom: 18px; padding: 0 12px; border: 1px solid var(--separator); border-radius: 10px; background: var(--fill); color: var(--label); font: inherit; font-size: 14px; }
 .rename input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (pointer: coarse), (max-width: 720px) {
+  .card-export { width: 44px; height: 44px; top: calc(100cqw * 4 / 3 - 3px); right: -8px; }
+  .transfers { gap: 8px; }
+  .transfer-dialog button, .alert button { min-height: 44px; min-width: 44px; }
+}
 @media (pointer: coarse) {
   .tile-action { top: 4px; right: 4px; width: 44px; height: 44px; background: transparent; box-shadow: none; opacity: 1; }
   .tile-action svg { box-sizing: border-box; width: 30px; height: 30px; padding: 7px; border-radius: 50%; background: #ffffffd9; box-shadow: 0 1px 4px #00000026; }

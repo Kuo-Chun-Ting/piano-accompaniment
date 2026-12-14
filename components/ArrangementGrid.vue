@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { analyzeScore, transposeVersion } from '~/shared/arrangement/transpose'
+import ScoreExportMenu from './ScoreExportMenu.vue'
 import ScoreKeyControl from './ScoreKeyControl.vue'
 import StudioSurface from './StudioSurface.vue'
 import type { ArrangementLevelName, ArrangementSet, ScoreLyricCue, ScoreMetadata, ScoreSuggestion, ScoreVersion } from '~/shared/arrangement/types'
 import type { ReferenceAudio } from '~/shared/audio/referenceAudio'
+import type { ExportScore } from '~/shared/score-library/scoreFile'
 import type { SaveScore } from '~/composables/useScoreDraft'
 import { applyNotation, type ScoreEdits } from '~/shared/score-library/scoreDocument'
 import { getMeasureSeekSeconds } from '~/shared/audio/playbackSchedule'
@@ -19,6 +21,7 @@ const props = withDefaults(defineProps<{
   showVersionSwitcher?: boolean
   referenceAudio?: ReferenceAudio
   saveScore?: SaveScore
+  exportScore?: ExportScore
   scoreDraft?: ScoreEdits
   sourceVersion?: ScoreVersion
   correctedSignature?: ScoreEdits['keySignature']
@@ -45,15 +48,17 @@ const {
   stopPlayback,
 } = usePianoPlayback(toRef(props, 'referenceAudio'))
 const practiceBpm = ref<number | null>(null)
-const exportingPdf = ref(false)
-const pdfError = ref('')
+const exporting = ref(false)
+const exportError = ref('')
 const { editing, saving, saved, draft, error: editError, canUndo, canRedo, dirty, begin, change, step, close, finish } = useScoreDraft()
 const focusedMeasure = ref(0)
 const replayingBar = ref<number | null>(null)
 
-const originalVersion = computed(() =>
-  props.arrangements?.versions.find(version => version.level === selectedLevel.value) || null,
-)
+const originalVersion = computed(() => {
+  const versions = props.arrangements?.versions ?? []
+  if (versions.length === 1) return versions[0]!
+  return versions.find(version => version.level === selectedLevel.value) ?? null
+})
 const offset = ref(props.transposeOffset ?? 0)
 const edits = computed(() => editing.value ? draft.value : saved.value)
 const scoreTitle = computed(() => edits.value?.title ?? (props.chart?.title || 'Piano accompaniment'))
@@ -308,22 +313,35 @@ async function handlePlaybackMode(mode: 'score' | 'reference'): Promise<void> {
   }
 }
 
-async function handleExportPdf(): Promise<void> {
-  if (import.meta.server || exportingPdf.value || !currentVersion.value) return
-  const version = currentVersion.value
+async function download(format: 'score' | 'pdf'): Promise<void> {
+  if (exporting.value || saving.value || !currentVersion.value) return
+  exportError.value = ''
+  if (editing.value && scoreSheet.value?.canSave?.() === false) return
+  flushLyricField()
+  exporting.value = true
+  try {
+    if (format === 'score') {
+      await props.exportScore?.(pendingDraft.value, { transposeOffset: offset.value })
+    } else {
+      await downloadPdf(currentVersion.value)
+    }
+  } catch (cause) {
+    exportError.value = format === 'pdf' ? 'PDF export failed. Please try again.'
+      : cause instanceof Error ? cause.message : 'Could not export the score.'
+  } finally {
+    exporting.value = false
+  }
+}
+
+async function downloadPdf(version: ScoreVersion): Promise<void> {
+  if (import.meta.server) return
+  const lyrics = editing.value ? typingLyrics.value ?? draft.value.lyrics : null
+  const printable = lyrics ? { ...version, measures: version.measures.map((measure, i) =>
+    ({ ...measure, lyrics: lyrics[i] ?? measure.lyrics })) } : version
   const title = scoreTitle.value
   const tempo = sourceBpm.value ?? DEFAULT_PLAYBACK_BPM
-  exportingPdf.value = true
-  pdfError.value = ''
-  try {
-    const { exportScoreAsPdf } = await import('~/shared/ui/scorePdf')
-    await exportScoreAsPdf({ version, scoreTitle: title, tempo })
-  } catch (error) {
-    console.error('PDF export failed', error)
-    pdfError.value = 'PDF export failed. Please try again.'
-  } finally {
-    exportingPdf.value = false
-  }
+  const { exportScoreAsPdf } = await import('~/shared/ui/scorePdf')
+  await exportScoreAsPdf({ version: printable, scoreTitle: title, tempo })
 }
 </script>
 
@@ -346,9 +364,10 @@ async function handleExportPdf(): Promise<void> {
     <template v-else-if="props.arrangements && currentVersion">
       <header v-if="!reading" class="score-toolbar">
         <slot name="navigation" :disabled="editing"><strong>Score</strong></slot>
+        <ScoreExportMenu v-if="exportScore" :disabled="saving" :busy="exporting" @select="download" />
       </header>
 
-      <p v-if="pdfError" role="alert" class="playback-error">{{ pdfError }}</p>
+      <p v-if="exportError" role="alert" class="playback-error">{{ exportError }}</p>
       <p v-if="editError" role="alert" class="playback-error">{{ editError }}</p>
 
       <dialog v-if="editing" ref="discardDialog" class="discard-dialog glass"
@@ -445,8 +464,8 @@ async function handleExportPdf(): Promise<void> {
               <button class="tool-button icon" type="button" aria-label="Reading mode" title="Reading mode (F)" :disabled="playbackStatus === 'loading'" @click="enterReading">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C9.5 5 6.5 4.6 3.5 5.5v13c3-.9 6-.5 8.5 1 2.5-1.5 5.5-1.9 8.5-1v-13c-3-.9-6-.5-8.5 1zm0 0v13" /></svg>
               </button>
-              <button class="tool-button icon export" type="button" aria-label="Export score as PDF" title="Export score as PDF" :disabled="exportingPdf" :aria-busy="exportingPdf" @click="handleExportPdf">
-                <span v-if="exportingPdf" class="pdf-spinner" aria-hidden="true"></span>
+              <button v-if="!exportScore" class="tool-button icon export" type="button" aria-label="Export score as PDF" title="Export score as PDF" :disabled="exporting" :aria-busy="exporting" @click="download('pdf')">
+                <span v-if="exporting" class="pdf-spinner" aria-hidden="true"></span>
                 <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4" /></svg>
               </button>
             </template>

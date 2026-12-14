@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs'
-import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { execFileSync, spawn } from 'node:child_process'
-import { dirname, resolve } from 'node:path'
+import { basename, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { performance } from 'node:perf_hooks'
 import { parseAudioScoreArgs } from '../shared/audio-transcription/cli'
@@ -107,7 +107,7 @@ export async function runAudioScoreCli(args = process.argv.slice(2)): Promise<vo
   }
 
   console.log('\n→ build-score')
-  await copyFile(paths.pianoStem, paths.pianoAudio)
+  await assertFile(paths.pianoAudio, 'Piano audio')
   const notesFile = parseMidiNotes(await readJson(paths.notes))
   const pitchEnergy = parsePitchEnergyFile(await readJson(paths.pitchEnergy))
   const cleanedTranscription = cleanTranscribedNotes(
@@ -150,7 +150,7 @@ export async function runAudioScoreCli(args = process.argv.slice(2)): Promise<vo
     tempo: structureFile.bpm,
     version,
     referenceAudio: {
-      src: 'piano.wav',
+      src: basename(paths.pianoAudio),
       scoreStartSeconds: timeline.scoreStartSeconds,
       firstNoteSeconds: timeline.firstNoteSeconds,
       sourceBpm: structureFile.bpm,

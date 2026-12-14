@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { buildAudioScoreFixture, buildAudioWavFixture } from '../fixtures/audioScore'
+import { buildAudioScoreFixture, buildAudioWavFixture, readPianoFlac } from '../fixtures/audioScore'
 
 test('test_audio_studio_when_file_selected_then_previews_locally_and_clears_without_upload', async ({ page }) => {
   // Arrange
@@ -125,8 +125,9 @@ test('test_audio_studio_when_phases_advance_then_updates_segments_without_moving
 test('test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_reference_audio', async ({ page }) => {
   // Arrange: only the transcription backend is stubbed, not browser audio or score rendering.
   const wav = buildAudioWavFixture()
+  const flac = readPianoFlac()
   const result = buildAudioScoreFixture()
-  result.referenceAudio!.src = '/fixture-piano.wav'
+  result.referenceAudio!.src = '/fixture-piano.flac'
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.addInitScript(() => {
@@ -149,14 +150,14 @@ test('test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_ref
       ? { id: 'fixture', title: '楓', status: 'running', stage: 'separate-piano' }
       : { id: 'fixture', title: '楓', status: 'succeeded', stage: 'build-score', result } })
   })
-  await page.route('**/fixture-piano.wav', route => {
+  await page.route('**/fixture-piano.flac', route => {
     if (deleted) return route.fulfill({ status: 404 })
     const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? '')
     const start = range ? Number(range[1]) : 0
-    const end = range?.[2] ? Number(range[2]) : wav.length - 1
+    const end = range?.[2] ? Number(range[2]) : flac.length - 1
     return route.fulfill({
-      status: range ? 206 : 200, contentType: 'audio/wav', body: wav.subarray(start, end + 1),
-      headers: { 'Accept-Ranges': 'bytes', ...(range ? { 'Content-Range': `bytes ${start}-${end}/${wav.length}` } : {}) },
+      status: range ? 206 : 200, contentType: 'audio/flac', body: flac.subarray(start, end + 1),
+      headers: { 'Accept-Ranges': 'bytes', ...(range ? { 'Content-Range': `bytes ${start}-${end}/${flac.length}` } : {}) },
     })
   })
   await page.goto('/')
@@ -285,7 +286,7 @@ test('test_audio_studio_when_viewport_changes_then_keeps_import_and_result_contr
   await page.route('**/api/audio-scores/layout', route => route.fulfill({ json: {
     id: 'layout', title: '楓', status: 'succeeded', stage: 'build-score', result,
   } }))
-  await page.route('**/piano.wav', route => route.fulfill({ contentType: 'audio/wav', body: buildAudioWavFixture(1) }))
+  await page.route('**/piano.flac', route => route.fulfill({ contentType: 'audio/flac', body: readPianoFlac() }))
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/')
   await page.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
@@ -310,10 +311,11 @@ test('test_audio_studio_when_viewport_changes_then_keeps_import_and_result_contr
   await page.getByRole('button', { name: 'Transcribe', exact: true }).click()
   await expect(page.locator('.score-system[data-layout-ready=true]')).toHaveCount(3)
 
-  // Document actions live with playback, below the upload navigation.
+  // Export sits across from the back button.
   const back = (await page.getByRole('button', { name: 'Scores' }).boundingBox())!
-  const pdf = (await page.getByRole('button', { name: 'Export score as PDF' }).boundingBox())!
-  expect(pdf.y).toBeGreaterThan(back.y + back.height)
+  const exportButton = (await page.getByRole('button', { name: 'Export' }).boundingBox())!
+  expect(Math.abs(exportButton.y - back.y)).toBeLessThan(3)
+  expect(exportButton.x).toBeGreaterThan(back.x + back.width)
   const play = (await page.getByRole('button', { name: 'Play', exact: true }).boundingBox())!
   const source = (await page.getByLabel('Playback source', { exact: true }).boundingBox())!
   expect(Math.abs(play.y + play.height / 2 - source.y - source.height / 2)).toBeLessThan(2)
@@ -336,7 +338,7 @@ test('test_audio_studio_when_viewport_changes_then_keeps_import_and_result_contr
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
-    for (const label of ['Play', 'Stop', 'Scores', 'Export score as PDF']) {
+    for (const label of ['Play', 'Stop', 'Scores', 'Export']) {
       const box = (await page.getByRole('button', { name: label, exact: true }).boundingBox())!
       expect(box.x).toBeGreaterThanOrEqual(0)
       expect(box.x + box.width).toBeLessThanOrEqual(width)

@@ -56,6 +56,24 @@ export class IndexedDbScoreDocumentStore implements ScoreDocumentStore {
     await done
   }
 
+  async createMany(inputs: CreateScoreDocumentInput[]): Promise<void> {
+    const transaction = this.database.transaction([DOCUMENTS, SOURCES, AUDIO], 'readwrite')
+    const done = complete(transaction)
+    try {
+      for (const { document, source, audio } of inputs) {
+        transaction.objectStore(DOCUMENTS).add(document)
+        transaction.objectStore(SOURCES).add(source, document.id)
+        if (audio) transaction.objectStore(AUDIO).add(audio, document.id)
+      }
+    } catch (cause) {
+      // A synchronous clone error doesn't trigger IndexedDB's automatic rollback.
+      transaction.abort()
+      await done.catch(() => {})
+      throw cause
+    }
+    await done
+  }
+
   async saveDraft(id: string, draft: ScoreEdits | null, expectedRevision: number): Promise<void> {
     await this.update(id, document => saveScoreDraft(document, draft, expectedRevision, this.now()))
   }

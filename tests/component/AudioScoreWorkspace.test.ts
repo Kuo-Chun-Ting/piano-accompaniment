@@ -6,7 +6,7 @@ import AudioScoreWorkspace from '../../components/AudioScoreWorkspace.vue'
 import { MemoryScoreDocumentStore } from '../../shared/score-library/memoryScoreDocumentStore'
 import { createScoreDocument } from '../../shared/score-library/scoreDocument'
 import { renderScoreThumbnail } from '../../shared/ui/scoreThumbnail'
-import { buildAudioScoreFixture } from '../fixtures/audioScore'
+import { buildAudioScoreFixture, readPianoFlac } from '../fixtures/audioScore'
 
 const fetchMock = vi.fn()
 const stub_store = vi.hoisted(() => ({ current: undefined as unknown }))
@@ -47,7 +47,7 @@ async function storeScore(id = 'score-1', title = '楓') {
 }
 
 async function chooseFile(wrapper: Awaited<ReturnType<typeof mountAudio>>, name: string) {
-  const input = wrapper.get('input[type=file]')
+  const input = wrapper.get('input[accept*=wav]')
   Object.defineProperty(input.element, 'files', { value: [new File(['RIFF0000WAVEtest'], name)], configurable: true })
   await input.trigger('change')
 }
@@ -86,6 +86,7 @@ test('test_AudioScoreWorkspace_when_file_selected_then_keeps_picker_separate_fro
   await chooseFile(wrapper, '楓.wav')
   // Assert
   expect(wrapper.get('.drop-zone').element).toBe(row)
+  expect(wrapper.get('.file-info').attributes('title')).toBe('Choose another WAV file')
   expect(wrapper.get('.file-info').text()).toContain('楓.wav')
   expect(wrapper.find('[aria-label="Remove file"]').exists()).toBe(true)
   expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeUndefined()
@@ -134,7 +135,7 @@ test('test_AudioScoreWorkspace_when_drag_leaves_picker_then_clears_highlight', a
   await wrapper.get('.drop-zone').trigger('dragover')
   expect(wrapper.get('.drop-zone').classes()).toContain('dragging')
   // Act: the full-area input receives the leave event, not the outer border.
-  await wrapper.get('input[type=file]').trigger('dragleave', { relatedTarget: null })
+  await wrapper.get('input[accept*=wav]').trigger('dragleave', { relatedTarget: null })
   // Assert
   expect(wrapper.get('.drop-zone').classes()).not.toContain('dragging')
   wrapper.unmount()
@@ -151,7 +152,7 @@ test('test_AudioScoreWorkspace_when_busy_then_blocks_replacement_and_removal', a
     dataTransfer: { files: [new File(['RIFF0000WAVEtest'], 'replacement.wav')] },
   })
   // Assert
-  expect(wrapper.get('input[type=file]').attributes('disabled')).toBeDefined()
+  expect(wrapper.get('input[accept*=wav]').attributes('disabled')).toBeDefined()
   expect(wrapper.find('[aria-label="Remove file"]').exists()).toBe(false)
   expect(wrapper.get('.file-info').text()).toContain('楓.wav')
   wrapper.unmount()
@@ -181,7 +182,7 @@ test('test_AudioScoreWorkspace_when_existing_job_restored_then_displays_processi
   const wrapper = await mountAudio()
   await flushPromises()
   // Act
-  const cancel = wrapper.findAll('button').find(button => button.text() === 'Cancel')!
+  const cancel = wrapper.get('.import-footer .secondary')
   await cancel.trigger('click')
   await flushPromises()
   // Assert
@@ -198,7 +199,7 @@ test('test_AudioScoreWorkspace_when_restoring_pending_job_then_shows_processing_
   const wrapper = await mountAudio()
   // Assert
   expect(wrapper.get('[role=status]').text()).toContain('Preparing')
-  expect(wrapper.findAll('button').some(button => button.text() === 'Cancel')).toBe(true)
+  expect(wrapper.get('.import-footer').findAll('button').some(button => button.text() === 'Cancel')).toBe(true)
   wrapper.unmount()
 })
 
@@ -208,7 +209,7 @@ test.each(['failed', 'cancelled'])('test_AudioScoreWorkspace_when_%s_job_restore
   fetchMock.mockResolvedValue({ id: 'restored', title: '楓', status, stage: 'transcribe-midi' })
   const wrapper = await mountAudio()
   await flushPromises()
-  const mock_openPicker = vi.spyOn(wrapper.get('input[type=file]').element as HTMLInputElement, 'click').mockImplementation(() => {})
+  const mock_openPicker = vi.spyOn(wrapper.get('input[accept*=wav]').element as HTMLInputElement, 'click').mockImplementation(() => {})
   // Act
   const action = wrapper.get('[data-test=start-transcription]')
   await action.trigger('click')
@@ -234,6 +235,7 @@ test.each([
   ['export-midi-notes', 2, 'Recognizing notes'],
   ['export-pitch-energy', 2, 'Recognizing notes'],
   ['transcribe-lyrics', 3, 'Recognizing lyrics'],
+  ['encode-piano', 4, 'Creating score'],
   ['build-score', 4, 'Creating score'],
   ['build-viewer', 4, 'Creating score'],
 ])('test_AudioScoreWorkspace_when_stage_is_%s_then_shows_current_phase', async (stage, phase, label) => {
@@ -278,7 +280,7 @@ test('test_AudioScoreWorkspace_when_cancel_accepted_but_worker_running_then_wait
   await flushPromises()
   try {
     // Act
-    const cancel = wrapper.findAll('button').find(button => button.text() === 'Cancel')!
+    const cancel = wrapper.get('.import-footer .secondary')
     await cancel.trigger('click')
     await flushPromises()
     // Assert
@@ -323,7 +325,7 @@ test('test_AudioScoreWorkspace_when_transcribing_then_keeps_preview_enabled_and_
   await flushPromises()
   // Assert
   expect(wrapper.findComponent({ name: 'AudioFilePreview' }).props('disabled')).toBe(false)
-  const cancel = wrapper.findAll('button').find(button => button.text() === 'Cancel')!
+  const cancel = wrapper.get('.import-footer .secondary')
   await cancel.trigger('click')
   expect(wrapper.get('[role=status]').text()).toContain('Cancelling')
   expect(cancel.attributes('disabled')).toBeDefined()
@@ -345,7 +347,7 @@ test('test_AudioScoreWorkspace_when_poll_connection_fails_then_keeps_active_job_
   // Assert
   expect(wrapper.text()).toContain('Reconnect')
   expect(wrapper.get('.phase-progress').classes()).not.toContain('advancing')
-  expect(wrapper.text()).toContain('Cancel')
+  expect(wrapper.get('.import-footer').text()).toContain('Cancel')
   expect(wrapper.text()).not.toContain('New Upload')
   expect(sessionStorage.getItem('audio-score-job')).toBe('job-1')
   wrapper.unmount()
@@ -521,6 +523,9 @@ test('test_AudioScoreWorkspace_when_first_score_transcribing_then_full_page_card
   expect(wrapper.find('.score-shelf').exists()).toBe(false)
   expect(wrapper.find('dialog.upload-dialog').exists()).toBe(false)
   expect(wrapper.get('[role=status]').text()).toBeTruthy()
+  await wrapper.get('[aria-label=Close]').trigger('click')
+  expect(wrapper.get('.transcription-tile').text()).toContain('楓')
+  expect(wrapper.get('.new-score').text()).toBe('New Score')
   wrapper.unmount()
 })
 
@@ -767,7 +772,7 @@ test('test_AudioScoreWorkspace_when_score_deleted_then_returns_to_upload_card', 
 
   // Assert
   expect(await store.list()).toEqual([])
-  expect(wrapper.find('.score-shelf').exists()).toBe(false)
+  expect(wrapper.find('.score-shelf .grid').exists()).toBe(false)
   expect(wrapper.find('dialog.upload-dialog').exists()).toBe(false)
   expect(wrapper.text()).toContain('Choose a WAV file')
   wrapper.unmount()
@@ -821,5 +826,83 @@ test('test_AudioScoreWorkspace_when_stored_score_has_draft_and_key_then_passes_t
   const result = wrapper.getComponent({ name: 'AudioScoreResult' })
   expect(result.props('scoreDraft')).toEqual({ lyrics: [[{ startBeat: 1, text: '草稿' }]] })
   expect(result.props('transposeOffset')).toBe(-3)
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_invalid_score_selected_or_dropped_then_can_retry_without_upload', async () => {
+  // Arrange
+  const wrapper = await mountAudio()
+  const file = new File([JSON.stringify(buildAudioScoreFixture())], 'score.json')
+  // Act & Assert
+  const input = wrapper.get('input[accept*=json]')
+  Object.defineProperty(input.element, 'files', { value: [new File(['broken'], 'broken.json')] })
+  await input.trigger('change')
+  expect(wrapper.get('[aria-label=Import]').attributes('aria-busy')).toBe('true')
+  await flushPromises()
+  expect(wrapper.get('[role=alert]').text()).toContain('Couldn’t import this file. Choose a file exported from Scores.')
+  await wrapper.get('.drop-zone').trigger('drop', { dataTransfer: { files: [file] } })
+  await flushPromises()
+  expect(wrapper.get('[role=alert]').text()).toContain('Choose a file exported from Scores.')
+  expect(wrapper.text()).not.toContain('JSON')
+  expect(await store.list()).toEqual([])
+  expect(fetchMock).not.toHaveBeenCalled()
+  wrapper.unmount()
+})
+
+function buildImportFile(): File {
+  const source = buildAudioScoreFixture()
+  source.referenceAudio!.src = 'data:audio/flac;base64,' + readPianoFlac().toString('base64')
+  const data = { schemaVersion: 1, title: 'Copy', source, edits: {}, draft: null, view: { transposeOffset: 0 } }
+  vi.stubGlobal('OfflineAudioContext', class { async decodeAudioData() { return { duration: 28 } } })
+  return new File([JSON.stringify(data)], 'Copy.score.json')
+}
+
+test('test_AudioScoreWorkspace_when_import_finishes_during_previous_thumbnail_then_draws_both', async () => {
+  // Arrange
+  await storeScore()
+  const first = Promise.withResolvers<Blob>()
+  vi.mocked(renderScoreThumbnail).mockReturnValueOnce(first.promise)
+  const wrapper = await mountAudio()
+
+  // Act
+  await wrapper.get('.score-shelf').trigger('drop', { dataTransfer: { files: [buildImportFile()] } })
+  await flushPromises()
+  await wrapper.get('.transfer-dialog .primary').trigger('click')
+  await flushPromises()
+  first.resolve(new Blob(['png']))
+  await flushPromises()
+
+  // Assert
+  expect(wrapper.findAll('.sheet img')).toHaveLength(2)
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_storage_is_full_then_keeps_shelf_and_accepts_same_file_again', async () => {
+  // Arrange
+  await storeScore()
+  const wrapper = await mountAudio()
+  const file = buildImportFile()
+  const mock_create = vi.spyOn(store, 'createMany').mockRejectedValueOnce(new DOMException('Full', 'QuotaExceededError'))
+  const drop = () => wrapper.get('.score-shelf').trigger('drop', { dataTransfer: { files: [file] } })
+  // Act & Assert
+  await drop()
+  await flushPromises()
+  expect(wrapper.get('.transfer-dialog h2').text()).toBe('Import “Copy”?')
+  await wrapper.get('.transfer-dialog .cancel').trigger('click')
+  expect(mock_create).not.toHaveBeenCalled()
+  await drop()
+  await flushPromises()
+  await wrapper.get('.transfer-dialog .primary').trigger('click')
+  await flushPromises()
+  expect(wrapper.get('[role=alert]').text()).toContain('Storage is full')
+  expect(await store.list()).toHaveLength(1)
+  await drop()
+  await flushPromises()
+  await wrapper.get('.transfer-dialog .primary').trigger('click')
+  await flushPromises()
+  expect(mock_create).toHaveBeenCalledTimes(2)
+  expect(wrapper.findAll('.tile .title').map(tile => tile.text())).toEqual(['Copy', '楓'])
+  expect(window.location.search).toBe('')
+  expect(fetchMock).not.toHaveBeenCalled()
   wrapper.unmount()
 })

@@ -46,6 +46,7 @@ test('test_ScoreShelf_when_tile_opened_or_file_chosen_from_new_score_then_emits_
   const wrapper = await mountShelf([buildSummary('楓')])
   const firstCell = wrapper.get('.grid > li')
   expect(firstCell.text()).toBe('New Score')
+  expect(firstCell.get('input').attributes('accept')).toBe('.wav,audio/wav')
   const input = firstCell.get('input[type=file]')
   const file = new File(['RIFF'], '新歌.wav')
   Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
@@ -118,10 +119,10 @@ test('test_ScoreShelf_when_name_blank_or_unchanged_then_does_not_rename', async 
   expect(wrapper.emitted('rename')).toBeUndefined()
 })
 
-test('test_ScoreShelf_when_one_file_dropped_then_emits_choose_file', async () => {
+test.each(['新歌.wav', '新歌.mp3'])('test_ScoreShelf_when_one_file_dropped_then_emits_choose_file (%s)', async name => {
   // Arrange
   const wrapper = await mountShelf([buildSummary('楓')])
-  const file = new File(['RIFF'], '新歌.wav')
+  const file = new File(['RIFF'], name)
 
   // Act
   await wrapper.get('.score-shelf').trigger('drop', { dataTransfer: { files: [file] } })
@@ -140,9 +141,50 @@ test('test_ScoreShelf_when_transcribing_then_shows_card_after_new_score_and_bloc
   await wrapper.get('.score-shelf').trigger('drop', { dataTransfer: { files: [new File(['RIFF'], '新歌.wav')] } })
 
   // Assert
+  expect(cells[0]!.text()).toBe('New Score')
   expect(cells[1]!.text()).toContain('楓')
   expect(cells[1]!.text()).toContain('Separating piano')
   expect(wrapper.emitted('showTranscription')).toHaveLength(1)
+  expect(wrapper.get('[aria-label=Import]').attributes('disabled')).toBeDefined()
   expect(cells[0]!.get('input[type=file]').attributes('disabled')).toBeDefined()
   expect(wrapper.emitted('chooseFile')).toBeUndefined()
+})
+
+test('test_ScoreShelf_when_json_selected_or_dropped_then_forwards_same_file', async () => {
+  // Arrange
+  const wrapper = await mountSuspended(ScoreShelf, { props: { scores: [], persistent: true } })
+  const file = new File(['{}'], '楓.score.json')
+  const input = wrapper.get('input[type=file]')
+  // Act
+  Object.defineProperty(input.element, 'files', { value: [file] })
+  await input.trigger('change')
+  await wrapper.get('.score-shelf').trigger('drop', { dataTransfer: { files: [file] } })
+  // Assert
+  expect(input.attributes('accept')).toContain('.json')
+  expect(wrapper.emitted('importFile')).toEqual([[file], [file]])
+  wrapper.unmount()
+})
+
+test('test_ScoreShelf_when_empty_then_only_import_is_available', async () => {
+  // Act
+  const wrapper = await mountShelf([])
+  // Assert
+  expect(wrapper.get('[aria-label="Import"]').attributes('title')).toBe('Import')
+  expect(wrapper.find('[aria-label="Export"]').exists()).toBe(false)
+  expect(wrapper.find('.grid').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('JSON')
+  wrapper.unmount()
+})
+
+test('test_ScoreShelf_when_card_export_opens_then_offers_both_formats_without_opening_score', async () => {
+  // Arrange
+  const wrapper = await mountShelf([buildSummary('楓')])
+  const button = wrapper.get('[aria-label="Export 楓"]')
+  // Act & Assert
+  await button.trigger('click')
+  expect(wrapper.findAll('[role=menuitem]').map(item => item.text())).toEqual(['PDF', 'Score'])
+  await wrapper.get('[role=menu]').trigger('keydown', { key: 'Escape' })
+  expect(button.attributes('aria-expanded')).toBe('false')
+  expect(wrapper.emitted('open')).toBeUndefined()
+  wrapper.unmount()
 })

@@ -67,7 +67,7 @@ const ScoreStaffSchema = z.object({
   message: 'Staff id and clef must match',
 })
 
-const ScoreMeasureSchema = z.object({
+export const ScoreMeasureSchema = z.object({
   sectionId: z.string().min(1),
   sectionLabel: z.string().min(1),
   index: z.number().int().positive(),
@@ -113,7 +113,7 @@ const ReferenceAudioSchema = z.object({
   beatSeconds: z.array(z.number()).min(1),
 })
 
-const ViewerScoreDataSchema = z.object({
+export const ViewerScoreDataSchema = z.object({
   title: z.string().trim().min(1),
   tempo: z.number().int().positive(),
   version: z.object({

@@ -1,8 +1,10 @@
+import { analyzeScore, transposeVersion } from '~/shared/arrangement/transpose'
 import type { AudioScoreJob } from '~/shared/audio-transcription/job'
 import {
-  createScoreDocument, mergeEdits, type ScoreEdits, ScoreStorageError, toScoreData, toScoreStorageError,
-  type OpenedScoreDocument, type ScoreDocumentSummary,
+  applyScoreEdits, createScoreDocument, mergeEdits, ScoreStorageError, toScoreData, toScoreStorageError,
+  type CreateScoreDocumentInput, type OpenedScoreDocument, type ScoreDocumentSummary, type ScoreEdits, type ScoreView,
 } from '~/shared/score-library/scoreDocument'
+import { exportScoreFile, exportLibraryFile, type ExportScore, type ScoreWithAudio } from '~/shared/score-library/scoreFile'
 import { writeScoreIdToUrl } from '~/shared/ui/scoreUrl'
 import type { ViewerScoreData } from '~/tools/audio-score-viewer/viewerData'
 
@@ -17,7 +19,7 @@ export function useScoreLibrary() {
   const opened = shallowRef<OpenedScore | null>(null)
   const persistent = ref(true)
   let audioUrl: string | undefined
-  let drawingPreviews = false
+  const pendingPreviews = new Set<string>()
 
   async function refresh(): Promise<void> {
     const store = await useScoreDocumentStore()
@@ -26,18 +28,26 @@ export function useScoreLibrary() {
     void drawMissingPreviews()
   }
 
-  /** Previews are drawn after the score opens, so leaving early can leave one missing; draw it on the shelf. */
+  // A second import can add scores while the first batch is still drawing.
   async function drawMissingPreviews(): Promise<void> {
-    if (drawingPreviews) return
-    drawingPreviews = true
+    const drawing = pendingPreviews.size > 0
+    for (const score of scores.value) {
+      if (!score.thumbnail) pendingPreviews.add(score.id)
+    }
+    if (drawing || !pendingPreviews.size) return
+
     const store = await useScoreDocumentStore()
     let drawn = false
-    for (const score of scores.value.filter(score => !score.thumbnail)) {
-      const found = await store.get(score.id)
-      if (found) drawn = await refreshThumbnail(score.id, toScoreData(found)) || drawn
+    try {
+      for (const id of pendingPreviews) {
+        const found = await store.get(id)
+        if (found && !found.document.thumbnail) drawn = await refreshThumbnail(id, toScoreData(found)) || drawn
+        pendingPreviews.delete(id)
+      }
+    } finally {
+      pendingPreviews.clear()
     }
     if (drawn) scores.value = await store.list()
-    drawingPreviews = false
   }
 
   async function open(id: string): Promise<boolean> {
@@ -62,6 +72,64 @@ export function useScoreLibrary() {
     scores.value = await store.list()
     void redrawThumbnail(document.id)
     void deleteServerJob(job.id)
+  }
+
+  async function importScores(batch: CreateScoreDocumentInput[]): Promise<void> {
+    const store = await useScoreDocumentStore()
+    // The shelf sorts by update time. Distinguish songs even within a single millisecond.
+    const now = Date.now()
+    const copies = batch.map((input, index) => {
+      const time = new Date(now - index).toISOString()
+      return { ...input, document: { ...input.document, createdAt: time, updatedAt: time } }
+    })
+    await store.createMany(copies).catch(cause => {
+      const error = toScoreStorageError(cause)
+      throw error instanceof ScoreStorageError ? error : new Error('Could not save the scores in this browser.')
+    })
+    await refresh()
+  }
+
+  async function loadScore(id: string): Promise<OpenedScoreDocument> {
+    const score = await (await useScoreDocumentStore()).get(id)
+    if (!score) throw new Error('Score not found. Reload Scores and try again.')
+    return score
+  }
+
+  async function collectScore(id: string, editor?: { draft: ScoreEdits | null, view: ScoreView, revision: number }): Promise<ScoreWithAudio> {
+    const { source, document } = await loadScore(id)
+    if (editor && document.revision !== editor.revision) throw new ScoreStorageError(CONFLICT_MESSAGE)
+    const audio = await (await useScoreDocumentStore()).getAudio(id)
+    return { source, document: { ...document, ...editor }, audio }
+  }
+
+  const exportScore: ExportScore = async (draft, view) => {
+    const { id, revision } = requireOpened().document
+    const score = await collectScore(id, { draft, view, revision })
+    download(await exportScoreFile(score))
+  }
+
+  async function exportLibrary(entries: ScoreDocumentSummary[]): Promise<void> {
+    download(await exportLibraryFile(entries, entry => collectScore(entry.id)))
+  }
+
+  async function exportCard(id: string, format: 'pdf' | 'score'): Promise<void> {
+    if (import.meta.server) return
+    if (format === 'score') return download(await exportScoreFile(await collectScore(id)))
+    const found = await loadScore(id)
+    const { draft, edits, view } = found.document
+    const data = applyScoreEdits(toScoreData(found), draft ?? {})
+    const key = analyzeScore(found.source.version, draft?.keySignature ?? edits.keySignature)
+    const version = transposeVersion(data.version, view.transposeOffset, key)
+    const { exportScoreAsPdf } = await import('~/shared/ui/scorePdf')
+    await exportScoreAsPdf({ scoreTitle: data.title, tempo: data.tempo, version })
+  }
+
+  function download(file: File): void {
+    const link = document.createElement('a')
+    link.download = file.name
+    link.href = URL.createObjectURL(file)
+    link.click()
+    requestAnimationFrame(() => URL.revokeObjectURL(link.href))
   }
 
   function close(): void {
@@ -121,7 +189,10 @@ export function useScoreLibrary() {
 
   onBeforeUnmount(releaseAudio)
 
-  return { scores, opened, persistent, refresh, open, createFromJob, close, remove, rename, saveScore, saveDraft, saveTransposeOffset }
+  return {
+    scores, opened, persistent, refresh, open, close, remove, rename, createFromJob,
+    importScores, exportScore, exportCard, exportLibrary, saveScore, saveDraft, saveTransposeOffset,
+  }
 
   function show(found: OpenedScoreDocument, audio: Blob | null): void {
     releaseAudio()

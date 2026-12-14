@@ -8,7 +8,7 @@ import upload from '../../../server/api/audio-scores/index.post'
 import status from '../../../server/api/audio-scores/[id].get'
 import audio from '../../../server/api/audio-scores/[id]/audio'
 import { createAudioScoreJobs } from '../../../server/services/audioScoreJobs'
-import { buildAudioScoreFixture, buildAudioWavFixture } from '../../fixtures/audioScore'
+import { buildAudioScoreFixture, buildAudioWavFixture, readPianoFlac } from '../../fixtures/audioScore'
 
 let server: Server | undefined
 let root: string | undefined
@@ -24,10 +24,11 @@ test('test_audioScoreApi_when_wav_uploaded_then_polls_result_and_serves_seekable
   // Arrange: real route handlers and filesystem, isolated model worker.
   root = await mkdtemp(join(tmpdir(), 'audio-api-test-'))
   const wav = buildAudioWavFixture(1)
+  const flac = readPianoFlac()
   globals.audioScoreJobs = createAudioScoreJobs({ root, worker: async ({ outputDirectory }) => {
     await mkdir(outputDirectory, { recursive: true })
     await writeFile(join(outputDirectory, 'score.json'), JSON.stringify(buildAudioScoreFixture()))
-    await writeFile(join(outputDirectory, 'piano.wav'), wav)
+    await writeFile(join(outputDirectory, 'piano.flac'), flac)
   } })
   const router = createRouter().post('/api/audio-scores', upload).get('/api/audio-scores/:id', status).get('/api/audio-scores/:id/audio', audio)
   server = createServer(toNodeListener(createApp().use(router)))
@@ -41,8 +42,9 @@ test('test_audioScoreApi_when_wav_uploaded_then_polls_result_and_serves_seekable
   await vi.waitFor(async () => expect((await (await fetch(`${origin}/api/audio-scores/${job.id}`)).json()).status).toBe('succeeded'))
   const part = await fetch(`${origin}/api/audio-scores/${job.id}/audio`, { headers: { Range: 'bytes=1000-1999' } })
   expect(part.status).toBe(206)
-  expect(part.headers.get('content-range')).toBe(`bytes 1000-1999/${wav.length}`)
-  expect(Buffer.from(await part.arrayBuffer())).toEqual(wav.subarray(1000, 2000))
+  expect(part.headers.get('content-type')).toBe('audio/flac')
+  expect(part.headers.get('content-range')).toBe(`bytes 1000-1999/${flac.length}`)
+  expect(Buffer.from(await part.arrayBuffer())).toEqual(flac.subarray(1000, 2000))
   const unknown = await fetch(`${origin}/api/audio-scores/unknown/audio`)
   expect(unknown.status).toBe(404)
 })

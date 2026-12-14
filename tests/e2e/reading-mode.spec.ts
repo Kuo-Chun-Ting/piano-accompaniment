@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { buildAudioScoreFixture, buildAudioWavFixture } from '../fixtures/audioScore'
+import { buildAudioScoreFixture, readPianoFlac } from '../fixtures/audioScore'
 
 async function openScore(page: Page, measures = 12, lyric?: string) {
   const result = buildAudioScoreFixture()
@@ -7,7 +7,7 @@ async function openScore(page: Page, measures = 12, lyric?: string) {
   result.version.measures = Array.from({ length: measures }, (_, index) => ({
     ...measure!, index: index + 1, ...(lyric ? { lyrics: [{ startBeat: 1, text: lyric }] } : {}),
   }))
-  await page.route('**/piano.wav', route => route.fulfill({ contentType: 'audio/wav', body: buildAudioWavFixture(1) }))
+  await page.route('**/piano.flac', route => route.fulfill({ contentType: 'audio/flac', body: readPianoFlac() }))
   await page.route('**/api/audio-scores/reading', route => route.fulfill({ json: { id: 'reading', status: 'succeeded', title: result.title, result } }))
   await page.goto('/?score=reading')
   await expect(page.locator('.score-system[data-layout-ready=true]').first()).toBeVisible()

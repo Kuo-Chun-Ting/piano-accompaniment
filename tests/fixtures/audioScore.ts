@@ -1,4 +1,10 @@
+import { readFileSync } from 'node:fs'
 import type { ViewerScoreData } from '../../tools/audio-score-viewer/viewerData'
+
+// A short tone every second for 28 seconds. Keep the encoded fixture so CI needs no ffmpeg.
+export function readPianoFlac(): Buffer {
+  return readFileSync('tests/fixtures/audio/piano.flac')
+}
 
 export function buildAudioScoreFixture(): ViewerScoreData {
   return {
@@ -12,7 +18,7 @@ export function buildAudioScoreFixture(): ViewerScoreData {
         })),
       })),
     },
-    referenceAudio: { src: 'piano.wav', sourceBpm: 120, scoreStartSeconds: 2, beatSeconds: Array.from({ length: 49 }, (_, i) => 2 + i * .5) },
+    referenceAudio: { src: 'piano.flac', sourceBpm: 120, scoreStartSeconds: 2, beatSeconds: Array.from({ length: 49 }, (_, i) => 2 + i * .5) },
   }
 }
 

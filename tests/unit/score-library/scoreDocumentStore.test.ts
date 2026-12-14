@@ -221,3 +221,22 @@ test('test_create_when_a_write_fails_then_rejects_with_its_error (indexeddb)', a
   // Assert
   await expect(result).rejects.toMatchObject({ name: 'ConstraintError' })
 })
+
+test.each(stores)('test_createMany_when_second_id_exists_then_rolls_back_and_allows_retry (%s)', async (_, factory) => {
+  // Arrange
+  const store = await createStoreWithScore(factory)
+  const input = (id: string) => ({
+    document: createScoreDocument({ id, title: '楓', now: new Date() }),
+    source: buildAudioScoreFixture(), audio: new Blob(['copy']),
+  })
+
+  // Act & Assert
+  await expect(store.createMany([input('copy'), input('score-1')])).rejects.toThrow()
+  expect(await store.get('copy')).toBeNull()
+  expect(await store.getAudio('copy')).toBeNull()
+  expect((await store.list()).map(score => score.id)).toEqual(['score-1'])
+  await store.createMany([input('copy'), input('another')])
+  await store.rename('copy', 'changed')
+  expect((await store.get('another'))?.document.title).toBe('楓')
+  expect(await store.list()).toHaveLength(3)
+})

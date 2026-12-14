@@ -41,6 +41,8 @@ export interface ScoreDocumentStore {
   get(id: string): Promise<OpenedScoreDocument | null>
   /** Keeps a score already stored under the same id, such as one another tab created and edited first. */
   create(input: CreateScoreDocumentInput): Promise<void>
+  /** Reject the entire import on any failure, including duplicate ids. */
+  createMany(inputs: CreateScoreDocumentInput[]): Promise<void>
   /** Skipped when the score was saved after this draft's revision, so a stale draft cannot return after reload. */
   saveDraft(id: string, draft: ScoreEdits | null, expectedRevision: number): Promise<void>
   saveView(id: string, view: ScoreView): Promise<void>

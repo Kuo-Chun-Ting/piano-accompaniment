@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { buildAudioScoreFixture, buildAudioWavFixture } from '../fixtures/audioScore'
+import { buildAudioScoreFixture, buildAudioWavFixture, readPianoFlac } from '../fixtures/audioScore'
 import { pitchReviewCase } from '../fixtures/scoreReview'
 import { reviewTranscription } from '../../shared/audio-transcription/scoreReview'
 
@@ -17,7 +17,7 @@ function buildEditorScore(): ReturnType<typeof buildAudioScoreFixture> {
 async function openEditor(page: Page, result = buildEditorScore()): Promise<void> {
   const mock_sample = buildAudioWavFixture(1)
   await page.route('https://cdn.jsdelivr.net/**/*.mp3', route => route.fulfill({ contentType: 'audio/wav', body: mock_sample }))
-  await page.route('**/piano.wav', route => route.fulfill({ contentType: 'audio/wav', body: buildAudioWavFixture(1) }))
+  await page.route('**/piano.flac', route => route.fulfill({ contentType: 'audio/flac', body: readPianoFlac() }))
   await page.route('**/api/audio-scores/edit', route => route.fulfill({ json: { id: 'edit', status: 'succeeded', result, title: result.title } }))
   await page.goto('/?score=edit')
   await page.getByRole('button', { name: 'Edit score' }).click()
@@ -91,7 +91,8 @@ test('test_scoreEditor_when_markings_edited_then_validates_chords_and_restores_s
   await expect(end).toContainText('F#m7b5/C#')
   expect(await end.evaluate(group => group.getBoundingClientRect().right <= group.closest('svg')!.getBoundingClientRect().right + 1)).toBe(true)
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export score as PDF' }).click()
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'PDF' }).click()
   expect((await download).suggestedFilename()).toBe('Evening - Piano accompaniment.pdf')
   await page.getByRole('button', { name: 'Scores', exact: true }).click()
   await expect(page.getByText('Evening', { exact: true })).toBeVisible()
