@@ -1511,9 +1511,15 @@
       </tr>
       <tr>
         <td class="type">Component</td><td class="file"><code>tests/component/AudioScoreWorkspace.test.ts</code></td>
+        <td class="scope">等待轉譜服務啟動</td><td class="count">2</td>
+        <td class="function"><code>test_AudioScoreWorkspace_when_startup_is_slow_then_shows_elapsed_time_and_hint_until_upload</code><br><code>test_AudioScoreWorkspace_when_wait_cancelled_then_restarts_clock_and_hides_hint_on_retry</code></td>
+        <td class="io">等待 10 秒、收起再開、上傳、取消重試、空書架。</td><td class="io">顯示已等待分秒，滿 10 秒才說明預估啟動時間和休眠原因。收起後繼續計時，開始上傳或取消後隱藏，重試歸零。</td>
+      </tr>
+      <tr>
+        <td class="type">Component</td><td class="file"><code>tests/component/AudioScoreWorkspace.test.ts</code></td>
         <td class="scope">服務啟動與書籤恢復</td><td class="count">8</td>
         <td class="function"><code>test_AudioScoreWorkspace_when_bookmark_missing_then_only_restores_tracked_job_%s</code><br><code>test_AudioScoreWorkspace_when_starting_then_can_minimize_and_cancel_without_upload</code><br><code>test_AudioScoreWorkspace_when_retry_cancelled_then_ignores_late_result_and_never_deletes_previous_job</code><br><code>test_AudioScoreWorkspace_when_ready_%s_then_keeps_file_for_manual_retry</code><br><code>test_AudioScoreWorkspace_when_unmounted_while_waiting_then_aborts_before_upload</code></td>
-        <td class="io">失效書籤、另一筆工作、收起、取消、重試、逾時、斷線、無效回應和離頁。</td><td class="io">只恢復本分頁的工作。等待期間可收起或取消，保留檔案，遲到的回應不觸發上傳。</td>
+        <td class="io">失效書籤、另一筆工作、收起、取消、重試、逾時、斷線、無效回應和離頁。</td><td class="io">只恢復本分頁的工作。等待期間可收起或取消，保留檔案，遲到的回應不觸發上傳。連線失敗時清除計時與等待提示，顯示重試訊息。</td>
       </tr>
       <tr>
         <td class="type">E2E</td><td class="file"><code>tests/static/separation.spec.ts</code></td>

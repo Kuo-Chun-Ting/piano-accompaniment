@@ -78,7 +78,7 @@ export function useAudioScoreWorkspace() {
       })
       if (controller.signal.aborted || response?.ready !== true) throw new Error('Service unavailable')
     } catch {
-      if (request === controller && !disposed) error.value = 'Service unavailable. Try again.'
+      if (request === controller && !disposed) error.value = "Couldn't connect to the transcription service. Please try again."
       return
     } finally {
       clearTimeout(timeout)

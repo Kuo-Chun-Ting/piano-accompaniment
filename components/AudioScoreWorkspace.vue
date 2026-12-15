@@ -3,6 +3,7 @@ import ProductIcon from './ProductIcon.vue'
 import StudioSurface from './StudioSurface.vue'
 import { AUDIO_SCORE_PHASES, audioScorePhase, audioScoreStageLabel } from '~/shared/audio-transcription/job'
 import { ScoreStorageError } from '~/shared/score-library/scoreDocument'
+import { formatElapsedTime } from '~/shared/ui/elapsedTime'
 import { readScoreIdFromUrl, writeScoreIdToUrl } from '~/shared/ui/scoreUrl'
 const emit = defineEmits<{ busy: [value: boolean]; result: [value: boolean] }>()
 const {
@@ -31,6 +32,16 @@ const needsFile = computed(() => Boolean(job.value && !file.value && !locked.val
 const stage = computed(() => uploading.value ? 'uploading' : job.value?.stage ?? '')
 const phase = computed(() => audioScorePhase(stage.value))
 const advancing = computed(() => locked.value && !cancelling.value && !reconnecting.value)
+const waitSeconds = ref(0)
+watch(starting, (waiting, _, onCleanup) => {
+  waitSeconds.value = 0
+  if (!waiting) return
+  const startedAt = performance.now()
+  const timer = setInterval(() => {
+    waitSeconds.value = Math.floor((performance.now() - startedAt) / 1000)
+  }, 1000)
+  onCleanup(() => clearInterval(timer))
+})
 const statusText = computed(() => {
   if (starting.value) return 'Starting transcription service…'
   if (saving.value) return 'Saving…'
@@ -200,12 +211,16 @@ function onDragLeave(event: DragEvent): void {
             <div class="actions">
               <template v-if="locked">
                 <p role="status" aria-live="polite" class="stage">{{ statusText }}</p>
+                <span v-if="starting" role="timer" aria-label="Time waiting for transcription service" class="wait-time">{{ formatElapsedTime(waitSeconds) }}</span>
                 <button v-if="reconnecting && !cancelling" class="secondary" @click="reconnect">Reconnect</button>
                 <button v-if="!uploading && !saving" class="secondary" :disabled="cancelling" @click="cancel">Cancel</button>
               </template>
               <button v-else-if="needsFile" class="primary" data-test="start-transcription" @click="fileInput?.click()">Choose file again</button>
               <button v-else class="primary" :disabled="!file || importing" data-test="start-transcription" @click="start">{{ job?.status === 'failed' ? 'Retry' : 'Transcribe' }}</button>
             </div>
+            <p v-if="starting && waitSeconds >= 10" class="wait-hint" aria-live="polite">
+              <strong>The server may take 2–3 minutes to wake up.</strong> It sleeps when inactive to stay on Azure’s free tier.
+            </p>
             <p v-if="needsFile" class="file-notice">Select the WAV file again to continue.</p>
             <p v-if="error" role="alert" class="error">{{ error }}</p>
           </footer>
@@ -266,6 +281,9 @@ label:has(input:focus-visible), button:focus-visible { outline: 2px solid var(--
 .primary:disabled { background: var(--fill); color: var(--label-3); }
 button:disabled, input:disabled, .disabled .file-picker { cursor: default; }
 .stage { color: var(--label-2); font-size: 13px; line-height: 1.4; margin: 0 auto 0 0; }
+.wait-time { color: var(--label-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.wait-hint { color: var(--label-2); font-size: 12px; line-height: 1.5; margin: 4px 0 0; text-wrap: pretty; }
+.wait-hint strong { display: block; font-weight: 600; }
 .phase-progress { display: flex; width: 100%; gap: 5px; list-style: none; padding: 0; margin: 0; }
 .phase-progress li { flex: 1; height: 4px; border-radius: 2px; background: var(--fill-2); }
 .phase-progress .complete { background: var(--accent); }

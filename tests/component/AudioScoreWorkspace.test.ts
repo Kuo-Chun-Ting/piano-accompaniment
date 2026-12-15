@@ -951,6 +951,64 @@ test('test_AudioScoreWorkspace_when_starting_then_can_minimize_and_cancel_withou
   wrapper.unmount()
 })
 
+test('test_AudioScoreWorkspace_when_startup_is_slow_then_shows_elapsed_time_and_hint_until_upload', async () => {
+  // Arrange
+  await storeScore()
+  const wrapper = await mountAudio()
+  const stub_ready = Promise.withResolvers<{ ready: boolean }>()
+  fetchMock.mockReturnValueOnce(stub_ready.promise).mockReturnValueOnce(new Promise(() => {}))
+  vi.useFakeTimers()
+  try {
+    await chooseFile(wrapper, 'song.wav')
+    await wrapper.get('[data-test=start-transcription]').trigger('click')
+
+    // Act & Assert
+    expect(wrapper.get('[role=timer]').text()).toBe('00:00')
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(wrapper.text()).not.toContain('2–3 minutes')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(wrapper.get('[role=timer]').text()).toBe('00:10')
+    expect(wrapper.get('.wait-hint').text()).toBe('The server may take 2–3 minutes to wake up. It sleeps when inactive to stay on Azure’s free tier.')
+    await wrapper.get('[aria-label=Close]').trigger('click')
+    await vi.advanceTimersByTimeAsync(55_000)
+    await wrapper.get('.transcription-tile button').trigger('click')
+    expect(wrapper.get('[role=timer]').text()).toBe('01:05')
+
+    stub_ready.resolve({ ready: true })
+    await flushPromises()
+    expect(wrapper.get('[role=status]').text()).toContain('Uploading')
+    expect(wrapper.find('[role=timer]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('2–3 minutes')
+  } finally {
+    wrapper.unmount()
+    vi.useRealTimers()
+  }
+})
+
+test('test_AudioScoreWorkspace_when_wait_cancelled_then_restarts_clock_and_hides_hint_on_retry', async () => {
+  // Arrange
+  const wrapper = await mountAudio()
+  fetchMock.mockImplementation(() => new Promise(() => {}))
+  vi.useFakeTimers()
+  try {
+    await chooseFile(wrapper, 'song.wav')
+    const start = () => wrapper.get('[data-test=start-transcription]').trigger('click')
+
+    // Act & Assert
+    await start()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(wrapper.text()).toContain('It sleeps when inactive to stay on Azure’s free tier.')
+    await wrapper.get('.import-footer .secondary').trigger('click')
+    expect(wrapper.find('[role=timer]').exists()).toBe(false)
+    await start()
+    expect(wrapper.get('[role=timer]').text()).toBe('00:00')
+    expect(wrapper.text()).not.toContain('2–3 minutes')
+  } finally {
+    wrapper.unmount()
+    vi.useRealTimers()
+  }
+})
+
 test('test_AudioScoreWorkspace_when_retry_cancelled_then_ignores_late_result_and_never_deletes_previous_job', async () => {
   // Arrange
   const pending = Promise.withResolvers<{ ready: boolean }>()
@@ -998,7 +1056,9 @@ test.each(['invalid', 'offline', 'timeout'])('test_AudioScoreWorkspace_when_read
 
     // Assert
     expect(fetchMock).toHaveBeenCalledOnce()
-    expect(wrapper.get('[role=alert]').text()).toBe('Service unavailable. Try again.')
+    expect(wrapper.get('[role=alert]').text()).toBe("Couldn't connect to the transcription service. Please try again.")
+    expect(wrapper.find('[role=timer]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('2–3 minutes')
     expect(wrapper.get('.file-info').text()).toContain('song.wav')
     expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeUndefined()
   } finally {
