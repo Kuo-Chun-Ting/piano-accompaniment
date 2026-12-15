@@ -1513,7 +1513,13 @@
         <td class="type">Component</td><td class="file"><code>tests/component/AudioScoreWorkspace.test.ts</code></td>
         <td class="scope">等待轉譜服務啟動</td><td class="count">2</td>
         <td class="function"><code>test_AudioScoreWorkspace_when_startup_is_slow_then_shows_elapsed_time_and_hint_until_upload</code><br><code>test_AudioScoreWorkspace_when_wait_cancelled_then_restarts_clock_and_hides_hint_on_retry</code></td>
-        <td class="io">等待 10 秒、收起再開、上傳、取消重試、空書架。</td><td class="io">顯示已等待分秒，滿 10 秒才說明預估啟動時間和休眠原因。收起後繼續計時，開始上傳或取消後隱藏，重試歸零。</td>
+        <td class="io">等待 999 毫秒及 1 秒、收起再開、上傳、取消重試、空書架。</td><td class="io">顯示已等待分秒，滿 1 秒才說明預估啟動時間和休眠原因。收起後繼續計時，開始上傳或取消後隱藏，重試歸零。</td>
+      </tr>
+      <tr>
+        <td class="type">E2E</td><td class="file"><code>tests/e2e/audio-studio.spec.ts</code></td>
+        <td class="scope">手機版轉譜等待提示</td><td class="count">1</td>
+        <td class="function"><code>test_audio_studio_when_waiting_on_mobile_then_shows_full_startup_hint_and_controls</code></td>
+        <td class="io">在 390px 和 320px 寬的畫面等待服務啟動。</td><td class="io">狀態、計時器、取消按鈕和兩句說明完整顯示，取消後提示消失。</td>
       </tr>
       <tr>
         <td class="type">Component</td><td class="file"><code>tests/component/AudioScoreWorkspace.test.ts</code></td>

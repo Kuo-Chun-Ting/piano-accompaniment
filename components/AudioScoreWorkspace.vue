@@ -218,7 +218,7 @@ function onDragLeave(event: DragEvent): void {
               <button v-else-if="needsFile" class="primary" data-test="start-transcription" @click="fileInput?.click()">Choose file again</button>
               <button v-else class="primary" :disabled="!file || importing" data-test="start-transcription" @click="start">{{ job?.status === 'failed' ? 'Retry' : 'Transcribe' }}</button>
             </div>
-            <p v-if="starting && waitSeconds >= 10" class="wait-hint" aria-live="polite">
+            <p v-if="starting && waitSeconds >= 1" class="wait-hint" aria-live="polite">
               <strong>The server may take 2–3 minutes to wake up.</strong> It sleeps when inactive to stay on Azure’s free tier.
             </p>
             <p v-if="needsFile" class="file-notice">Select the WAV file again to continue.</p>

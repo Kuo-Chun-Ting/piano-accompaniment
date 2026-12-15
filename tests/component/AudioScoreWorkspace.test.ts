@@ -964,13 +964,13 @@ test('test_AudioScoreWorkspace_when_startup_is_slow_then_shows_elapsed_time_and_
 
     // Act & Assert
     expect(wrapper.get('[role=timer]').text()).toBe('00:00')
-    await vi.advanceTimersByTimeAsync(9_999)
+    await vi.advanceTimersByTimeAsync(999)
     expect(wrapper.text()).not.toContain('2–3 minutes')
     await vi.advanceTimersByTimeAsync(1)
-    expect(wrapper.get('[role=timer]').text()).toBe('00:10')
+    expect(wrapper.get('[role=timer]').text()).toBe('00:01')
     expect(wrapper.get('.wait-hint').text()).toBe('The server may take 2–3 minutes to wake up. It sleeps when inactive to stay on Azure’s free tier.')
     await wrapper.get('[aria-label=Close]').trigger('click')
-    await vi.advanceTimersByTimeAsync(55_000)
+    await vi.advanceTimersByTimeAsync(64_000)
     await wrapper.get('.transcription-tile button').trigger('click')
     expect(wrapper.get('[role=timer]').text()).toBe('01:05')
 
@@ -996,7 +996,7 @@ test('test_AudioScoreWorkspace_when_wait_cancelled_then_restarts_clock_and_hides
 
     // Act & Assert
     await start()
-    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.advanceTimersByTimeAsync(1_000)
     expect(wrapper.text()).toContain('It sleeps when inactive to stay on Azure’s free tier.')
     await wrapper.get('.import-footer .secondary').trigger('click')
     expect(wrapper.find('[role=timer]').exists()).toBe(false)

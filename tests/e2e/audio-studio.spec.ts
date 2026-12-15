@@ -85,6 +85,33 @@ test('test_audio_studio_when_file_selected_then_previews_locally_and_clears_with
   await expect(create).toBeEnabled()
 })
 
+test('test_audio_studio_when_waiting_on_mobile_then_shows_full_startup_hint_and_controls', async ({ page }, testInfo) => {
+  // Hold the readiness request until the user cancels.
+  await page.route('**/api/ready', () => {})
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await page.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
+  await page.getByLabel('Audio file', { exact: true }).setInputFiles({
+    name: '楓.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(8),
+  })
+  await page.getByRole('button', { name: 'Transcribe', exact: true }).click()
+
+  const hint = page.locator('.wait-hint')
+  const cancel = page.getByRole('button', { name: 'Cancel', exact: true })
+  await expect(hint).toContainText('2–3 minutes')
+  await expect(hint).toContainText('Azure’s free tier')
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 640 })
+    for (const item of [page.getByRole('status'), page.getByRole('timer'), cancel, hint]) {
+      await expect(item).toBeInViewport({ ratio: 1 })
+      expect(await item.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
+    }
+    await page.screenshot({ path: testInfo.outputPath(`startup-${width}.png`) })
+  }
+  await cancel.click()
+  await expect(hint).toBeHidden()
+})
+
 test('test_audio_studio_when_phases_advance_then_updates_segments_without_moving_preview', async ({ page }, testInfo) => {
   // Arrange
   let stage = 'separate-piano'

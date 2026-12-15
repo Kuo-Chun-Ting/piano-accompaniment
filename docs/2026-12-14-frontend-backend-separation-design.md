@@ -74,7 +74,7 @@ flowchart TB
 
 1. 選檔、拖放、WAV 試聽和樂譜 JSON 匯入維持本機處理。按下 `Transcribe` 或 `Retry` 後，沿用檔案檢查，先送一次 `GET /api/ready`，不含檔名或音訊。新增的路由回應 `200 {"ready":true}` 並設 `Cache-Control: no-store`。此時模型已準備好，是否有空位仍由上傳時判斷。
 2. 等待是本分頁的前端狀態，納入 `busy` 和 `locked`。沿用 `role="status"` 顯示「Starting transcription service…」，按 × 只收起，書架上的工作卡顯示相同狀態。沿用[書架](../components/ScoreShelf.vue)的鎖定規則，暫停 New Score、Import 和拖放，仍可開啟已存的譜。送出 WAV 才開始顯示既有的[五階段進度](../shared/audio-transcription/job.ts)。跨分頁同步另列在 [todo](../todo.md)。
-   - 面板從 `00:00` 顯示已等待的分秒，收起再開仍接續計時。等滿 10 秒後，第一行顯示「The server may take 2–3 minutes to wake up.」，第二行說明「It sleeps when inactive to stay on Azure’s free tier.」。開始上傳或結束等待時移除計時和提示，重試從零開始。
+   - 面板從 `00:00` 顯示已等待的分秒，收起再開仍接續計時。等滿 1 秒後，第一行顯示「The server may take 2–3 minutes to wake up.」，第二行說明「It sleeps when inactive to stay on Azure’s free tier.」。開始上傳或結束等待時移除計時和提示，重試從零開始。
    - 等待時按 `Cancel` 中止請求並保留選檔。即使重試時還留有上次的 ID，也不送 DELETE。離頁也中止等待。遲到的回應不能觸發上傳。
 3. 單次等待上限 210 秒，低於 [Azure 入口的 240 秒逾時](https://learn.microsoft.com/en-us/azure/container-apps/ingress-overview)。關閉自動重試。逾時、離線、跨來源失敗或回應格式不符時，解除鎖定，提示「Couldn't connect to the transcription service. Please try again.」，保留檔案供手動重試。取消只停止本次操作，已喚醒的副本會依閒置規則關閉。
 4. 確認這次等待仍有效才切換為上傳。只送一次 WAV，收到 202 後用這次回傳的工作 ID 輪詢。上傳途中不自動重送，避免斷線後重複建立工作。已存在的工作用 `Reconnect` 重查進度，不重新上傳。
