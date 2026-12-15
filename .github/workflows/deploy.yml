@@ -164,9 +164,15 @@ jobs:
                   exit 1
                 fi
                 if [[ "$latest" == "$ready" && "$provisioning" == "Provisioned" ]]; then
-                  if ! jq -e '.template.scale | .minReplicas == 0 and .maxReplicas == 1 and .cooldownPeriod == 1200' <<< "$revision" >/dev/null; then
-                    echo "::error::Unexpected scale settings on $latest"
-                    jq '.template.scale | {minReplicas, maxReplicas, cooldownPeriod}' <<< "$revision"
+                  if ! jq -e '.template.scale | .minReplicas == 0 and .maxReplicas == 1' <<< "$revision" >/dev/null; then
+                    echo "::error::Unexpected replica limits on $latest"
+                    jq '.template.scale | {minReplicas, maxReplicas}' <<< "$revision"
+                    exit 1
+                  fi
+                  # Azure can omit cooldownPeriod from the revision response.
+                  if ! jq -e '.template.scale.cooldownPeriod == 1200' <<< "$state" >/dev/null; then
+                    echo "::error::Expected a 1200s cooldown on $CONTAINER_APP"
+                    jq '.template.scale | {cooldownPeriod}' <<< "$state"
                     exit 1
                   fi
                   echo "Ready: $latest ($IMAGE), 0–1 replicas, 1200s cooldown" >> "$GITHUB_STEP_SUMMARY"
