@@ -8,12 +8,21 @@ import { createScoreDocument } from '../../shared/score-library/scoreDocument'
 import { renderScoreThumbnail } from '../../shared/ui/scoreThumbnail'
 import { buildAudioScoreFixture, readPianoFlac } from '../fixtures/audioScore'
 
+function trackJob(id: string, acceptedAt = Date.now()): void {
+  localStorage.setItem('audio-score-job', JSON.stringify({ id, acceptedAt }))
+}
+
+function trackedId(): string | null {
+  return JSON.parse(localStorage.getItem('audio-score-job') ?? 'null')?.id ?? null
+}
+
 const fetchMock = vi.fn()
 const stub_store = vi.hoisted(() => ({ current: undefined as unknown }))
 mockNuxtImport('useScoreDocumentStore', () => () => Promise.resolve(stub_store.current))
 vi.mock('../../shared/ui/scoreThumbnail', () => ({ renderScoreThumbnail: vi.fn().mockResolvedValue(new Blob(['png'])) }))
 let store: MemoryScoreDocumentStore
 beforeEach(() => {
+  localStorage.clear()
   sessionStorage.clear()
   window.history.replaceState(null, '', '/')
   store = new MemoryScoreDocumentStore()
@@ -50,6 +59,7 @@ async function chooseFile(wrapper: Awaited<ReturnType<typeof mountAudio>>, name:
   const input = wrapper.get('input[accept*=wav]')
   Object.defineProperty(input.element, 'files', { value: [new File(['RIFF0000WAVEtest'], name)], configurable: true })
   await input.trigger('change')
+  await flushPromises()
 }
 
 test('test_AudioScoreWorkspace_when_non_wav_selected_then_blocks_submit', async () => {
@@ -71,7 +81,7 @@ test('test_AudioScoreWorkspace_when_empty_then_disables_transcribe_until_file_se
   expect(wrapper.get('.drop-zone input[type=file]').attributes('aria-label')).toBe('Audio file')
   expect(wrapper.get('.drop-zone').text()).toContain('Choose a WAV file')
   expect(wrapper.find('[aria-label="Remove file"]').exists()).toBe(false)
-  expect(wrapper.get('.file-picker').text()).toContain('Max 100 MB')
+  expect(wrapper.get('.file-picker').text()).toContain('Max 60 seconds · 25 MB')
   expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeDefined()
   await wrapper.get('[data-test=start-transcription]').trigger('click')
   expect(fetchMock).not.toHaveBeenCalled()
@@ -95,7 +105,8 @@ test('test_AudioScoreWorkspace_when_file_selected_then_keeps_picker_separate_fro
   expect(wrapper.get('.drop-zone').find('[data-test=start-transcription]').exists()).toBe(false)
   expect(fetchMock).not.toHaveBeenCalled()
   // Act
-  await wrapper.get('.drop-zone').trigger('drop', { dataTransfer: { files: [new File(['audio'], '安靜.wav')] } })
+  await wrapper.get('.drop-zone').trigger('drop', { dataTransfer: { files: [new File(['RIFF0000WAVEtest'], '安靜.wav')] } })
+  await flushPromises()
   // Assert
   expect(wrapper.get('.file-info').text()).toContain('安靜.wav')
   expect(wrapper.get('.file-info').text()).not.toContain('楓.wav')
@@ -108,6 +119,7 @@ test('test_AudioScoreWorkspace_when_wav_dropped_then_selects_file_without_starti
   const file = new File(['RIFF0000WAVEtest'], 'dropped.wav')
   // Act
   await wrapper.get('.drop-zone').trigger('drop', { dataTransfer: { files: [file] } })
+  await flushPromises()
   // Assert
   expect(wrapper.get('.file-info').text()).toContain('dropped.wav')
   expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeUndefined()
@@ -143,7 +155,7 @@ test('test_AudioScoreWorkspace_when_drag_leaves_picker_then_clears_highlight', a
 
 test('test_AudioScoreWorkspace_when_busy_then_blocks_replacement_and_removal', async () => {
   // Arrange
-  sessionStorage.setItem('audio-score-job', 'job-1')
+  trackJob('job-1')
   fetchMock.mockResolvedValue({ id: 'job-1', title: '楓', status: 'running', stage: 'separate-piano' })
   const wrapper = await mountAudio()
   await flushPromises()
@@ -160,14 +172,14 @@ test('test_AudioScoreWorkspace_when_busy_then_blocks_replacement_and_removal', a
 
 test('test_AudioScoreWorkspace_when_upload_fails_then_shows_error_and_allows_retry', async () => {
   // Arrange
-  fetchMock.mockResolvedValueOnce({ ready: true }).mockRejectedValue({ data: { message: 'Another transcription is running.' } })
+  fetchMock.mockResolvedValueOnce({ ready: true }).mockRejectedValue({ statusCode: 409 })
   const wrapper = await mountAudio()
   await chooseFile(wrapper, '楓.wav')
   // Act
   await wrapper.get('[data-test=start-transcription]').trigger('click')
   await flushPromises()
   // Assert
-  expect(wrapper.get('[role=alert]').text()).toContain('Another transcription')
+  expect(wrapper.get('[role=alert]').text()).toContain('one file at a time')
   expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeUndefined()
   expect(fetchMock).toHaveBeenCalledWith('/api/audio-scores', expect.objectContaining({
     method: 'POST', headers: { 'Content-Type': 'audio/wav', 'X-Audio-Filename': encodeURIComponent('楓.wav') },
@@ -177,7 +189,7 @@ test('test_AudioScoreWorkspace_when_upload_fails_then_shows_error_and_allows_ret
 
 test('test_AudioScoreWorkspace_when_existing_job_restored_then_displays_processing_and_can_cancel', async () => {
   // Arrange
-  sessionStorage.setItem('audio-score-job', 'job-1')
+  trackJob('job-1')
   fetchMock.mockResolvedValue({ id: 'job-1', title: '楓', status: 'running', stage: 'separate-piano' })
   const wrapper = await mountAudio()
   await flushPromises()
@@ -193,7 +205,7 @@ test('test_AudioScoreWorkspace_when_existing_job_restored_then_displays_processi
 
 test('test_AudioScoreWorkspace_when_restoring_pending_job_then_shows_processing_feedback', async () => {
   // Arrange
-  sessionStorage.setItem('audio-score-job', 'pending')
+  trackJob('pending')
   fetchMock.mockImplementation(() => new Promise(() => {}))
   // Act
   const wrapper = await mountAudio()
@@ -205,7 +217,7 @@ test('test_AudioScoreWorkspace_when_restoring_pending_job_then_shows_processing_
 
 test.each(['failed', 'cancelled'])('test_AudioScoreWorkspace_when_%s_job_restored_without_file_then_offers_reselection', async (status) => {
   // Arrange
-  sessionStorage.setItem('audio-score-job', 'restored')
+  trackJob('restored')
   fetchMock.mockResolvedValue({ id: 'restored', title: '楓', status, stage: 'transcribe-midi' })
   const wrapper = await mountAudio()
   await flushPromises()
@@ -240,7 +252,7 @@ test.each([
   ['build-viewer', 4, 'Creating score'],
 ])('test_AudioScoreWorkspace_when_stage_is_%s_then_shows_current_phase', async (stage, phase, label) => {
   // Arrange
-  sessionStorage.setItem('audio-score-job', 'progress')
+  trackJob('progress')
   fetchMock.mockResolvedValue({ id: 'progress', title: 'Song', status: 'running', stage })
   // Act
   const wrapper = await mountAudio()
@@ -274,7 +286,7 @@ test('test_AudioScoreWorkspace_when_upload_pending_then_shows_first_phase_and_ke
 test('test_AudioScoreWorkspace_when_cancel_accepted_but_worker_running_then_waits_for_terminal_status', async () => {
   // Arrange
   vi.useFakeTimers()
-  sessionStorage.setItem('audio-score-job', 'stopping')
+  trackJob('stopping')
   let stopped = false
   fetchMock.mockImplementation(() => Promise.resolve({ id: 'stopping', title: 'Song', status: stopped ? 'cancelled' : 'running', stage: 'transcribe-midi' }))
   const wrapper = await mountAudio()
@@ -341,7 +353,7 @@ test('test_AudioScoreWorkspace_when_transcribing_then_keeps_preview_enabled_and_
 
 test('test_AudioScoreWorkspace_when_poll_connection_fails_then_keeps_active_job_recoverable', async () => {
   // Arrange
-  sessionStorage.setItem('audio-score-job', 'job-1')
+  trackJob('job-1')
   fetchMock.mockRejectedValue(new Error('network disconnected'))
   const wrapper = await mountAudio()
   await flushPromises()
@@ -350,13 +362,13 @@ test('test_AudioScoreWorkspace_when_poll_connection_fails_then_keeps_active_job_
   expect(wrapper.get('.phase-progress').classes()).not.toContain('advancing')
   expect(wrapper.get('.import-footer').text()).toContain('Cancel')
   expect(wrapper.text()).not.toContain('New Upload')
-  expect(sessionStorage.getItem('audio-score-job')).toBe('job-1')
+  expect(trackedId()).toBe('job-1')
   wrapper.unmount()
 })
 
 test('test_AudioScoreWorkspace_when_saved_job_no_longer_exists_then_allows_new_upload', async () => {
   // Arrange
-  sessionStorage.setItem('audio-score-job', 'missing')
+  trackJob('missing')
   fetchMock.mockRejectedValue({ statusCode: 404, data: { message: 'Job not found. Please upload again.' } })
   const wrapper = await mountAudio()
   await flushPromises()
@@ -364,13 +376,13 @@ test('test_AudioScoreWorkspace_when_saved_job_no_longer_exists_then_allows_new_u
   await chooseFile(wrapper, 'new.wav')
   // Assert
   expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeUndefined()
-  expect(sessionStorage.getItem('audio-score-job')).toBeNull()
+  expect(trackedId()).toBeNull()
   wrapper.unmount()
 })
 
 test.each(['failed', 'cancelled'])('test_AudioScoreWorkspace_when_restored_job_is_%s_then_can_clear_and_choose_again', async status => {
   // Arrange
-  sessionStorage.setItem('audio-score-job', 'old-job')
+  trackJob('old-job')
   fetchMock.mockResolvedValue({ id: 'old-job', title: 'Old song', status, stage: 'transcribe-midi' })
   const wrapper = await mountAudio()
   await flushPromises()
@@ -380,7 +392,7 @@ test.each(['failed', 'cancelled'])('test_AudioScoreWorkspace_when_restored_job_i
   // Assert
   expect(wrapper.get('.file-info').text()).toContain('new.wav')
   expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeUndefined()
-  expect(sessionStorage.getItem('audio-score-job')).toBeNull()
+  expect(trackedId()).toBeNull()
   wrapper.unmount()
 })
 
@@ -402,7 +414,7 @@ test('test_AudioScoreWorkspace_when_url_names_stored_score_then_opens_it_without
 
 test('test_AudioScoreWorkspace_when_job_succeeds_then_saves_score_with_audio_opens_it_and_deletes_server_job', async () => {
   // Arrange
-  sessionStorage.setItem('audio-score-job', 'job-1')
+  trackJob('job-1')
   const result = { ...buildAudioScoreFixture(), referenceAudio: { ...buildAudioScoreFixture().referenceAudio!, src: '/api/audio-scores/job-1/audio' } }
   fetchMock.mockImplementation(async (url: string) => url.endsWith('/audio')
     ? new Blob(['wav'])
@@ -416,14 +428,14 @@ test('test_AudioScoreWorkspace_when_job_succeeds_then_saves_score_with_audio_ope
   expect(await (await store.getAudio('job-1'))?.text()).toBe('wav')
   expect(wrapper.getComponent({ name: 'AudioScoreResult' }).props('data').referenceAudio.src).toBe('blob:audio')
   expect(new URL(window.location.href).searchParams.get('score')).toBe('job-1')
-  expect(sessionStorage.getItem('audio-score-job')).toBeNull()
+  expect(trackedId()).toBeNull()
   expect(fetchMock).toHaveBeenLastCalledWith('/api/audio-scores/job-1', { method: 'DELETE' })
   wrapper.unmount()
 })
 
 test('test_AudioScoreWorkspace_when_audio_download_fails_then_keeps_server_job_and_saves_nothing', async () => {
   // Arrange
-  sessionStorage.setItem('audio-score-job', 'job-1')
+  trackJob('job-1')
   const result = { ...buildAudioScoreFixture(), referenceAudio: { ...buildAudioScoreFixture().referenceAudio!, src: '/api/audio-scores/job-1/audio' } }
   fetchMock.mockImplementation(async (url: string) => {
     if (url.endsWith('/audio')) throw new Error('offline')
@@ -434,10 +446,15 @@ test('test_AudioScoreWorkspace_when_audio_download_fails_then_keeps_server_job_a
   const wrapper = await mountAudio()
 
   // Assert
-  expect(wrapper.get('[role=alert]').text()).toBe('Could not save the score in this browser.')
+  expect(wrapper.get('[role=alert]').text()).toContain('download the piano audio')
   expect(await store.list()).toEqual([])
-  expect(sessionStorage.getItem('audio-score-job')).toBe('job-1')
+  expect(trackedId()).toBe('job-1')
   expect(fetchMock).not.toHaveBeenCalledWith(expect.anything(), { method: 'DELETE' })
+  fetchMock.mockResolvedValueOnce(new Blob(['flac']))
+  await wrapper.get('[data-test=retry-save]').trigger('click')
+  await flushPromises()
+  expect(await store.get('job-1')).not.toBeNull()
+  expect(fetchMock.mock.calls.filter(([url]) => url === '/api/audio-scores')).toHaveLength(0)
   wrapper.unmount()
 })
 
@@ -447,7 +464,7 @@ function uploadDialog(wrapper: Awaited<ReturnType<typeof mountAudio>>) {
 
 async function restoreRunningJob(storedScores = 1) {
   if (storedScores) await storeScore()
-  sessionStorage.setItem('audio-score-job', 'job-1')
+  trackJob('job-1')
   fetchMock.mockResolvedValue({ id: 'job-1', title: 'song', status: 'running', stage: 'transcribe-midi' })
 }
 
@@ -541,7 +558,7 @@ test('test_AudioScoreWorkspace_when_reloaded_on_stored_score_while_tab_transcrib
   vi.useFakeTimers()
   await storeScore()
   window.history.replaceState(null, '', '/?score=score-1')
-  sessionStorage.setItem('audio-score-job', 'job-1')
+  trackJob('job-1')
   fetchMock.mockResolvedValue({ id: 'job-1', title: 'song', status: 'running', stage: 'transcribe-midi' })
   const wrapper = await mountAudio()
   try {
@@ -613,7 +630,7 @@ test('test_AudioScoreWorkspace_when_file_dropped_while_saving_then_keeps_finishe
     // Assert
     expect(wrapper.get('[role=status]').text()).toBe('Saving…')
     expect(wrapper.get('.file-info').text()).toContain('song.wav')
-    expect(sessionStorage.getItem('audio-score-job')).toBe('job-1')
+    expect(trackedId()).toBe('job-1')
   } finally {
     wrapper.unmount()
     vi.useRealTimers()
@@ -653,7 +670,7 @@ test('test_AudioScoreWorkspace_when_upload_fails_after_minimizing_then_shows_fai
   expect(wrapper.get('.transcription-tile').text()).toContain('Failed')
   expect(wrapper.get('.transcription-tile').text()).toContain('song.wav')
   await wrapper.get('.transcription-tile button').trigger('click')
-  expect(wrapper.get('[role=alert]').text()).toContain('Another transcription is running.')
+  expect(wrapper.get('[role=alert]').text()).toContain('processing another file')
   wrapper.unmount()
 })
 
@@ -911,7 +928,7 @@ test('test_AudioScoreWorkspace_when_storage_is_full_then_keeps_shelf_and_accepts
 test.each([null, 'job-1'])('test_AudioScoreWorkspace_when_bookmark_missing_then_only_restores_tracked_job_%s', async tracked => {
   // Arrange
   window.history.replaceState(null, '', '/?score=gone')
-  if (tracked) sessionStorage.setItem('audio-score-job', tracked)
+  if (tracked) trackJob(tracked)
   fetchMock.mockResolvedValue({ id: tracked, title: 'song', status: 'running', stage: 'starting' })
 
   // Act
@@ -920,7 +937,7 @@ test.each([null, 'job-1'])('test_AudioScoreWorkspace_when_bookmark_missing_then_
   // Assert
   expect(window.location.search).toBe('')
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(tracked ? ['/api/audio-scores/job-1'] : [])
-  expect(sessionStorage.getItem('audio-score-job')).toBe(tracked)
+  expect(trackedId()).toBe(tracked)
   wrapper.unmount()
 })
 
@@ -1034,7 +1051,7 @@ test('test_AudioScoreWorkspace_when_retry_cancelled_then_ignores_late_result_and
     '/api/ready', '/api/audio-scores', '/api/audio-scores/old',
     '/api/ready', '/api/ready', '/api/audio-scores', '/api/audio-scores/new',
   ])
-  expect(sessionStorage.getItem('audio-score-job')).toBe('new')
+  expect(trackedId()).toBe('new')
   wrapper.unmount()
 })
 
@@ -1084,4 +1101,139 @@ test('test_AudioScoreWorkspace_when_unmounted_while_waiting_then_aborts_before_u
   expect(fetchMock).toHaveBeenCalledOnce()
   expect(fetchMock.mock.calls[0]![0]).toBe('/api/ready')
   expect(fetchMock.mock.calls[0]![1].signal.aborted).toBe(true)
+})
+
+test.each(['expired', 'saved', 'invalid'])('test_AudioScoreWorkspace_when_tracking_is_%s_then_skips_api', async state => {
+  // Arrange
+  if (state === 'saved') await storeScore('job-1')
+  trackJob('job-1', Date.now() - (state === 'expired' ? 90 * 60_000 : 0))
+  if (state === 'invalid') localStorage.setItem('audio-score-job', 'broken')
+  // Act
+  const wrapper = await mountAudio()
+  // Assert
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(localStorage.getItem('audio-score-job')).toBeNull()
+  wrapper.unmount()
+})
+
+test.each(['poll', 'audio'])('test_AudioScoreWorkspace_when_another_tab_saves_during_%s_then_recovers_local_score_without_clearing_new_job', async phase => {
+  // Arrange
+  trackJob('job-1')
+  const pending = Promise.withResolvers<never>()
+  if (phase === 'audio') fetchMock.mockResolvedValueOnce(succeededJob())
+  fetchMock.mockReturnValueOnce(pending.promise)
+  const wrapper = await mountAudio()
+  // Act
+  await storeScore('job-1')
+  trackJob('new')
+  pending.reject({ statusCode: 404 })
+  await flushPromises()
+  // Assert
+  expect(wrapper.find('[role=alert]').exists()).toBe(false)
+  expect(wrapper.text()).toContain('楓')
+  expect(trackedId()).toBe('new')
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_save_fails_then_retries_storage_without_transcribing_again', async () => {
+  // Arrange
+  trackJob('job-1')
+  vi.spyOn(store, 'create').mockRejectedValueOnce(new DOMException('Full', 'QuotaExceededError'))
+  fetchMock.mockResolvedValueOnce(succeededJob()).mockResolvedValue(new Blob(['audio']))
+  const wrapper = await mountAudio()
+  expect(wrapper.get('[role=alert]').text()).toContain('Storage is full')
+  expect(trackedId()).toBe('job-1')
+  // Act
+  await wrapper.get('[data-test=retry-save]').trigger('click')
+  await flushPromises()
+  // Assert
+  expect(await store.get('job-1')).not.toBeNull()
+  expect(trackedId()).toBeNull()
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    '/api/audio-scores/job-1', '/api/audio-scores/job-1/audio', '/api/audio-scores/job-1',
+  ])
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_upload_response_lost_then_does_not_guess_busy_or_resubmit', async () => {
+  // Arrange
+  fetchMock.mockResolvedValueOnce({ ready: true }).mockRejectedValue(new Error('offline'))
+  const wrapper = await mountAudio()
+  await chooseFile(wrapper, 'song.wav')
+  // Act
+  await wrapper.get('[data-test=start-transcription]').trigger('click')
+  await flushPromises()
+  // Assert
+  expect(wrapper.get('[role=alert]').text()).toContain('confirm')
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(wrapper.get('.file-info').text()).toContain('song.wav')
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_size_boundary_then_rejects_only_over_25_decimal_MB_without_connecting', async () => {
+  // Arrange
+  const wrapper = await mountAudio()
+  const choose = async (size: number) => {
+    const file = new File(['RIFF0000WAVEtest'], 'short.wav')
+    Object.defineProperty(file, 'size', { value: size })
+    await wrapper.get('.drop-zone').trigger('drop', { dataTransfer: { files: [file] } })
+    await flushPromises()
+  }
+  // Act & Assert
+  await choose(25_000_001)
+  expect(wrapper.get('[role=alert]').text()).toContain('25 MB')
+  expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeDefined()
+  for (const size of [24_999_999, 25_000_000]) {
+    await choose(size)
+    expect(wrapper.find('[role=alert]').exists()).toBe(false)
+    expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeUndefined()
+  }
+  expect(fetchMock).not.toHaveBeenCalled()
+  wrapper.unmount()
+})
+
+test.each(['failed', 'cancelled'])('test_AudioScoreWorkspace_when_job_is_%s_then_reload_shows_reselection_without_waking_server', async status => {
+  // Arrange
+  trackJob('ended')
+  fetchMock.mockResolvedValue({ id: 'ended', title: '楓', status, stage: 'starting' })
+  const wrapper = await mountAudio()
+  wrapper.unmount()
+  // Act
+  const reloaded = await mountAudio()
+  // Assert
+  expect(reloaded.get('[data-test=start-transcription]').text()).toBe('Choose file again')
+  expect(fetchMock).toHaveBeenCalledOnce()
+  expect(trackedId()).toBeNull()
+  reloaded.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_invalid_file_named_wav_then_rejects_before_contacting_server', async () => {
+  // Arrange
+  const wrapper = await mountAudio()
+  const file = new File(['this is not a WAV file'], 'broken.wav')
+  // Act
+  await wrapper.get('.drop-zone').trigger('drop', { dataTransfer: { files: [file] } })
+  await flushPromises()
+  // Assert
+  expect(wrapper.get('[role=alert]').text()).toContain('valid WAV')
+  expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeDefined()
+  expect(fetchMock).not.toHaveBeenCalled()
+  wrapper.unmount()
+})
+
+test.each([
+  [{ statusCode: 400, data: { data: { code: 'WAV_TOO_LONG' } } }, '60 seconds'],
+  [{ statusCode: 413 }, '25 MB'],
+] as const)('test_AudioScoreWorkspace_when_api_rejects_upload_%o_then_explains_limit', async (failure, limit) => {
+  // Arrange
+  fetchMock.mockResolvedValueOnce({ ready: true }).mockRejectedValueOnce(failure)
+  const wrapper = await mountAudio()
+  await chooseFile(wrapper, 'song.wav')
+  // Act
+  await wrapper.get('[data-test=start-transcription]').trigger('click')
+  await flushPromises()
+  // Assert
+  expect(wrapper.get('[role=alert]').text()).toContain(limit)
+  expect(trackedId()).toBeNull()
+  wrapper.unmount()
 })

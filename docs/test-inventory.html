@@ -25,7 +25,7 @@
 <body>
   <h1>Test Inventory</h1>
   <p>音訊工作區、歌詞、閱讀模式、譜面編輯、間距、PDF 與 JSON 的 E2E 共用 <code>tests/fixtures/audio/piano.flac</code> 模擬轉譜後的鋼琴音軌。</p>
-  <p>書架、匯入匯出、編輯、閱讀模式、歌詞與間距測試用 <code>tests/e2e/restoreJob.ts</code> 設定本分頁的轉譜工作。重新整理後只用書籤開啟已存的譜。</p>
+  <p>書架、匯入匯出、編輯、閱讀模式、歌詞與間距測試用 <code>tests/e2e/restoreJob.ts</code> 設定同站的待取回工作。重新整理後只用書籤開啟已存的譜。</p>
   <table>
     <thead>
       <tr>
@@ -1435,7 +1435,7 @@
         <td class="type">Component</td><td class="file"><code>tests/component/AudioScoreWorkspace.test.ts</code>（新增測項）</td>
         <td class="scope">書架、上傳視窗與瀏覽器儲存的串接；store 換成記憶體版，縮圖繪製 stub。</td><td class="count">21</td>
         <td class="function"><code>test_AudioScoreWorkspace_when_url_names_stored_score_then_opens_it_without_server</code><br><code>test_AudioScoreWorkspace_when_job_succeeds_then_saves_score_with_audio_opens_it_and_deletes_server_job</code><br><code>test_AudioScoreWorkspace_when_audio_download_fails_then_keeps_server_job_and_saves_nothing</code><br><code>test_AudioScoreWorkspace_when_file_chosen_from_new_score_then_opens_upload_dialog_over_shelf</code><br><code>test_AudioScoreWorkspace_when_upload_dialog_closed_before_transcribing_then_discards_file</code><br><code>test_AudioScoreWorkspace_when_transcribing_dialog_minimized_then_shows_card_that_reopens_it</code><br><code>test_AudioScoreWorkspace_when_first_score_transcribing_then_full_page_card_minimizes_to_shelf_and_reopens</code><br><code>test_AudioScoreWorkspace_when_reloaded_on_stored_score_while_tab_transcribes_another_then_keeps_both</code><br><code>test_AudioScoreWorkspace_when_job_succeeds_then_stays_locked_until_saved_and_opens_only_if_still_shown</code><br><code>test_AudioScoreWorkspace_when_file_dropped_while_saving_then_keeps_finished_job</code><br><code>test_AudioScoreWorkspace_when_page_beside_full_page_card_clicked_then_keeps_file</code><br><code>test_AudioScoreWorkspace_when_upload_fails_after_minimizing_then_shows_failed_card_with_error</code><br><code>test_AudioScoreWorkspace_when_minimized_job_succeeds_with_%i_stored_scores_then_saves_score_without_opening_it</code>（已有 1 份、0 份）<br><code>test_AudioScoreWorkspace_when_job_finishes_while_page_hidden_then_draws_preview_once_shown</code><br><code>test_AudioScoreWorkspace_when_tile_opened_then_back_returns_to_shelf</code><br><code>test_AudioScoreWorkspace_when_score_renamed_then_shelf_score_and_preview_use_new_title</code><br><code>test_AudioScoreWorkspace_when_score_deleted_then_returns_to_upload_card</code><br><code>test_AudioScoreWorkspace_when_score_edited_then_saves_lyrics_draft_and_key</code><br><code>test_AudioScoreWorkspace_when_score_saved_in_another_tab_then_save_reports_conflict</code><br><code>test_AudioScoreWorkspace_when_stored_score_has_draft_and_key_then_passes_them_to_score</code></td>
-        <td class="io">網址指向已存樂譜、轉譜完成、音訊下載失敗、頁面隱藏時轉譜完成、書架操作、改名、編輯與另一分頁先存檔。</td><td class="io">已存樂譜不呼叫伺服器；轉譜完成後連同音訊存進瀏覽器、清除 session，再刪除伺服器工作；音訊下載失敗時不建立文件也不刪除；從書架選檔後開啟上傳視窗，重新選檔提示為 <code>Choose another WAV file</code>；轉譜前關閉視窗會清除已選檔案；轉譜中關閉會縮小成書架上的轉譜卡片，點卡片重新打開；第一首轉譜時整頁上傳卡片在轉譜前沒有 ×，轉譜中可縮小成只有鎖住的 <code>New Score</code> 與轉譜卡片的書架，點卡片回到整頁進度，隱藏書架標題，再次關閉仍可看到同一筆轉譜工作；縮小時轉譜完成只存進書架、不打開，第一首也一樣；轉譜完成到存好前顯示 <code>Saving…</code>、沒有 Cancel、<code>New Score</code> 仍停用，存好時已縮小就不打開，存檔中拖入其他檔案不會換掉工作；點整頁上傳卡片旁的空白不會清掉檔案；縮小後上傳失敗顯示失敗卡片，打開後看得到錯誤；在已存樂譜重新整理時照常打開，並在背景接回這個分頁的轉譜、完成後存進書架；頁面隱藏時轉譜完成，回到頁面才畫縮圖；改名後書架、打開的樂譜與重畫的縮圖都用新曲名；歌詞透過整份樂譜的儲存介面寫入，草稿與移調也寫回 store；revision 衝突顯示既有訊息。</td>
+        <td class="io">網址指向已存樂譜、轉譜完成、音訊下載失敗、頁面隱藏時轉譜完成、書架操作、改名、編輯與另一分頁先存檔。</td><td class="io">已存樂譜不呼叫伺服器；轉譜完成後連同音訊存進瀏覽器、清除該筆工作編號，再刪除伺服器工作；音訊下載失敗時保留伺服器結果，重試只下載音軌；從書架選檔後開啟上傳視窗，重新選檔提示為 <code>Choose another WAV file</code>；轉譜前關閉視窗會清除已選檔案；轉譜中關閉會縮小成書架上的轉譜卡片，點卡片重新打開；第一首轉譜時整頁上傳卡片在轉譜前沒有 ×，轉譜中可縮小成只有鎖住的 <code>New Score</code> 與轉譜卡片的書架，點卡片回到整頁進度，隱藏書架標題，再次關閉仍可看到同一筆轉譜工作；縮小時轉譜完成只存進書架、不打開，第一首也一樣；轉譜完成到存好前顯示 <code>Saving…</code>、沒有 Cancel、<code>New Score</code> 仍停用，存好時已縮小就不打開，存檔中拖入其他檔案不會換掉工作；點整頁上傳卡片旁的空白不會清掉檔案；縮小後上傳失敗顯示失敗卡片，打開後看得到錯誤；在已存樂譜重新整理時照常打開，並在背景接回這個分頁的轉譜、完成後存進書架；頁面隱藏時轉譜完成，回到頁面才畫縮圖；改名後書架、打開的樂譜與重畫的縮圖都用新曲名；歌詞透過整份樂譜的儲存介面寫入，草稿與移調也寫回 store；revision 衝突顯示既有訊息。</td>
       </tr>
       <tr>
         <td class="type">Component</td><td class="file"><code>tests/component/ArrangementGrid.test.ts</code>（新增測項）</td>
@@ -1504,6 +1504,60 @@
         <td class="io">下載含音高修改、已處理提示、移調與踏板和歌詞草稿的 JSON，在新瀏覽器匯入兩次。從卡片下載 PDF 和單曲，再下載整架並匯回已有樂譜的書架。另開啟書架中使用 WAV 的舊譜。</td><td class="io">選到原始辨識檔會提示改選從 Scores 匯出的檔案。可用鍵盤操作選單。取消不新增，確認後新譜依序排在原譜前，重新整理仍可開啟草稿。兩份譜獨立。捨棄只撤回草稿，儲存後重整仍可聽譜和跳轉鋼琴音軌。移調只套一次，不呼叫轉譜 API。舊譜仍可播放，匯出時提示重新轉譜且不下載檔案。</td>
       </tr>
       <tr>
+        <td class="type">Unit</td><td class="file"><code>tests/unit/audio-transcription/uploadWav.test.ts</code></td>
+        <td class="scope">WAV 長度與解碼結果</td><td class="count">3</td>
+        <td class="function"><code>test_uploadLimits_when_25_MB_and_60_seconds_then_accepts_exact_limits</code><br><code>test_wavDuration_when_padded_metadata_and_float_format_then_counts_audio_frames_only</code><br><code>test_wavDuration_when_unknown_or_truncated_then_defers_until_decoded_and_rejects_invalid_output</code></td>
+        <td class="io">60 秒、超過一個取樣、浮點音訊、奇數長度的中繼資料、截斷標頭和 RF64。</td><td class="io">只計算音訊長度。標頭資訊不足時交給解碼器。解碼後拒絕超時及無效結果。</td>
+      </tr>
+      <tr>
+        <td class="type">Unit</td><td class="file"><code>tests/unit/audio-transcription/cli.test.ts</code></td>
+        <td class="scope">網站轉譜參數</td><td class="count">1</td>
+        <td class="function"><code>test_parseAudioScoreArgs_when_upload_then_only_web_worker_enforces_limits</code></td>
+        <td class="io">分別指定 --upload、--skip-viewer。</td><td class="io">只有網站上傳套用時長限制。</td>
+      </tr>
+      <tr>
+        <td class="type">Unit</td><td class="file"><code>tests/unit/audio-transcription/pipeline.test.ts</code></td>
+        <td class="scope">上傳解碼上限</td><td class="count">1</td>
+        <td class="function"><code>test_buildAudioScorePipeline_when_web_upload_then_limits_decoding_without_trimming_to_60_seconds</code></td>
+        <td class="io">同一份 WAV 分別走網站與本機流程。</td><td class="io">網站最多解碼 61 秒以辨識超時，不裁成 60 秒放行。後續命令相同。</td>
+      </tr>
+      <tr>
+        <td class="type">Integration</td><td class="file"><code>tests/unit/server/audioScoreApi.test.ts</code></td>
+        <td class="scope">直接上傳與忙碌狀態</td><td class="count">2</td>
+        <td class="function"><code>test_ready_when_processing_then_reports_busy_and_keeps_upload_conflict_guard</code><br><code>test_audioScoreApi_when_direct_upload_at_byte_limit_then_checks_content_length_and_actual_duration</code></td>
+        <td class="io">繞過前端送出 25 MB、超過一個位元組、61 秒音檔，另在工作進行中查詢及上傳。</td><td class="io">超限拒絕。忙碌時仍回傳 ready，第二人上傳收到 409，不提供前一筆工作資料。</td>
+      </tr>
+      <tr>
+        <td class="type">Unit</td><td class="file"><code>tests/unit/server/audioScoreJobs.test.ts</code></td>
+        <td class="scope">拒絕後釋放名額</td><td class="count">3</td>
+        <td class="function"><code>test_submit_when_wav_exceeds_duration_then_rejects_before_worker_and_releases_capacity</code><br><code>test_submit_when_normalized_wav_too_long_then_explains_limit_and_releases_capacity</code><br><code>test_submit_when_stream_crosses_byte_limit_then_reports_413_and_releases_capacity</code></td>
+        <td class="io">標頭超時、解碼後超時、串流累計超過限制。</td><td class="io">超限顯示原因，結束後允許下一次上傳。</td>
+      </tr>
+      <tr>
+        <td class="type">Integration</td><td class="file"><code>tests/unit/server/audioScoreWorker.test.ts</code></td>
+        <td class="scope">網站工作回報超時</td><td class="count">1</td>
+        <td class="function"><code>test_audioScoreWorker_when_decoded_recording_too_long_then_propagates_duration_error</code></td>
+        <td class="io">子程序回傳音訊過長的結束碼。</td><td class="io">顯示 60 秒限制。</td>
+      </tr>
+      <tr>
+        <td class="type">Component</td><td class="file"><code>tests/component/AudioScoreWorkspace.test.ts</code></td>
+        <td class="scope">上傳限制、回站與重試</td><td class="count">13</td>
+        <td class="function"><code>test_AudioScoreWorkspace_when_tracking_is_%s_then_skips_api</code><br><code>test_AudioScoreWorkspace_when_another_tab_saves_during_%s_then_recovers_local_score_without_clearing_new_job</code><br><code>test_AudioScoreWorkspace_when_save_fails_then_retries_storage_without_transcribing_again</code><br><code>test_AudioScoreWorkspace_when_upload_response_lost_then_does_not_guess_busy_or_resubmit</code><br><code>test_AudioScoreWorkspace_when_size_boundary_then_rejects_only_over_25_decimal_MB_without_connecting</code><br><code>test_AudioScoreWorkspace_when_job_is_%s_then_reload_shows_reselection_without_waking_server</code><br><code>test_AudioScoreWorkspace_when_invalid_file_named_wav_then_rejects_before_contacting_server</code><br><code>test_AudioScoreWorkspace_when_api_rejects_upload_%o_then_explains_limit</code></td>
+        <td class="io">大小邊界、假 WAV、上傳回應遺失、無效或過期編號、已保存、另一分頁先存好、儲存空間不足、取消與失敗後重載。</td><td class="io">依回應說明原因。無待取回工作就不連線。查詢或下載遇到 404 時重查書架，保留新工作編號。重存不重傳、不重抓音軌。</td>
+      </tr>
+      <tr>
+        <td class="type">E2E</td><td class="file"><code>tests/e2e/audio-studio.spec.ts</code></td>
+        <td class="scope">手機限制與關閉分頁後重新開啟</td><td class="count">2</td>
+        <td class="function"><code>test_audio_studio_when_long_wav_or_busy_then_avoids_upload_on_mobile</code><br><code>test_audio_studio_when_tab_replaced_then_resumes_accepted_job_without_reupload</code></td>
+        <td class="io">320px 寬畫面選取 61 秒與 60 秒的 WAV，服務忙碌。另一筆轉譜開始後關閉原分頁。</td><td class="io">超時不連線，忙碌不送檔，提示完整顯示。新分頁取回結果，只上傳一次。</td>
+      </tr>
+      <tr>
+        <td class="type">E2E</td><td class="file"><code>tests/static/separation.spec.ts</code></td>
+        <td class="scope">跨來源上傳衝突</td><td class="count">1</td>
+        <td class="function"><code>test_staticSite_when_other_user_takes_slot_after_ready_then_keeps_file_and_retries_without_exposing_other_job</code></td>
+        <td class="io">就緒後上傳收到 409，稍後用原檔重試。</td><td class="io">顯示一次只能處理一首，隱藏其他人的檔名。再次按下轉譜後才重送。</td>
+      </tr>
+      <tr>
         <td class="type">Unit</td><td class="file"><code>tests/unit/ui/apiOrigin.test.ts</code></td>
         <td class="scope">靜態站的 API 網址</td><td class="count">8</td>
         <td class="function"><code>test_apiOrigin_when_https_%s_then_normalizes_origin</code><br><code>test_apiOrigin_when_invalid_%s_then_blocks_static_build</code></td>
@@ -1525,7 +1579,7 @@
         <td class="type">Component</td><td class="file"><code>tests/component/AudioScoreWorkspace.test.ts</code></td>
         <td class="scope">服務啟動與書籤恢復</td><td class="count">8</td>
         <td class="function"><code>test_AudioScoreWorkspace_when_bookmark_missing_then_only_restores_tracked_job_%s</code><br><code>test_AudioScoreWorkspace_when_starting_then_can_minimize_and_cancel_without_upload</code><br><code>test_AudioScoreWorkspace_when_retry_cancelled_then_ignores_late_result_and_never_deletes_previous_job</code><br><code>test_AudioScoreWorkspace_when_ready_%s_then_keeps_file_for_manual_retry</code><br><code>test_AudioScoreWorkspace_when_unmounted_while_waiting_then_aborts_before_upload</code></td>
-        <td class="io">失效書籤、另一筆工作、收起、取消、重試、逾時、斷線、無效回應和離頁。</td><td class="io">只恢復本分頁的工作。等待期間可收起或取消，保留檔案，遲到的回應不觸發上傳。連線失敗時清除計時與等待提示，顯示重試訊息。</td>
+        <td class="io">失效書籤、另一筆工作、收起、取消、重試、逾時、斷線、無效回應和離頁。</td><td class="io">只查尚未存入本機且未過期的工作。等待期間可收起或取消，保留檔案，遲到的回應不觸發上傳。連線失敗時清除計時與等待提示，顯示重試訊息。</td>
       </tr>
       <tr>
         <td class="type">E2E</td><td class="file"><code>tests/static/separation.spec.ts</code></td>

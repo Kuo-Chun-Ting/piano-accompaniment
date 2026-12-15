@@ -160,3 +160,19 @@ describe('audioScorePipeline', () => {
     expect(command).toBeNull()
   })
 })
+
+test('test_buildAudioScorePipeline_when_web_upload_then_limits_decoding_without_trimming_to_60_seconds', () => {
+  // Arrange
+  const config = {
+    inputPath: 'song.wav', outputDirectory: '/tmp/out', pythonExecutable: 'python',
+    modelsDirectory: '/models', projectDirectory: '/app', caFile: 'cert.pem', separationDevice: 'cpu',
+  } as const
+  // Act
+  const [normalize, ...rest] = buildAudioScorePipeline({ ...config, upload: true })
+  const [local, ...localRest] = buildAudioScorePipeline(config)
+  // Assert
+  expect(normalize!.stage).toBe('normalize-audio')
+  expect(normalize!.args.join(' ')).toContain('-i song.wav -t 61 ')
+  expect(local!.args).not.toContain('-t')
+  expect(rest).toEqual(localRest)
+})

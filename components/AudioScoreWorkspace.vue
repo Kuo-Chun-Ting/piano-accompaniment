@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ProductIcon from './ProductIcon.vue'
 import StudioSurface from './StudioSurface.vue'
+import { forgetJob, trackedJobId } from '~/shared/audio-transcription/trackedJob'
 import { AUDIO_SCORE_PHASES, audioScorePhase, audioScoreStageLabel } from '~/shared/audio-transcription/job'
 import { ScoreStorageError } from '~/shared/score-library/scoreDocument'
 import { formatElapsedTime } from '~/shared/ui/elapsedTime'
@@ -8,8 +9,8 @@ import { readScoreIdFromUrl, writeScoreIdToUrl } from '~/shared/ui/scoreUrl'
 const emit = defineEmits<{ busy: [value: boolean]; result: [value: boolean] }>()
 const {
   file, job, error, busy, starting, uploading, reconnecting, cancelling, selectFile, start, cancel, reset, reconnect,
-  trackedJobId, restore, complete,
-} = useAudioScoreWorkspace()
+  checking, handleMissingJob, restore, restoreNotice, complete,
+} = useAudioScoreWorkspace(checkLocalScore)
 const library = useScoreLibrary()
 const { scores, opened, persistent } = library
 /** With the shelf shown, the upload card opens in a dialog over it; otherwise it fills the page. */
@@ -60,11 +61,33 @@ const showShelf = computed(() => scores.value.length > 0 || Boolean(transcriptio
 const closable = computed(() => showShelf.value || locked.value)
 watch(() => busy.value || importing.value, value => emit('busy', value), { immediate: true })
 watch(opened, value => emit('result', Boolean(value)), { immediate: true })
-watch(finishedJob, async finished => {
-  if (!finished) return
+async function checkLocalScore(id: string): Promise<boolean> {
+  await library.refresh()
+  const saved = scores.value.some(score => score.id === id)
+  if (saved) uploadOpen.value = false
+  return saved
+}
+
+let downloadedAudio: Blob | undefined
+watch(finishedJob, finished => {
+  downloadedAudio = undefined
+  if (finished) void saveFinished()
+})
+
+async function saveFinished(): Promise<void> {
+  const finished = finishedJob.value
+  if (!finished || saving.value) return
+  error.value = ''
   saving.value = true
   try {
-    await library.createFromJob(finished)
+    try {
+      downloadedAudio ??= await library.downloadAudio(finished.result)
+    } catch (cause) {
+      if ((cause as { statusCode?: number })?.statusCode === 404) await handleMissingJob(finished.id)
+      else error.value = 'Could not download the piano audio. Please retry.'
+      return
+    }
+    await library.createFromJob(finished, downloadedAudio)
     // Decided once saved: a minimized job only joins the shelf, so it does not interrupt another score.
     const show = uploadOpen.value && !opened.value
     complete()
@@ -75,7 +98,7 @@ watch(finishedJob, async finished => {
   } finally {
     saving.value = false
   }
-})
+}
 
 watch([uploadHost, uploadOpen], ([host, open]) => {
   if (!(host instanceof HTMLDialogElement) || host.open === open) return
@@ -86,16 +109,19 @@ watch([uploadHost, uploadOpen], ([host, open]) => {
 onMounted(async () => {
   await library.refresh()
   const shown = readScoreIdFromUrl()
-  const tracked = trackedJobId()
-  // A stored score opens as it was; this tab's upload keeps going in the background.
+  let tracked = trackedJobId()
+  if (tracked && scores.value.some(score => score.id === tracked)) {
+    forgetJob(tracked)
+    tracked = null
+  }
+  // Keep a bookmarked score open while recovering an unfinished upload.
   if (shown && await library.open(shown)) {
     if (tracked && tracked !== shown) restore(tracked)
     return
   }
   if (shown) writeScoreIdToUrl()
-  if (!tracked) return
-  restore(tracked)
-  uploadOpen.value = true
+  if (tracked) restore(tracked)
+  uploadOpen.value = Boolean(tracked) || restoreNotice()
 })
 
 function closeScore(): void {
@@ -105,7 +131,7 @@ function closeScore(): void {
 function openUpload(value: File): void {
   if (progress.value) return
   transferError.value = ''
-  if (!locked.value) selectFile(value)
+  if (!locked.value) void selectFile(value)
   uploadOpen.value = true
 }
 
@@ -125,7 +151,7 @@ async function confirmTransfer(): Promise<void> {
 /** Closing during transcription minimizes the dialog; otherwise it discards the file. */
 function closeUpload(): void {
   if (importing.value) return
-  if (!locked.value) reset()
+  if (!locked.value && !finishedJob.value) reset()
   uploadOpen.value = false
 }
 
@@ -192,7 +218,7 @@ function onDragLeave(event: DragEvent): void {
               <label class="file-picker" :class="{ 'file-info': filename }" :title="filename ? 'Choose another WAV file' : undefined">
                 <ProductIcon class="note-icon" />
                 <span v-if="filename" class="filename" :title="filename" :aria-label="filename"><span class="filename-start">{{ filenameParts.start }}</span><span class="filename-tail">{{ filenameParts.tail }}</span></span>
-                <span v-else class="picker-caption"><span>Choose a WAV file</span><span id="audio-file-limit" class="file-limit">Max 100 MB</span></span>
+                <span v-else class="picker-caption"><span>Choose a WAV file</span><span id="audio-file-limit" class="file-limit">Max 60 seconds · 25 MB</span></span>
                 <input ref="fileInput" aria-label="Audio file" :aria-describedby="!filename ? 'audio-file-limit' : undefined" type="file" accept=".wav,audio/wav" :disabled="locked || importing" @change="onFile">
               </label>
               <button v-if="filename && !locked && !importing" class="remove-file" aria-label="Remove file" title="Remove file" @click="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg></button>
@@ -215,8 +241,9 @@ function onDragLeave(event: DragEvent): void {
                 <button v-if="reconnecting && !cancelling" class="secondary" @click="reconnect">Reconnect</button>
                 <button v-if="!uploading && !saving" class="secondary" :disabled="cancelling" @click="cancel">Cancel</button>
               </template>
+              <button v-else-if="finishedJob" class="primary" data-test="retry-save" @click="saveFinished">Retry</button>
               <button v-else-if="needsFile" class="primary" data-test="start-transcription" @click="fileInput?.click()">Choose file again</button>
-              <button v-else class="primary" :disabled="!file || importing" data-test="start-transcription" @click="start">{{ job?.status === 'failed' ? 'Retry' : 'Transcribe' }}</button>
+              <button v-else class="primary" :disabled="!file || checking || importing" data-test="start-transcription" @click="start">{{ job?.status === 'failed' ? 'Retry' : 'Transcribe' }}</button>
             </div>
             <p v-if="starting && waitSeconds >= 1" class="wait-hint" aria-live="polite">
               <strong>The server may take 2–3 minutes to wake up.</strong> It sleeps when inactive to stay on Azure’s free tier.

@@ -1,8 +1,9 @@
+import { UploadDurationError } from '../../../shared/audio-transcription/uploadWav'
 import { mkdtemp, mkdir, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
-import { readPianoFlac } from '../../fixtures/audioScore'
+import { buildAudioWavFixture, readPianoFlac } from '../../fixtures/audioScore'
 import { createAudioScoreJobs, type AudioScoreWorker } from '../../../server/services/audioScoreJobs'
 
 const directories: string[] = []
@@ -222,4 +223,41 @@ test('test_load_when_server_restarted_then_restores_finished_score_from_disk', a
   expect(restored.result?.version.measures[0]).toEqual(score.version.measures[0])
   expect(await restarted.audioPath(id)).toContain(id)
   await expect(restarted.load('../unsafe')).rejects.toMatchObject({ statusCode: 404 })
+})
+
+test('test_submit_when_wav_exceeds_duration_then_rejects_before_worker_and_releases_capacity', async () => {
+  // Arrange
+  const mock_worker = vi.fn().mockResolvedValue(undefined)
+  const jobs = await createJobs(mock_worker, 25_000_000)
+  // Act & Assert
+  await expect(jobs.submit('long.wav', [buildAudioWavFixture(61)])).rejects.toMatchObject({
+    statusCode: 400, message: expect.stringContaining('60 seconds'),
+  })
+  expect(mock_worker).not.toHaveBeenCalled()
+  const job = await jobs.submit('limit.wav', [buildAudioWavFixture(60)])
+  await vi.waitFor(() => expect(jobs.get(job.id).status).toBe('failed'))
+  expect(mock_worker).toHaveBeenCalledOnce()
+})
+
+test('test_submit_when_normalized_wav_too_long_then_explains_limit_and_releases_capacity', async () => {
+  // Arrange
+  const jobs = await createJobs(async () => { throw new UploadDurationError() })
+  // Act
+  const job = await jobs.submit('long.wav', [wav])
+  // Assert
+  await vi.waitFor(() => expect(jobs.get(job.id).status).toBe('failed'))
+  expect(jobs.get(job.id).error).toContain('60 seconds')
+  expect(jobs.busy).toBe(false)
+})
+
+test('test_submit_when_stream_crosses_byte_limit_then_reports_413_and_releases_capacity', async () => {
+  // Arrange
+  const mock_worker = vi.fn()
+  const jobs = await createJobs(mock_worker, wav.length)
+  // Act & Assert
+  await expect(jobs.submit('large.wav', [wav, new Uint8Array(1)])).rejects.toMatchObject({
+    statusCode: 413, message: expect.stringContaining('25 MB'),
+  })
+  expect(jobs.busy).toBe(false)
+  expect(mock_worker).not.toHaveBeenCalled()
 })

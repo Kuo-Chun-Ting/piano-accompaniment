@@ -10,7 +10,7 @@ test('test_audio_studio_when_file_selected_then_previews_locally_and_clears_with
   const create = page.getByRole('button', { name: 'Transcribe', exact: true })
   const target = page.locator('.file-picker')
   await expect(create).toBeDisabled()
-  await expect(target).toContainText('Max 100 MB')
+  await expect(target).toContainText('Max 60 seconds · 25 MB')
   // Act: choose a real WAV, without submitting it to the server.
   const chooserPromise = page.waitForEvent('filechooser')
   await target.click()
@@ -417,4 +417,65 @@ test('test_audio_studio_when_file_selected_then_brand_icon_matches_toolbar_and_o
   const transcribe = page.getByRole('button', { name: 'Transcribe', exact: true })
   await transcribe.hover()
   await expect(transcribe).toHaveCSS('background-color', 'rgb(0, 102, 204)')
+})
+
+test('test_audio_studio_when_long_wav_or_busy_then_avoids_upload_on_mobile', async ({ page }, testInfo) => {
+  // Arrange
+  await page.setViewportSize({ width: 320, height: 720 })
+  const requests: string[] = []
+  await page.route(url => url.pathname.startsWith('/api/'), route => {
+    requests.push(route.request().method())
+    return route.fulfill({ json: { ready: true, busy: true } })
+  })
+  await page.goto('/')
+  await page.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
+  const input = page.getByLabel('Audio file', { exact: true })
+  const action = page.getByRole('button', { name: 'Transcribe', exact: true })
+  // Act & Assert
+  await input.setInputFiles({ name: 'long.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(61) })
+  await expect(page.getByRole('alert')).toContainText('60 seconds')
+  await expect(action).toBeDisabled()
+  expect(requests).toEqual([])
+  await input.setInputFiles({ name: 'minute.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(60) })
+  await action.click()
+  await expect(page.getByRole('alert')).toContainText('one file at a time')
+  await expect(page.getByRole('alert')).toContainText('free allowance')
+  await expect(action).toBeEnabled()
+  await expect(page.locator('.filename')).toContainText('minute.wav')
+  expect(requests).toEqual(['GET'])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.screenshot({ path: testInfo.outputPath('busy-mobile.png') })
+})
+
+test('test_audio_studio_when_tab_replaced_then_resumes_accepted_job_without_reupload', async ({ page, context }) => {
+  // Arrange
+  const result = buildAudioScoreFixture()
+  delete result.referenceAudio
+  const job = { id: 'resume', title: result.title, stage: 'separate-piano', status: 'running' }
+  let done = false
+  let submissions = 0
+  await context.route('**/api/ready', route => route.fulfill({ json: { ready: true, busy: false } }))
+  await context.route('**/api/audio-scores', route => {
+    submissions++
+    return route.fulfill({ status: 202, json: job })
+  })
+  await context.route('**/api/audio-scores/resume', route => route.fulfill({
+    json: done ? { ...job, status: 'succeeded', result } : job,
+  }))
+  await page.goto('/')
+  await page.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
+  await page.getByLabel('Audio file', { exact: true }).setInputFiles({
+    name: 'resume.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(2),
+  })
+  await page.getByRole('button', { name: 'Transcribe', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Separating piano')
+  // Act
+  await page.close()
+  done = true
+  const next = await context.newPage()
+  await next.goto('/')
+  // Assert
+  await expect(next.locator('.score-title h2')).toHaveText(result.title)
+  expect(submissions).toBe(1)
+  expect(await next.evaluate(() => localStorage.getItem('audio-score-job'))).toBeNull()
 })

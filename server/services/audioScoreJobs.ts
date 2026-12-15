@@ -6,7 +6,8 @@ import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createError } from 'h3'
 import { PIANO_AUDIO_FILE } from '../../shared/audio/referenceAudio'
-import { MAX_AUDIO_UPLOAD_BYTES, type AudioScoreJob } from '../../shared/audio-transcription/job'
+import { AUDIO_DURATION_ERROR, UploadDurationError, WAV_HEADER_BYTES, uploadWavError } from '../../shared/audio-transcription/uploadWav'
+import { AUDIO_BUSY_MESSAGE, AUDIO_SIZE_ERROR, MAX_AUDIO_UPLOAD_BYTES, type AudioScoreJob } from '../../shared/audio-transcription/job'
 import { parseViewerData } from '../../tools/audio-score-viewer/viewerData'
 
 export type AudioScoreWorker = (options: {
@@ -56,7 +57,9 @@ export function createAudioScoreJobs(options: JobOptions) {
       if (!job.controller.signal.aborted) {
         console.error('[audio-score]', job.state.id, error)
         job.state.status = 'failed'
-        job.state.error = 'Transcription failed. Check the local setup and server log, then retry.'
+        job.state.error = error instanceof UploadDurationError ? AUDIO_DURATION_ERROR
+          : job.state.stage === 'normalize-audio' ? 'Could not read this WAV. Choose another file.'
+          : 'Transcription failed. Please try again.'
       }
     } finally {
       clearTimeout(timer)
@@ -76,7 +79,7 @@ export function createAudioScoreJobs(options: JobOptions) {
 
   async function submit(filename: string, source: Iterable<Uint8Array> | AsyncIterable<Uint8Array>): Promise<AudioScoreJob> {
     const title = validateFilename(filename)
-    if (activeId) throw createError({ statusCode: 409, message: 'Another transcription is running. Please try later.' })
+    if (activeId) throw createError({ statusCode: 409, message: AUDIO_BUSY_MESSAGE, data: { message: AUDIO_BUSY_MESSAGE } })
     const id = randomUUID()
     const directory = join(options.root, id)
     const job: JobRecord = {
@@ -150,6 +153,7 @@ export function createAudioScoreJobs(options: JobOptions) {
   }
 
   return {
+    get busy() { return activeId !== null },
     submit,
     load: async (id: string): Promise<AudioScoreJob> => ({ ...(await findJob(id)).state }),
     get: (id: string): AudioScoreJob => ({ ...record(id).state }),
@@ -178,17 +182,19 @@ async function saveUpload(source: Iterable<Uint8Array> | AsyncIterable<Uint8Arra
   const limit = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
       size += chunk.length
-      callback(size > maxBytes ? createError({ statusCode: 413, message: 'WAV files must be 100 MB or smaller.' }) : null, chunk)
+      callback(size > maxBytes ? createError({ statusCode: 413, message: AUDIO_SIZE_ERROR }) : null, chunk)
     },
   })
   await pipeline(Readable.from(source), limit, createWriteStream(path, { flags: 'wx' }))
   const file = await open(path, 'r')
   try {
-    const header = Buffer.alloc(12)
-    const { bytesRead } = await file.read(header, 0, 12, 0)
-    if (bytesRead !== 12 || !['RIFF', 'RF64'].includes(header.toString('ascii', 0, 4)) || header.toString('ascii', 8, 12) !== 'WAVE') {
-      throw createError({ statusCode: 400, message: 'This file is not a valid WAV.' })
-    }
+    const header = Buffer.alloc(Math.min(size, WAV_HEADER_BYTES))
+    const { bytesRead } = await file.read(header, 0, header.length, 0)
+    const problem = uploadWavError(header.subarray(0, bytesRead), size)
+    if (problem) throw createError({
+      statusCode: 400, message: problem,
+      data: { code: problem === AUDIO_DURATION_ERROR ? 'WAV_TOO_LONG' : 'INVALID_WAV' },
+    })
   } finally { await file.close() }
 }
 

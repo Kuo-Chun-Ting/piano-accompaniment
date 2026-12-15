@@ -39,7 +39,7 @@ test('test_buildAudioScoreWorkerCommand_when_development_then_runs_source_withou
   // Assert
   expect(command).toEqual({
     cwd: projectDirectory,
-    args: ['--import', 'tsx', 'scripts/audio-score.ts', input, '--skip-viewer'],
+    args: ['--import', 'tsx', 'scripts/audio-score.ts', input, '--upload'],
   })
 })
 
@@ -54,7 +54,7 @@ test('test_buildAudioScoreWorkerCommand_when_production_then_runs_bundled_pipeli
   // Assert
   expect(command).toEqual({
     cwd: projectDirectory,
-    args: ['/project/.output/audio-score.mjs', input, '--skip-viewer'],
+    args: ['/project/.output/audio-score.mjs', input, '--upload'],
   })
 })
 
@@ -80,4 +80,11 @@ test.skipIf(process.platform === 'win32')('test_audioScoreWorker_when_cancelled_
   await vi.waitFor(() => {
     for (const pid of pids) expect(() => process.kill(pid, 0)).toThrow()
   }, { timeout: 5000 })
+})
+
+test('test_audioScoreWorker_when_decoded_recording_too_long_then_propagates_duration_error', async () => {
+  // Arrange
+  const input = await inputPath('long.wav')
+  // Act & Assert
+  await expect(worker({ ...input, signal: new AbortController().signal, onStage: vi.fn() })).rejects.toThrow('60 seconds')
 })

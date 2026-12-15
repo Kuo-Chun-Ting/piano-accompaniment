@@ -1,5 +1,5 @@
 import { createError, defineEventHandler, getHeader, setResponseStatus } from 'h3'
-import { MAX_AUDIO_UPLOAD_BYTES } from '../../../shared/audio-transcription/job'
+import { AUDIO_SIZE_ERROR, MAX_AUDIO_UPLOAD_BYTES } from '../../../shared/audio-transcription/job'
 import { audioScoreJobs } from '../../utils/audioScoreJobs'
 
 export default defineEventHandler(async (event) => {
@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 415, message: 'Upload a WAV file.' })
   }
   if (Number(getHeader(event, 'content-length')) > MAX_AUDIO_UPLOAD_BYTES) {
-    throw createError({ statusCode: 413, message: 'WAV files must be 100 MB or smaller.' })
+    throw createError({ statusCode: 413, message: AUDIO_SIZE_ERROR })
   }
   let filename: string
   try { filename = decodeURIComponent(getHeader(event, 'x-audio-filename') ?? '') }

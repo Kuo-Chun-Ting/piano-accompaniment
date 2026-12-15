@@ -1,6 +1,9 @@
 import type { ViewerScoreData } from '../../tools/audio-score-viewer/viewerData'
 
-export const MAX_AUDIO_UPLOAD_BYTES = 100 * 1024 * 1024
+export const MAX_AUDIO_UPLOAD_BYTES = 25_000_000
+export const MAX_AUDIO_SECONDS = 60
+export const AUDIO_SIZE_ERROR = 'Choose a non-empty WAV file up to 25 MB.'
+export const AUDIO_BUSY_MESSAGE = 'We’re processing another file. Please try again later. To stay within Azure’s free allowance, we use a server that can process one file at a time.'
 
 export interface AudioScoreJob {
   id: string

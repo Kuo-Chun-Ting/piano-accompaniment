@@ -30,7 +30,7 @@ Let users specify a song title and artist, then have the application find the so
 
 ## Features
 
-- Upload a WAV file up to 100 MB and follow transcription progress.
+- Upload a WAV file up to 60 seconds and 25 MB (25,000,000 bytes). The demo processes one recording at a time.
 - Preview the selected recording before uploading.
 - Choose **Export** next to a title or in an open score. **PDF** prints the current arrangement. **Score** saves an editable copy with piano audio, saved changes, unsaved edits and transposition.
 - Use **Export** beside **Scores** to back up the whole shelf. Use **Import** or drop either [file](docs/development.md#score-files) onto the shelf. Confirm to add independent copies, even for matching titles.

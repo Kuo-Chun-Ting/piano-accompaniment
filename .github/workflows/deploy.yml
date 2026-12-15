@@ -124,29 +124,37 @@ jobs:
           npx playwright install --with-deps chromium
           STATIC_API_ORIGIN="https://$fqdn" bash scripts/test-e2e-static.sh
 
-      - name: Update Azure Container App
-        if: steps.target.outputs.deploy == 'true'
-        run: |
-          az containerapp update \
-            --resource-group "$RESOURCE_GROUP" \
-            --name "$CONTAINER_APP" \
-            --image "$IMAGE" \
-            --cpu 4 --memory 8Gi \
-            --min-replicas 0 --max-replicas 1 \
-            --output none
-
-      - name: Wait for the published image to be ready
+      - name: Update Azure Container App and verify the ready revision
         if: steps.target.outputs.deploy == 'true'
         timeout-minutes: 15
         shell: bash
         run: |
-          app=(--resource-group "$RESOURCE_GROUP" --name "$CONTAINER_APP")
+          id=$(az containerapp show --resource-group "$RESOURCE_GROUP" --name "$CONTAINER_APP" --query id -o tsv)
+          app="https://management.azure.com${id:?Missing Container App ID}"
+          version="api-version=2025-07-01"
+          # Update image and cooldown in one revision. Merge Patch replaces the containers
+          # array, so keep the existing environment, probes, mounts and other settings.
+          patch=$(mktemp)
+          trap 'rm -f "$patch"' EXIT
+          az rest --url "$app?$version" --query properties.template.containers -o json |
+            jq -e --arg image "$IMAGE" '
+              if length != 1 then error("Expected a single application container") else
+                .[0].image = $image |
+                .[0].resources.cpu = 4 |
+                .[0].resources.memory = "8Gi" |
+                del(.[0].resources.ephemeralStorage) |
+                {properties: {template: {containers: ., scale: {
+                  minReplicas: 0, maxReplicas: 1, cooldownPeriod: 1200
+                }}}}
+              end' > "$patch"
+          az rest --method patch --url "$app?$version" --body "@$patch" --output none
+
           while true; do
-            state=$(az containerapp show "${app[@]}" --query properties --output json)
+            state=$(az rest --url "$app?$version" --query properties -o json)
             latest=$(jq -r '.latestRevisionName // empty' <<< "$state")
             ready=$(jq -r '.latestReadyRevisionName // empty' <<< "$state")
             if [[ -n "$latest" ]]; then
-              revision=$(az containerapp revision show "${app[@]}" --revision "$latest" --query properties --output json)
+              revision=$(az rest --url "$app/revisions/$latest?$version" --query properties -o json)
               image=$(jq -r '.template.containers[0].image' <<< "$revision")
               provisioning=$(jq -r '.provisioningState' <<< "$revision")
               echo "Latest: $latest ($image, $provisioning). Ready: $ready"
@@ -156,7 +164,12 @@ jobs:
                   exit 1
                 fi
                 if [[ "$latest" == "$ready" && "$provisioning" == "Provisioned" ]]; then
-                  echo "Ready: $latest ($IMAGE)" >> "$GITHUB_STEP_SUMMARY"
+                  if ! jq -e '.template.scale | .minReplicas == 0 and .maxReplicas == 1 and .cooldownPeriod == 1200' <<< "$revision" >/dev/null; then
+                    echo "::error::Unexpected scale settings on $latest"
+                    jq '.template.scale | {minReplicas, maxReplicas, cooldownPeriod}' <<< "$revision"
+                    exit 1
+                  fi
+                  echo "Ready: $latest ($IMAGE), 0–1 replicas, 1200s cooldown" >> "$GITHUB_STEP_SUMMARY"
                   exit 0
                 fi
               fi

@@ -60,10 +60,9 @@ export function useScoreLibrary() {
     return true
   }
 
-  async function createFromJob(job: SucceededJob): Promise<void> {
+  async function createFromJob(job: SucceededJob, audio: Blob | undefined): Promise<void> {
     const store = await useScoreDocumentStore()
     const document = createScoreDocument({ id: job.id, title: job.result.title, now: new Date() })
-    const audio = await downloadAudio(job.result)
     try {
       await store.create({ document, source: job.result, audio })
     } catch (cause) {
@@ -202,7 +201,7 @@ export function useScoreLibrary() {
   onBeforeUnmount(releaseAudio)
 
   return {
-    scores, opened, persistent, refresh, open, close, remove, rename, createFromJob,
+    scores, opened, persistent, refresh, open, close, remove, rename, downloadAudio, createFromJob,
     importScores, exportScore, exportCard, exportLibrary, saveScore, saveDraft, saveTransposeOffset,
   }
 

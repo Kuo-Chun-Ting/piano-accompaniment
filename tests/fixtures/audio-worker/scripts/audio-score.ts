@@ -3,7 +3,9 @@ import { writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
 const input = process.argv[2]!
-if (basename(input).startsWith('fail')) {
+if (basename(input).startsWith('long')) {
+  process.exitCode = 65
+} else if (basename(input).startsWith('fail')) {
   console.error('Fixture model failure')
   process.exitCode = 1
 } else if (basename(input).startsWith('cancel')) {

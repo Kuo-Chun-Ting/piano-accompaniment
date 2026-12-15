@@ -4,6 +4,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { basename, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { performance } from 'node:perf_hooks'
+import { UploadDurationError, validateNormalizedUpload } from '../shared/audio-transcription/uploadWav'
 import { parseAudioScoreArgs } from '../shared/audio-transcription/cli'
 import { reviewTranscription } from '../shared/audio-transcription/scoreReview'
 import { buildScoreTimeline } from '../shared/audio-transcription/scoreTimeline'
@@ -104,6 +105,9 @@ export async function runAudioScoreCli(args = process.argv.slice(2)): Promise<vo
 
   for (const command of pipeline) {
     stages.push(await runCommand(command))
+    if (options.upload && command.stage === 'normalize-audio') {
+      validateNormalizedUpload(await readFile(paths.normalizedAudio))
+    }
   }
 
   console.log('\n→ build-score')
@@ -323,6 +327,6 @@ if (process.argv[1]
   && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(resolve(process.argv[1]))) {
   runAudioScoreCli().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : error)
-    process.exitCode = 1
+    process.exitCode = error instanceof UploadDurationError ? UploadDurationError.exitCode : 1
   })
 }

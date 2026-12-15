@@ -1,3 +1,4 @@
+import { MAX_AUDIO_SECONDS } from './job'
 import { dirname, join } from 'node:path'
 import { PIANO_AUDIO_FILE } from '../audio/referenceAudio'
 
@@ -40,6 +41,7 @@ export type AudioScorePipelineConfig = {
   caFile: string
   separationDevice: 'cpu' | 'mps'
   ffmpegExecutable?: string
+  upload?: boolean
 }
 
 export function resolveAudioScorePaths(outputDirectory: string): AudioScorePaths {
@@ -104,6 +106,8 @@ export function buildAudioScorePipeline(config: AudioScorePipelineConfig): Pipel
         '-y',
         '-i',
         config.inputPath,
+        // Bound decoding of compressed uploads while keeping excess audio detectable.
+        ...(config.upload ? ['-t', String(MAX_AUDIO_SECONDS + 1)] : []),
         '-vn',
         '-ac',
         '2',

@@ -62,6 +62,52 @@ test('test_ready_when_service_started_then_returns_uncached_readiness_without_cr
   // Assert
   expect(response.status).toBe(200)
   expect(response.headers.get('cache-control')).toBe('no-store')
-  expect(await response.json()).toEqual({ ready: true })
+  expect(await response.json()).toEqual({ ready: true, busy: false })
   expect(globals.audioScoreJobs).toBeUndefined()
+})
+
+test('test_ready_when_processing_then_reports_busy_and_keeps_upload_conflict_guard', async () => {
+  // Arrange
+  root = await mkdtemp(join(tmpdir(), 'audio-api-test-'))
+  const jobs = globals.audioScoreJobs = createAudioScoreJobs({ root, worker: async () => new Promise(() => {}) })
+  await jobs.submit('private.wav', [buildAudioWavFixture(1)])
+  const router = createRouter().get('/api/ready', ready).post('/api/audio-scores', upload)
+  server = createServer(toNodeListener(createApp().use(router)))
+  await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve))
+  const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`
+  // Act
+  const response = await fetch(origin + '/api/ready')
+  const conflict = await fetch(origin + '/api/audio-scores', {
+    method: 'POST', headers: { 'Content-Type': 'audio/wav', 'X-Audio-Filename': 'second.wav' },
+    body: new Uint8Array(buildAudioWavFixture(1)),
+  })
+  // Assert
+  expect(await response.json()).toEqual({ ready: true, busy: true })
+  expect(conflict.status).toBe(409)
+  expect(await conflict.text()).toContain('one file at a time')
+})
+
+test('test_audioScoreApi_when_direct_upload_at_byte_limit_then_checks_content_length_and_actual_duration', async () => {
+  // Arrange
+  root = await mkdtemp(join(tmpdir(), 'audio-api-test-'))
+  const worker = vi.fn(async () => { throw new Error('No models in API tests') })
+  const jobs = globals.audioScoreJobs = createAudioScoreJobs({ root, worker })
+  server = createServer(toNodeListener(createApp().use(createRouter().post('/api/audio-scores', upload))))
+  await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve))
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/audio-scores`
+  const submit = (body: Uint8Array<ArrayBuffer>) => fetch(url, {
+    method: 'POST', body, headers: { 'Content-Type': 'audio/wav', 'X-Audio-Filename': 'sample.wav' },
+  })
+  const short = new Uint8Array(25_000_001)
+  short.set(buildAudioWavFixture(1))
+
+  // Act & Assert
+  expect((await submit(short)).status).toBe(413)
+  const long = await submit(new Uint8Array(buildAudioWavFixture(61)))
+  expect(long.status).toBe(400)
+  expect((await long.json()).data.code).toBe('WAV_TOO_LONG')
+  expect(worker).not.toHaveBeenCalled()
+  expect((await submit(short.subarray(0, 25_000_000))).status).toBe(202)
+  await vi.waitFor(() => expect(jobs.busy).toBe(false))
+  expect(worker).toHaveBeenCalledOnce()
 })

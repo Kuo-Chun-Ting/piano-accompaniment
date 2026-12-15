@@ -1,10 +1,13 @@
-import { MAX_AUDIO_UPLOAD_BYTES, type AudioScoreJob } from '~/shared/audio-transcription/job'
+import { forgetJob, readNotice, rememberJob, rememberNotice } from '~/shared/audio-transcription/trackedJob'
+import { AUDIO_DURATION_ERROR, uploadWavError, WAV_HEADER_BYTES } from '~/shared/audio-transcription/uploadWav'
+import { AUDIO_BUSY_MESSAGE, AUDIO_SIZE_ERROR, MAX_AUDIO_UPLOAD_BYTES, type AudioScoreJob } from '~/shared/audio-transcription/job'
 import { writeScoreIdToUrl } from '~/shared/ui/scoreUrl'
 
-const STORAGE_KEY = 'audio-score-job'
 const READY_TIMEOUT_MS = 210_000
 
-export function useAudioScoreWorkspace() {
+export function useAudioScoreWorkspace(hasLocalScore: (id: string) => Promise<boolean>) {
+  const checking = ref(false)
+  let selection = 0
   const apiUrl = useAudioScoreApiUrl()
   const starting = ref(false)
   const file = shallowRef<File | null>(null)
@@ -18,25 +21,42 @@ export function useAudioScoreWorkspace() {
   let request: AbortController | undefined
   let disposed = false
 
-  function remember(id?: string): void {
-    try {
-      if (id) sessionStorage.setItem(STORAGE_KEY, id)
-      else sessionStorage.removeItem(STORAGE_KEY)
-    } catch { /* Storage may be unavailable in private browsing. */ }
-  }
-
-  function selectFile(value: File | undefined): void {
+  async function selectFile(value: File | undefined): Promise<void> {
     if (busy.value || !value) return
+    const current = ++selection
+    checking.value = false
     if (!value.name.toLowerCase().endsWith('.wav')) {
       error.value = 'Choose a WAV file.'
       return
     }
     if (value.size === 0 || value.size > MAX_AUDIO_UPLOAD_BYTES) {
-      error.value = 'Choose a non-empty WAV file up to 100 MB.'
+      error.value = AUDIO_SIZE_ERROR
+      return
+    }
+    checking.value = true
+    const header = await value.slice(0, WAV_HEADER_BYTES).arrayBuffer().catch(() => null)
+    if (disposed || selection !== current) return
+    checking.value = false
+    const problem = header ? uploadWavError(new Uint8Array(header), value.size) : 'Could not read this WAV. Choose the file again.'
+    if (problem) {
+      error.value = problem
       return
     }
     reset()
     file.value = value
+  }
+
+  async function handleMissingJob(id: string): Promise<void> {
+    const saved = await hasLocalScore(id).catch(() => false)
+    if (disposed || job.value?.id !== id) return
+    reconnecting.value = false
+    if (saved) {
+      complete()
+      return
+    }
+    forgetJob(id)
+    job.value = { ...job.value, status: 'failed' }
+    error.value = 'This transcription is no longer available. Please upload the WAV again.'
   }
 
   async function poll(id: string): Promise<void> {
@@ -51,21 +71,27 @@ export function useAudioScoreWorkspace() {
       error.value = next.error ?? ''
       reconnecting.value = false
       if (next.status === 'running' || next.status === 'uploading') timer = setTimeout(() => void poll(id), 1000)
-      else cancelling.value = false
+      else {
+        cancelling.value = false
+        if (next.status === 'failed' || next.status === 'cancelled') {
+          forgetJob(id)
+          rememberNotice(next)
+        }
+      }
     } catch (cause) {
       if (disposed || signal.aborted) return
       cancelling.value = false
-      error.value = requestError(cause, 'Connection lost. Please reconnect.')
       if ((cause as { statusCode?: number })?.statusCode === 404) {
-        job.value = null
-        if (trackedJobId() === id) remember()
-        reconnecting.value = false
-      } else reconnecting.value = true
+        await handleMissingJob(id)
+      } else {
+        error.value = 'Connection lost. Please reconnect.'
+        reconnecting.value = true
+      }
     }
   }
 
   async function start(): Promise<void> {
-    if (!file.value || busy.value || reconnecting.value) return
+    if (!file.value || checking.value || busy.value || reconnecting.value) return
     const wav = file.value
     error.value = ''
     starting.value = true
@@ -73,10 +99,14 @@ export function useAudioScoreWorkspace() {
     request = controller
     const timeout = setTimeout(() => controller.abort(), READY_TIMEOUT_MS)
     try {
-      const response = await $fetch<{ ready: boolean }>(apiUrl('/api/ready'), {
+      const response = await $fetch<{ ready: boolean, busy?: boolean }>(apiUrl('/api/ready'), {
         signal: controller.signal, retry: false, cache: 'no-store',
       })
       if (controller.signal.aborted || response?.ready !== true) throw new Error('Service unavailable')
+      if (response.busy === true) {
+        error.value = AUDIO_BUSY_MESSAGE
+        return
+      }
     } catch {
       if (request === controller && !disposed) error.value = "Couldn't connect to the transcription service. Please try again."
       return
@@ -94,12 +124,14 @@ export function useAudioScoreWorkspace() {
         method: 'POST', body: wav, signal, retry: false,
         headers: { 'Content-Type': 'audio/wav', 'X-Audio-Filename': encodeURIComponent(wav.name) },
       })
-      remember(next.id)
+      if (!next?.id) throw new Error('Missing transcription ID')
+      rememberNotice()
+      rememberJob(next.id)
       if (disposed) return
       job.value = next
       void poll(next.id)
     } catch (cause) {
-      if (!disposed) error.value = requestError(cause, 'Upload failed. Please retry.')
+      if (!disposed) error.value = uploadError(cause)
     } finally { uploading.value = false }
   }
 
@@ -121,7 +153,8 @@ export function useAudioScoreWorkspace() {
     } catch (cause) {
       cancelling.value = false
       if (!disposed) {
-        error.value = requestError(cause, 'Could not cancel. Please retry.')
+        if ((cause as { statusCode?: number })?.statusCode === 404) return handleMissingJob(id)
+        error.value = 'Could not cancel. Please retry.'
         reconnecting.value = true
       }
     }
@@ -131,7 +164,10 @@ export function useAudioScoreWorkspace() {
     if (busy.value) return
     clearTimeout(timer)
     request?.abort()
-    remember()
+    selection++
+    checking.value = false
+    if (job.value) forgetJob(job.value.id)
+    rememberNotice()
     writeScoreIdToUrl()
     job.value = null
     file.value = null
@@ -139,23 +175,23 @@ export function useAudioScoreWorkspace() {
     reconnecting.value = false
   }
 
-  /** The upload this tab started, to resume after a refresh. */
-  function trackedJobId(): string | null {
-    try {
-      return sessionStorage.getItem(STORAGE_KEY)
-    } catch {
-      return null
-    }
+  function restoreNotice(): boolean {
+    const notice = readNotice()
+    if (!notice) return false
+    job.value = notice
+    error.value = notice.error ?? ''
+    return true
   }
 
   function restore(id: string): void {
+    rememberNotice()
     job.value = { id, title: '', status: 'running', stage: 'starting' }
     void poll(id)
   }
 
   /** Clears the finished job once its score is saved; the URL keeps pointing at that score. */
   function complete(): void {
-    remember()
+    if (job.value) forgetJob(job.value.id)
     job.value = null
     file.value = null
     error.value = ''
@@ -169,10 +205,16 @@ export function useAudioScoreWorkspace() {
   })
 
   return { file, job, error, busy, starting, uploading, reconnecting, cancelling, selectFile, start, cancel, reset,
-    trackedJobId, restore, complete, reconnect: () => job.value && poll(job.value.id) }
+    checking, handleMissingJob, restore, restoreNotice, complete, reconnect: () => job.value && poll(job.value.id) }
 }
 
-function requestError(cause: unknown, fallback: string): string {
-  const data = (cause as { data?: { message?: unknown } })?.data
-  return typeof data?.message === 'string' ? data.message : fallback
+function uploadError(cause: unknown): string {
+  const response = cause as { statusCode?: number, data?: { data?: { code?: string } } }
+  switch (response?.statusCode) {
+    case 409: return AUDIO_BUSY_MESSAGE
+    case 413: return AUDIO_SIZE_ERROR
+    case 400: return response.data?.data?.code === 'WAV_TOO_LONG' ? AUDIO_DURATION_ERROR : 'Choose a valid WAV file and try again.'
+    case 415: return 'Choose a WAV file.'
+    default: return 'We couldn’t confirm your upload. Please try again later.'
+  }
 }

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createWriteStream } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { UploadDurationError } from '../../shared/audio-transcription/uploadWav'
 import type { AudioScoreWorker } from './audioScoreJobs'
 
 export function buildAudioScoreWorkerCommand(
@@ -11,8 +12,8 @@ export function buildAudioScoreWorkerCommand(
   return {
     cwd: projectDirectory,
     args: production
-      ? [join(projectDirectory, '.output/audio-score.mjs'), inputPath, '--skip-viewer']
-      : ['--import', 'tsx', 'scripts/audio-score.ts', inputPath, '--skip-viewer'],
+      ? [join(projectDirectory, '.output/audio-score.mjs'), inputPath, '--upload']
+      : ['--import', 'tsx', 'scripts/audio-score.ts', inputPath, '--upload'],
   }
 }
 
@@ -54,6 +55,7 @@ export function createAudioScoreWorker(projectDirectory: string): AudioScoreWork
       signal.removeEventListener('abort', stop)
       log.end()
       if (code === 0 && !signal.aborted) resolve()
+      else if (code === UploadDurationError.exitCode) reject(new UploadDurationError())
       else reject(new Error(`Transcription exited with code ${code}; see ${dirname(inputPath)}/pipeline.log`))
     })
   })

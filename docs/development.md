@@ -15,6 +15,10 @@ Before enabling deployment for the first time:
 
 Run the workflow on `main` or push the next commit. The deploy job reads the Container App's ingress hostname from Azure, generates and tests the website, updates the container and waits for the requested image to be ready. It publishes only `.output/static/public` to Static Web Apps, without a second build. The original URL continues serving the same UI with same-origin requests.
 
+The workflow updates the image and [scaling settings](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/container-apps/update?view=rest-resource-manager-containerapps-2025-07-01) in one revision. It checks the [ready revision](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/container-apps-revisions/get-revision?view=rest-resource-manager-containerapps-2025-07-01) for 0–1 replicas and a 1,200-second cooldown before publishing the static site. Keep 4 vCPU and 8 GiB for the single worker.
+
+After deployment, check the Actions summary for the new image and cooldown. Start a transcription, wait until the upload is accepted, then switch away from Safari. Compare the last HTTP request and the replica count in Azure Monitor without polling the app. Test reopening the tab and opening a new tab separately. Repeat the settings check after the next deployment. The cooldown does not guarantee that a job or its files will survive.
+
 To test the split locally, run the following after `npm ci` and `npx nuxt prepare`.
 
 ```bash
@@ -117,6 +121,8 @@ View server logs:
 docker compose logs -f web
 ```
 
+Web uploads must be WAV files of at most 25,000,000 bytes and 60 seconds. The picker and API check the header when possible. The worker checks decoded audio before separation and rejects excess duration. Local CLI runs and score imports have no web upload limit.
+
 The server stores uploads, results, and logs in `.data/audio-scores/<job-id>/`. Docker stores this directory in the `audio-score-data` volume and models in `audio-score-models`. Stopping or rebuilding the container keeps both volumes. **`docker compose down -v` deletes both the data and downloaded models.**
 
-Bookmarks resolve only in the current browser's library. The tab resumes a pending job from `sessionStorage`. The browser requests cleanup only after saving the score and audio locally. A failed download or write leaves the job available for recovery until it expires or the replica stops.
+Bookmarks resolve only in the current browser's library. After the server accepts an upload, the browser keeps its job ID and acceptance time in `localStorage`. On return to the same origin within 90 minutes, it checks the shelf first and requests only the missing job. A failed or cancelled job leaves a reselect prompt in the current tab without further requests. The browser requests cleanup only after saving the score and audio locally. A failed download or write leaves the job available for recovery until it expires or the replica stops.

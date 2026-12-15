@@ -67,3 +67,33 @@ test('test_staticSite_when_transcribed_then_reopens_and_transfers_library_withou
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
   expect(calls).toEqual([])
 })
+
+test('test_staticSite_when_other_user_takes_slot_after_ready_then_keeps_file_and_retries_without_exposing_other_job', async ({ page }) => {
+  // Arrange
+  const origin = new URL(process.env.STATIC_API_ORIGIN!).origin
+  let submissions = 0
+  await page.route(origin + '/api/ready', route => route.fulfill({ json: { ready: true, busy: false } }))
+  await page.route(origin + '/api/audio-scores', route => {
+    submissions++
+    if (submissions === 1) return route.fulfill({ status: 409, json: { message: 'private.wav' } })
+    return route.fulfill({ status: 202, json: { id: 'second', title: 'mine', status: 'running', stage: 'starting' } })
+  })
+  await page.route(origin + '/api/audio-scores/second', route => route.fulfill({
+    json: { id: 'second', title: 'mine', status: 'running', stage: 'separate-piano' },
+  }))
+  await page.goto('/')
+  await page.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
+  const start = page.getByRole('button', { name: 'Transcribe', exact: true })
+  // Act & Assert
+  await page.getByLabel('Audio file', { exact: true }).setInputFiles({
+    name: 'mine.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(1),
+  })
+  await start.click()
+  await expect(page.getByRole('alert')).toContainText('one file at a time')
+  await expect(page.getByRole('alert')).not.toContainText('private.wav')
+  await expect(page.locator('.filename')).toHaveText('mine.wav')
+  expect(submissions).toBe(1)
+  await start.click()
+  await expect(page.getByRole('status')).toContainText('Separating piano')
+  expect(submissions).toBe(2)
+})
