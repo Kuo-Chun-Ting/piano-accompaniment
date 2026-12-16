@@ -392,14 +392,9 @@ test('test_verifyScoreNotation_when_staff_chord_is_a_major_tenth_then_accepts_re
 
 function buildVersion(trebleEvents: ReturnType<typeof buildEvent>[]): ScoreVersion {
   return {
-    level: 'rich',
     measures: [{
-      sectionId: 'test',
-      sectionLabel: 'Test',
       index: 1,
-      chordSymbols: [],
       lyrics: [],
-      intensity: 'medium',
       staves: [
         {
           id: 'treble',

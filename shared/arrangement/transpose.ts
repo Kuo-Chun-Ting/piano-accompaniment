@@ -85,7 +85,6 @@ export function transposeVersion(version: ScoreVersion, offset: number, source: 
     measures: version.measures.map(measure => ({
       ...measure,
       ...(measure.chords && { chords: measure.chords.map(c => ({ ...c, symbol: shiftChord(c.symbol) })) }),
-      chordSymbols: measure.chordSymbols.map(shiftChord),
       staves: measure.staves.map(staff => ({
         ...staff, voices: staff.voices.map(voice => ({
           ...voice, events: voice.events.map(event => ({

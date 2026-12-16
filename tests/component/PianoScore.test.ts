@@ -9,6 +9,7 @@ test('test_PianoScore_when_system_is_clicked_then_emits_exact_measure_position',
   const wrapper = await mountSuspended(PianoScore, {
     props: {
       title: 'Seek fixture',
+      tempo: 120,
       version: buildVersion(),
       playbackPosition: {
         elapsedSeconds: 0,
@@ -69,7 +70,7 @@ test.each([
   const wrapper = await mountSuspended(PianoScore, {
     attachTo: container,
     props: {
-      title: 'Scroll fixture', version: buildVersion(8), playbackPosition: position,
+      title: 'Scroll fixture', tempo: 120, version: buildVersion(8), playbackPosition: position,
       showPlaybackPosition: true, editingLyrics: editing,
     },
     global: { stubs: { PianoScoreSystem: true } },
@@ -93,19 +94,14 @@ test.each([
 
 function buildVersion(count = 4): ScoreVersion {
   return {
-    level: 'rich',
     measures: Array.from({ length: count }, (_, index) => buildMeasure(index)),
   }
 }
 
 function buildMeasure(index: number): ScoreMeasure {
   return {
-    sectionId: 'test',
-    sectionLabel: '',
     index,
-    chordSymbols: [],
     lyrics: [],
-    intensity: 'medium',
     staves: [
       {
         id: 'treble',
@@ -137,7 +133,7 @@ test('test_PianoScore_when_editing_multiple_bars_then_shows_chord_and_pedal_hint
   // Act
   const wrapper = await mountSuspended(PianoScore, {
     props: {
-      title: 'Hints', version, editingLyrics: true, draftLyrics: version.measures.map(() => []), showPlaybackPosition: false,
+      title: 'Hints', tempo: 120, version, editingLyrics: true, draftLyrics: version.measures.map(() => []), showPlaybackPosition: false,
       playbackPosition: { elapsedSeconds: 0, totalDurationSeconds: 16, progress: 0, measureIndex: 0, measureProgress: 0, beat: 1, activeEventIds: [] },
     },
     global: {

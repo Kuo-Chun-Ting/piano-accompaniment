@@ -15,13 +15,6 @@
     "version": {
       "type": "object",
       "properties": {
-        "level": {
-          "type": "string",
-          "enum": [
-            "easy",
-            "rich"
-          ]
-        },
         "suggestions": {
           "type": "array",
           "items": {
@@ -164,24 +157,10 @@
           "items": {
             "type": "object",
             "properties": {
-              "sectionId": {
-                "type": "string",
-                "minLength": 1
-              },
-              "sectionLabel": {
-                "type": "string",
-                "minLength": 1
-              },
               "index": {
                 "type": "integer",
                 "exclusiveMinimum": 0,
                 "maximum": 9007199254740991
-              },
-              "chordSymbols": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
               },
               "chords": {
                 "type": "array",
@@ -235,14 +214,6 @@
                   ],
                   "additionalProperties": false
                 }
-              },
-              "intensity": {
-                "type": "string",
-                "enum": [
-                  "soft",
-                  "medium",
-                  "strong"
-                ]
               },
               "staves": {
                 "minItems": 2,
@@ -388,12 +359,8 @@
               }
             },
             "required": [
-              "sectionId",
-              "sectionLabel",
               "index",
-              "chordSymbols",
               "lyrics",
-              "intensity",
               "staves"
             ],
             "additionalProperties": false
@@ -444,7 +411,6 @@
         }
       },
       "required": [
-        "level",
         "measures"
       ],
       "additionalProperties": false

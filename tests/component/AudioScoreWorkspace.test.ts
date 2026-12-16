@@ -38,14 +38,14 @@ afterEach(() => {
 })
 
 const ResultStub = {
-  name: 'AudioScoreResult',
+  name: 'ArrangementGrid',
   props: ['data', 'saveScore', 'scoreDraft', 'transposeOffset'],
   emits: ['draftChange', 'transpose'],
   template: '<div class="result-stub"><slot name="navigation" :disabled="false" /></div>',
 }
 
 async function mountAudio() {
-  const wrapper = await mountSuspended(AudioScoreWorkspace, { global: { stubs: { AudioScoreResult: ResultStub, AudioFilePreview: true } } })
+  const wrapper = await mountSuspended(AudioScoreWorkspace, { global: { stubs: { ArrangementGrid: ResultStub, AudioFilePreview: true } } })
   await flushPromises()
   return wrapper
 }
@@ -432,7 +432,7 @@ test('test_AudioScoreWorkspace_when_url_names_stored_score_then_opens_it_without
   const wrapper = await mountAudio()
 
   // Assert
-  const result = wrapper.getComponent({ name: 'AudioScoreResult' })
+  const result = wrapper.getComponent({ name: 'ArrangementGrid' })
   expect(result.props('data').title).toBe('楓')
   expect(result.props('data').referenceAudio.src).toBe('blob:audio')
   expect(fetchMock).not.toHaveBeenCalled()
@@ -453,7 +453,7 @@ test('test_AudioScoreWorkspace_when_job_succeeds_then_saves_score_with_audio_ope
   // Assert
   expect((await store.get('job-1'))?.document.title).toBe('Audio Fixture')
   expect(await (await store.getAudio('job-1'))?.text()).toBe('wav')
-  expect(wrapper.getComponent({ name: 'AudioScoreResult' }).props('data').referenceAudio.src).toBe('blob:audio')
+  expect(wrapper.getComponent({ name: 'ArrangementGrid' }).props('data').referenceAudio.src).toBe('blob:audio')
   expect(new URL(window.location.href).searchParams.get('score')).toBe('job-1')
   expect(trackedId()).toBeNull()
   expect(fetchMock).toHaveBeenLastCalledWith('/api/audio-scores/job-1', { method: 'DELETE' })
@@ -599,7 +599,7 @@ test('test_AudioScoreWorkspace_when_reloaded_on_stored_score_while_tab_transcrib
     await flushPromises()
 
     // Assert
-    expect(wrapper.getComponent({ name: 'AudioScoreResult' }).props('data').title).toBe('楓')
+    expect(wrapper.getComponent({ name: 'ArrangementGrid' }).props('data').title).toBe('楓')
     expect((await store.get('job-1'))?.document.title).toBe('song')
     expect(new URL(window.location.href).searchParams.get('score')).toBe('score-1')
   } finally {
@@ -636,7 +636,7 @@ test('test_AudioScoreWorkspace_when_job_succeeds_then_stays_locked_until_saved_a
     expect(tileWhileSaving).toContain('Saving…')
     expect(newScoreLocked).toBe(true)
     expect((await store.get('job-1'))?.document.title).toBe('song')
-    expect(wrapper.findComponent({ name: 'AudioScoreResult' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'ArrangementGrid' }).exists()).toBe(false)
     expect(wrapper.find('.transcription-tile').exists()).toBe(false)
   } finally {
     wrapper.unmount()
@@ -722,7 +722,7 @@ test.each([1, 0])('test_AudioScoreWorkspace_when_minimized_job_succeeds_with_%i_
 
     // Assert
     expect((await store.get('job-1'))?.document.title).toBe('song')
-    expect(wrapper.findComponent({ name: 'AudioScoreResult' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'ArrangementGrid' }).exists()).toBe(false)
     expect(wrapper.find('.transcription-tile').exists()).toBe(false)
     expect(wrapper.findAll('[data-test=score-tile]')).toHaveLength(storedScores + 1)
   } finally {
@@ -772,7 +772,7 @@ test('test_AudioScoreWorkspace_when_tile_opened_then_back_returns_to_shelf', asy
   const wrapper = await mountAudio()
   await wrapper.get('[data-test=score-tile] .open').trigger('click')
   await flushPromises()
-  const shownScore = wrapper.findComponent({ name: 'AudioScoreResult' }).exists()
+  const shownScore = wrapper.findComponent({ name: 'ArrangementGrid' }).exists()
 
   // Act
   await wrapper.get('.back').trigger('click')
@@ -780,7 +780,7 @@ test('test_AudioScoreWorkspace_when_tile_opened_then_back_returns_to_shelf', asy
 
   // Assert
   expect(shownScore).toBe(true)
-  expect(wrapper.findComponent({ name: 'AudioScoreResult' }).exists()).toBe(false)
+  expect(wrapper.findComponent({ name: 'ArrangementGrid' }).exists()).toBe(false)
   expect(wrapper.findAll('[data-test=score-tile]')).toHaveLength(1)
   expect(new URL(window.location.href).searchParams.get('score')).toBeNull()
   wrapper.unmount()
@@ -803,7 +803,7 @@ test('test_AudioScoreWorkspace_when_score_renamed_then_shelf_score_and_preview_u
 
   // Assert
   expect(tileTitle).toBe('楓 (Live)')
-  expect(wrapper.getComponent({ name: 'AudioScoreResult' }).props('data').title).toBe('楓 (Live)')
+  expect(wrapper.getComponent({ name: 'ArrangementGrid' }).props('data').title).toBe('楓 (Live)')
   expect(renderScoreThumbnail).toHaveBeenCalledWith(expect.objectContaining({ scoreTitle: '楓 (Live)' }))
   wrapper.unmount()
 })
@@ -831,7 +831,7 @@ test('test_AudioScoreWorkspace_when_score_edited_then_saves_lyrics_draft_and_key
   await storeScore()
   window.history.replaceState(null, '', '/?score=score-1')
   const wrapper = await mountAudio()
-  const result = wrapper.getComponent({ name: 'AudioScoreResult' })
+  const result = wrapper.getComponent({ name: 'ArrangementGrid' })
   const lyrics = [[{ startBeat: 1, text: '陪你' }]]
 
   // Act
@@ -858,7 +858,7 @@ test('test_AudioScoreWorkspace_when_score_saved_in_another_tab_then_save_reports
   await store.save('score-1', { lyrics: [[]] }, 0)
 
   // Act & Assert
-  await expect(wrapper.getComponent({ name: 'AudioScoreResult' }).props('saveScore')({ lyrics: [[]] }))
+  await expect(wrapper.getComponent({ name: 'ArrangementGrid' }).props('saveScore')({ lyrics: [[]] }))
     .rejects.toThrow('Score changed in another tab. Reload to see the saved version.')
   wrapper.unmount()
 })
@@ -874,7 +874,7 @@ test('test_AudioScoreWorkspace_when_stored_score_has_draft_and_key_then_passes_t
   const wrapper = await mountAudio()
 
   // Assert
-  const result = wrapper.getComponent({ name: 'AudioScoreResult' })
+  const result = wrapper.getComponent({ name: 'ArrangementGrid' })
   expect(result.props('scoreDraft')).toEqual({ lyrics: [[{ startBeat: 1, text: '草稿' }]] })
   expect(result.props('transposeOffset')).toBe(-3)
   wrapper.unmount()
@@ -1341,8 +1341,8 @@ test('test_AudioScoreWorkspace_when_example_has_draft_then_reopens_local_changes
   await flushPromises()
 
   // Assert
-  expect(wrapper.getComponent({ name: 'AudioScoreResult' }).props('scoreDraft')).toEqual({ tempo: 88 })
-  expect(wrapper.getComponent({ name: 'AudioScoreResult' }).props('data').title).toBe('Custom title')
+  expect(wrapper.getComponent({ name: 'ArrangementGrid' }).props('scoreDraft')).toEqual({ tempo: 88 })
+  expect(wrapper.getComponent({ name: 'ArrangementGrid' }).props('data').title).toBe('Custom title')
   expect(wrapper.get('footer a[href="/examples/credits.html"]').text()).toBe('Recording credits')
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/examples/greensleeves.wav'])
   wrapper.unmount()
@@ -1417,6 +1417,6 @@ test('test_AudioScoreWorkspace_when_legacy_wav_opened_then_provides_original_and
   await wrapper.get('.tile .open').trigger('click')
   await flushPromises()
   expect(URL.createObjectURL).toHaveBeenCalledWith(audio)
-  expect(wrapper.getComponent({ name: 'AudioScoreResult' }).props('data').referenceAudio.src).toBe('blob:audio')
+  expect(wrapper.getComponent({ name: 'ArrangementGrid' }).props('data').referenceAudio.src).toBe('blob:audio')
   wrapper.unmount()
 })

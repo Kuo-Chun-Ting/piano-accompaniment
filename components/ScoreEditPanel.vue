@@ -6,7 +6,7 @@ import { parseChord } from '~/shared/score-editing/markings'
 import { MIN_PLAYBACK_BPM, MAX_PLAYBACK_BPM } from '~/shared/audio/playbackTempo'
 import type { ScoreKeySignature } from '~/shared/arrangement/types'
 
-const props = defineProps<{ editor: ScoreEditor; sheet: HTMLElement; title: string; tempo?: number; playing?: boolean }>()
+const props = defineProps<{ editor: ScoreEditor; sheet: HTMLElement; title: string; tempo: number; playing?: boolean }>()
 const panel = ref<HTMLElement>()
 const fields = ref<HTMLElement>()
 const issue = computed(() => props.editor.suggestion)

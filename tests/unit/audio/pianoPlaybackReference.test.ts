@@ -125,14 +125,9 @@ class FakeAudio {
 
 function buildVersion(): ScoreVersion {
   return {
-    level: 'rich',
     measures: [{
-      sectionId: 'test',
-      sectionLabel: 'Test',
       index: 1,
-      chordSymbols: [],
       lyrics: [],
-      intensity: 'medium',
       staves: [
         {
           id: 'treble',

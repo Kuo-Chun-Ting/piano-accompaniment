@@ -1037,28 +1037,12 @@
             <dt>Assert</dt><dd>畫面、播放與 PDF 使用相同的移調音符。</dd>
           </dl>
         </article>
-        <article data-test="test_ArrangementGrid_when_play_is_clicked_then_plays_rich_version_at_source_tempo">
-          <h2>依原速度播放完整版</h2>
+        <article data-test="test_ArrangementGrid_when_play_is_clicked_then_plays_score_at_source_tempo">
+          <h2>依樂譜速度播放</h2>
           <dl>
-            <dt>Arrange</dt><dd>已載入豐富版編曲與原曲速度。</dd>
+            <dt>Arrange</dt><dd>樂譜速度為 93 BPM。</dd>
             <dt>Act</dt><dd>按下播放。</dd>
-            <dt>Assert</dt><dd>播放事件包含豐富版編曲與原曲 BPM。</dd>
-          </dl>
-        </article>
-        <article data-test="test_ArrangementGrid_when_version_changes_then_stops_and_plays_selected_version">
-          <h2>播放中切換版本</h2>
-          <dl>
-            <dt>Arrange</dt><dd>正在播放一個編曲版本。</dd>
-            <dt>Act</dt><dd>切換版本。</dd>
-            <dt>Assert</dt><dd>先停止目前版本，再播放新版本。</dd>
-          </dl>
-        </article>
-        <article data-test="test_ArrangementGrid_when_version_switcher_is_hidden_then_keeps_playback_controls">
-          <h2>隱藏版本選單</h2>
-          <dl>
-            <dt>Arrange</dt><dd>showVersionSwitcher 設為 false。</dd>
-            <dt>Act</dt><dd>顯示播放器。</dd>
-            <dt>Assert</dt><dd>隱藏版本按鈕並保留播放、停止、進度與 BPM。</dd>
+            <dt>Assert</dt><dd>播放器收到目前的樂譜和 93 BPM。</dd>
           </dl>
         </article>
         <article data-test="test_ArrangementGrid_when_reference_audio_is_available_then_selects_source_from_transport">
@@ -1069,20 +1053,12 @@
             <dt>Assert</dt><dd>只有一組播放控制，來源選單位於 Player 內並切到原曲鋼琴。</dd>
           </dl>
         </article>
-        <article data-test="test_ArrangementGrid_when_tempo_changes_then_forwards_selected_version_and_bpm">
+        <article data-test="test_ArrangementGrid_when_tempo_changes_then_forwards_score_and_bpm">
           <h2>傳遞新的播放速度</h2>
           <dl>
-            <dt>Arrange</dt><dd>播放器已選定編曲版本。</dd>
-            <dt>Act</dt><dd>修改速度。</dd>
-            <dt>Assert</dt><dd>速度變更事件包含目前版本和新 BPM。</dd>
-          </dl>
-        </article>
-        <article data-test="test_ArrangementGrid_when_arrangement_has_blocking_issue_then_hides_score_controls">
-          <h2>樂譜無法播放時隱藏控制項</h2>
-          <dl>
-            <dt>Arrange</dt><dd>編曲含有阻止樂譜顯示的錯誤。</dd>
-            <dt>Act</dt><dd>顯示編曲。</dd>
-            <dt>Assert</dt><dd>隱藏樂譜控制項。</dd>
+            <dt>Arrange</dt><dd>樂譜速度為 72 BPM。</dd>
+            <dt>Act</dt><dd>將練習速度調成 96 BPM。</dd>
+            <dt>Assert</dt><dd>播放器收到目前的樂譜和 96 BPM。</dd>
           </dl>
         </article>
         <article data-test="test_ArrangementGrid_when_mounted_with_draft_then_resumes_editing_with_undo_to_saved_lyrics">
@@ -1179,14 +1155,6 @@
             <dt>Arrange</dt><dd>編輯中有無效欄位或未提交的歌詞。</dd>
             <dt>Act</dt><dd>嘗試匯出 PDF。</dd>
             <dt>Assert</dt><dd>無效時阻止匯出。有效時保留草稿與編輯狀態，PDF 含正在輸入的歌詞。</dd>
-          </dl>
-        </article>
-        <article data-test="test_ArrangementGrid_when_imported_score_has_only_easy_level_then_displays_it">
-          <h2>僅含簡易版的樂譜</h2>
-          <dl>
-            <dt>Arrange</dt><dd>匯入的樂譜只有簡易版。</dd>
-            <dt>Act</dt><dd>開啟並匯出樂譜。</dd>
-            <dt>Assert</dt><dd>可正常顯示與匯出。</dd>
           </dl>
         </article>
         <article data-test="test_ArrangementGrid_when_lyrics_save_fails_then_keeps_draft_for_retry_and_pdf">
@@ -1641,12 +1609,12 @@
             <dt>Assert</dt><dd>立即回報 120 BPM。</dd>
           </dl>
         </article>
-        <article data-test="test_PlaybackTempoControl_when_incomplete_bpm_is_typed_then_does_not_emit">
-          <h2>尚未輸入完整的速度</h2>
+        <article data-test="test_PlaybackTempoControl_when_input_is_cleared_then_keeps_current_tempo_on_commit">
+          <h2>清空速度欄位後確認</h2>
           <dl>
             <dt>Arrange</dt><dd>目前速度為 90 BPM。</dd>
-            <dt>Act</dt><dd>清空速度欄位。</dd>
-            <dt>Assert</dt><dd>不送出速度變更。</dd>
+            <dt>Act</dt><dd>清空速度欄位，再確認輸入。</dd>
+            <dt>Assert</dt><dd>輸入時不變更速度，確認後欄位與播放速度都維持 90 BPM。</dd>
           </dl>
         </article>
         <article data-test="test_PlaybackTempoControl_when_committed_bpm_exceeds_maximum_then_emits_clamped_bpm">
@@ -3136,9 +3104,9 @@
         <article data-test="test_transpose_when_D_moves_to_Db_then_spells_both_hands_and_slash_chord">
           <h2>降 D 大調的雙手與和弦拼寫</h2>
           <dl>
-            <dt>Arrange</dt><dd>D 大調樂譜包含雙手音符和斜線和弦。</dd>
+            <dt>Arrange</dt><dd>D 大調樂譜包含雙手音符，第二拍有 D/F♯。</dd>
             <dt>Act</dt><dd>移到降 D 大調。</dd>
-            <dt>Assert</dt><dd>兩手與斜線和弦都用正確音名。</dd>
+            <dt>Assert</dt><dd>雙手音符變成 D♭、F、A♭，第二拍的和弦變成 D♭/F。</dd>
           </dl>
         </article>
         <article data-test="test_transpose_when_source_is_C_sharp_then_keeps_signature_and_plays_enharmonics">
@@ -3445,6 +3413,14 @@
             <dt>Arrange</dt><dd>樂譜含音訊、修改、草稿與移調設定。</dd>
             <dt>Act</dt><dd>匯出單曲後再匯入。</dd>
             <dt>Assert</dt><dd>原譜、音訊與編輯內容分開保留，匯入產生新編號。</dd>
+          </dl>
+        </article>
+        <article data-test="test_importScoreFile_when_legacy_arrangement_fields_exist_then_keeps_the_score_without_them">
+          <h2>匯入含舊編曲欄位的樂譜</h2>
+          <dl>
+            <dt>Arrange</dt><dd>舊檔保留難度、強度、段落編號與名稱。舊和弦清單寫 C，譜上第二拍是 D/F♯。</dd>
+            <dt>Act</dt><dd>匯入單曲。</dd>
+            <dt>Assert</dt><dd>略過五個舊欄位，保留原譜第二拍的 D/F♯、已儲存的修改和草稿。</dd>
           </dl>
         </article>
         <article data-test="test_importScoreFile_when_invalid_then_rejects_before_decoding">
@@ -3781,36 +3757,12 @@
         </article>
       </section>
       <section class="scope" data-name="播放速度" data-file="tests/unit/audio/playbackTempo.test.ts">
-        <article data-test="test_resolveInitialPlaybackBpm_when_source_exists_then_returns_source_bpm">
-          <h2>使用來源速度</h2>
-          <dl>
-            <dt>Arrange</dt><dd>原曲速度為 73 BPM。</dd>
-            <dt>Act</dt><dd>決定初始播放速度。</dd>
-            <dt>Assert</dt><dd>使用原曲的 73 BPM。</dd>
-          </dl>
-        </article>
-        <article data-test="test_resolveInitialPlaybackBpm_when_source_is_missing_then_returns_default_bpm">
-          <h2>缺少來源速度的預設值</h2>
-          <dl>
-            <dt>Arrange</dt><dd>樂譜未提供原曲速度。</dd>
-            <dt>Act</dt><dd>決定初始播放速度。</dd>
-            <dt>Assert</dt><dd>使用預設的 72 BPM。</dd>
-          </dl>
-        </article>
         <article data-test="test_normalizePlaybackBpm_when_value_is_outside_range_then_clamps_value">
           <h2>播放速度上下限</h2>
           <dl>
             <dt>Arrange</dt><dd>允許的速度為 40 到 200 BPM。</dd>
             <dt>Act</dt><dd>分別指定 20 和 240 BPM。</dd>
             <dt>Assert</dt><dd>分別回傳 40 和 200 BPM。</dd>
-          </dl>
-        </article>
-        <article data-test="test_normalizePlaybackBpm_when_value_is_invalid_then_returns_fallback">
-          <h2>無效速度的處理</h2>
-          <dl>
-            <dt>Arrange</dt><dd>備用速度為 73 BPM。</dd>
-            <dt>Act</dt><dd>傳入無效速度 NaN。</dd>
-            <dt>Assert</dt><dd>回傳 73 BPM。</dd>
           </dl>
         </article>
       </section>
@@ -3927,22 +3879,6 @@
         </article>
       </section>
       <section class="scope" data-name="譜行配置" data-file="tests/unit/ui/scoreSystems.test.ts">
-        <article data-test="test_groupScoreMeasures_when_measure_count_exceeds_system_size_then_groups_continuously">
-          <h2>小節超過單行容量</h2>
-          <dl>
-            <dt>Arrange</dt><dd>小節數超過每行容量。</dd>
-            <dt>Act</dt><dd>將小節分行。</dd>
-            <dt>Assert</dt><dd>依原順序連續分組。</dd>
-          </dl>
-        </article>
-        <article data-test="test_groupScoreMeasures_when_system_size_is_zero_then_returns_no_systems">
-          <h2>單行容量為零</h2>
-          <dl>
-            <dt>Arrange</dt><dd>每行容量設為 0。</dd>
-            <dt>Act</dt><dd>將小節分行。</dd>
-            <dt>Assert</dt><dd>回傳空的譜行清單。</dd>
-          </dl>
-        </article>
         <article data-test="test_buildScoreSystems_when_score_has_many_measures_then_uses_four_measures_per_system">
           <h2>每行預設小節數</h2>
           <dl>

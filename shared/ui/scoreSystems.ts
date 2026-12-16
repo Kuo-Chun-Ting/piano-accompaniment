@@ -41,28 +41,6 @@ export function buildScoreSystems(measures: ScoreMeasure[], layoutUnitsPerSystem
   return finishSystems(systems).map(system => ({ ...system, layoutUnitsPerSystem }))
 }
 
-export function groupScoreMeasures(
-  measures: ScoreMeasure[],
-  measuresPerSystem: number,
-): ScoreSystem[] {
-  if (measuresPerSystem < 1) {
-    return []
-  }
-
-  const systems: ScoreSystem[] = []
-  for (let startMeasureIndex = 0; startMeasureIndex < measures.length; startMeasureIndex += measuresPerSystem) {
-    systems.push({
-      startMeasureIndex,
-      measures: measures.slice(startMeasureIndex, startMeasureIndex + measuresPerSystem),
-      measureLayoutUnits: measures
-        .slice(startMeasureIndex, startMeasureIndex + measuresPerSystem)
-        .map(() => 1),
-      isFinalSystem: false,
-    })
-  }
-  return finishSystems(systems)
-}
-
 export function getScoreSystemMeasureWidths(
   system: ScoreSystem,
   contentWidth: number,

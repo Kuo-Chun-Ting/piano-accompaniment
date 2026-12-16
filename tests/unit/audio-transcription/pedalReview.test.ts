@@ -10,10 +10,9 @@ const D = { at: 1, symbol: 'D', tones: [2, 6, 9] }
 
 function score(start: number, end: number, pitches = ['C4', 'E4']): ScoreVersion {
   return {
-    level: 'rich',
     pedalIntervals: [{ startBeatOffset: start, endBeatOffset: end }],
     measures: [{
-      index: 1, intensity: 'soft', sectionId: 'a', sectionLabel: '', lyrics: [], chordSymbols: [],
+      index: 1, lyrics: [],
       staves: [{ id: 'treble', clef: 'treble', voices: [{ id: '1', events: [
         { startBeat: 1, durationBeats: 1, notes: pitches.map(pitch => ({ pitch })) },
         { startBeat: 2, durationBeats: 0.25, notes: [{ pitch: 'D4' }] },

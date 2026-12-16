@@ -8,7 +8,6 @@ function score(signature: ScoreKeySignature, pitches: string[]) {
   const version = buildAudioScoreFixture().version
   version.keySignature = signature
   version.measures = version.measures.slice(0, 1)
-  version.measures[0]!.chordSymbols = ['D/F#']
   for (const staff of version.measures[0]!.staves) {
     staff.voices[0]!.events[0]!.notes = pitches.map(pitch => ({ pitch }))
   }
@@ -16,11 +15,15 @@ function score(signature: ScoreKeySignature, pitches: string[]) {
 }
 
 test('test_transpose_when_D_moves_to_Db_then_spells_both_hands_and_slash_chord', () => {
+  // Arrange
   const version = score('D', ['D4', 'F#4', 'A4'])
+  version.measures[0]!.chords = [{ startBeat: 2, symbol: 'D/F#' }]
   const source = analyzeScore(version)
+  // Act
   const shifted = transposeVersion(version, offsetForKey(source, 1)!, source)
+  // Assert
   expect(shifted.keySignature).toBe('Db')
-  expect(shifted.measures[0]!.chordSymbols).toEqual(['Db/F'])
+  expect(shifted.measures[0]!.chords).toEqual([{ startBeat: 2, symbol: 'Db/F' }])
   for (const staff of shifted.measures[0]!.staves) {
     expect(staff.voices[0]!.events[0]!.notes.map(n => n.pitch)).toEqual(['Db4', 'F4', 'Ab4'])
   }

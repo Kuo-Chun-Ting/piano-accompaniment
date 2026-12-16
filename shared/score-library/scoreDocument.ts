@@ -89,7 +89,7 @@ export function applyNotation(version: ScoreVersion, edits: ScoreEdits): ScoreVe
   if (playbackStartBeat !== undefined) result.playbackStartBeat = playbackStartBeat
   if (bars) result.measures = version.measures.map((measure, i) => {
     const bar = bars[i]
-    return bar ? { ...measure, ...bar, chordSymbols: bar.chords.map(c => c.symbol) } : measure
+    return bar ? { ...measure, ...bar } : measure
   })
   return result
 }

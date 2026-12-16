@@ -91,7 +91,6 @@ export function convertTranscriptionToScore(input: TranscriptionInput, timeline?
   )
 
   return {
-    level: 'rich',
     ...(grid.pickupMeasures && { playbackStartBeat: quantizedNotes[0]!.startCell / CELLS_PER_BEAT }),
     keySignature: keySignature.name,
     measures: Array.from({ length: measureCount }, (_, measureIndex) =>
@@ -406,12 +405,8 @@ function buildMeasure(
   lyrics: ScoreLyricCue[],
 ): ScoreMeasure {
   return {
-    sectionId: 'transcription',
-    sectionLabel: 'Transcription',
     index: measureIndex + 1,
-    chordSymbols: [],
     lyrics,
-    intensity: 'medium',
     staves: [
       buildMeasureStaff('treble', measureIndex, notes, spelling),
       buildMeasureStaff('bass', measureIndex, notes, spelling),

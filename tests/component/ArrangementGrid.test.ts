@@ -6,8 +6,9 @@ import { pitchReviewCase } from '../fixtures/scoreReview'
 import { reviewTranscription } from '../../shared/audio-transcription/scoreReview'
 import { noteSpans } from '../../shared/score-editing/notes'
 import { applyNotation } from '../../shared/score-library/scoreDocument'
+import type { ScoreData } from '../../shared/schemas/scoreData'
 import ArrangementGrid from '../../components/ArrangementGrid.vue'
-import type { ArrangementSet, ScoreMeasure, ScoreMetadata } from '../../shared/arrangement/types'
+import type { ScoreMeasure } from '../../shared/arrangement/types'
 
 const mockUsePianoPlayback = vi.hoisted(() => vi.fn())
 
@@ -18,14 +19,14 @@ const exportPdf = vi.hoisted(() => vi.fn())
 vi.mock('../../shared/ui/scorePdf', () => ({ exportScoreAsPdf: exportPdf }))
 
 test('test_ArrangementGrid_when_transposed_then_renders_plays_and_exports_same_notes', async () => {
-  const arrangements = buildArrangementSet()
-  const original = arrangements.versions[1]!
+  const data = buildScore()
+  const original = data.version
   original.keySignature = 'D'
   for (const staff of original.measures[0]!.staves) {
     staff.voices[0]!.events[0]!.notes = ['D4', 'F#4', 'A4'].map(pitch => ({ pitch }))
   }
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements, chart: buildScoreMetadata() },
+    props: { data },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version'], template: '<div />' } } },
   })
   await wrapper.get('[aria-label="Score key"]').trigger('click')
@@ -46,7 +47,6 @@ test('test_ArrangementGrid_when_transposed_then_renders_plays_and_exports_same_n
 })
 const mockSeekPlayback = vi.fn()
 const mockChangePlaybackTempo = vi.fn()
-const mockStopPlayback = vi.fn()
 const mockSetPlaybackMode = vi.fn()
 
 beforeEach(() => {
@@ -67,92 +67,34 @@ beforeEach(() => {
     seekPlayback: mockSeekPlayback,
     changePlaybackTempo: mockChangePlaybackTempo,
     setPlaybackMode: mockSetPlaybackMode,
-    stopPlayback: mockStopPlayback,
+    stopPlayback: vi.fn(),
   })
 })
 
-test('test_ArrangementGrid_when_play_is_clicked_then_plays_rich_version_at_source_tempo', async () => {
+test('test_ArrangementGrid_when_play_is_clicked_then_plays_score_at_source_tempo', async () => {
   // Arrange
-  const wrapper = await mountArrangementGrid()
+  const data = buildScore()
+  data.tempo = 93
+  const wrapper = await mountArrangementGrid(data)
 
   // Act
   await wrapper.get('button.play').trigger('click')
 
   // Assert
-  expect(wrapper.get('input[aria-label="Playback BPM"]').attributes('value')).toBe('72')
-  expect(mockTogglePlayback).toHaveBeenCalledWith(
-    expect.objectContaining({ level: 'rich' }),
-    72,
-  )
-})
-
-test('test_ArrangementGrid_when_version_changes_then_stops_and_plays_selected_version', async () => {
-  // Arrange
-  const wrapper = await mountArrangementGrid()
-
-  // Act
-  await wrapper.get('[aria-label="Arrangement versions"] button:first-child').trigger('click')
-  await wrapper.get('button.play').trigger('click')
-
-  // Assert
-  expect(mockStopPlayback).toHaveBeenCalledOnce()
-  expect(mockTogglePlayback).toHaveBeenCalledWith(
-    expect.objectContaining({ level: 'easy' }),
-    72,
-  )
-})
-
-test('test_ArrangementGrid_when_version_switcher_is_hidden_then_keeps_playback_controls', async () => {
-  // Arrange
-  const wrapper = await mountSuspended(ArrangementGrid, {
-    props: {
-      active: true,
-      arrangements: buildArrangementSet(),
-      chart: buildScoreMetadata(),
-      showVersionSwitcher: false,
-    },
-    global: {
-      stubs: {
-        PianoScore: {
-          template: '<div data-test="piano-score" />',
-        },
-      },
-    },
-  })
-
-  // Act
-  const versionSwitcher = wrapper.find('[aria-label="Arrangement versions"]')
-
-  // Assert
-  expect(versionSwitcher.exists()).toBe(false)
-  expect(wrapper.find('button.play').exists()).toBe(true)
-  expect(wrapper.find('button.stop').exists()).toBe(true)
-  expect(wrapper.find('input[aria-label="Playback progress"]').exists()).toBe(true)
-  expect(wrapper.find('input[aria-label="Playback BPM"]').exists()).toBe(true)
-  expect(wrapper.get('.player-controls [aria-label="Playback source"]').text()).toBe('Score')
-  expect(wrapper.find('details[aria-label="Playback source menu"]').exists()).toBe(false)
+  expect(wrapper.get('input[aria-label="Playback BPM"]').attributes('value')).toBe('93')
+  expect(mockTogglePlayback).toHaveBeenCalledWith(data.version, 93)
 })
 
 test('test_ArrangementGrid_when_reference_audio_is_available_then_selects_source_from_transport', async () => {
   // Arrange
-  const wrapper = await mountSuspended(ArrangementGrid, {
-    props: {
-      active: true,
-      arrangements: buildArrangementSet(),
-      chart: buildScoreMetadata(),
-      referenceAudio: {
-        src: 'piano.wav',
-        scoreStartSeconds: 8.79,
-        sourceBpm: 71,
-        beatSeconds: [8.79, 9.61, 10.48],
-      },
-    },
-    global: {
-      stubs: {
-        PianoScore: { template: '<div data-test="piano-score" />' },
-      },
-    },
-  })
+  const data = buildScore()
+  data.referenceAudio = {
+    src: 'piano.wav',
+    scoreStartSeconds: 8.79,
+    sourceBpm: 71,
+    beatSeconds: [8.79, 9.61, 10.48],
+  }
+  const wrapper = await mountArrangementGrid(data)
 
   // Act
   await wrapper.get('[aria-label="Original Piano"]').trigger('click')
@@ -164,16 +106,13 @@ test('test_ArrangementGrid_when_reference_audio_is_available_then_selects_source
   expect(wrapper.find('details[aria-label="Playback source menu"]').exists()).toBe(true)
   expect(wrapper.get('.player-controls').find('button.play').exists()).toBe(true)
   expect(wrapper.get('.player-controls').find('input[aria-label="Playback progress"]').exists()).toBe(true)
-  expect(mockSetPlaybackMode).toHaveBeenCalledWith(
-    'reference',
-    expect.objectContaining({ level: 'rich' }),
-    72,
-  )
+  expect(mockSetPlaybackMode).toHaveBeenCalledWith('reference', data.version, 72)
 })
 
-test('test_ArrangementGrid_when_tempo_changes_then_forwards_selected_version_and_bpm', async () => {
+test('test_ArrangementGrid_when_tempo_changes_then_forwards_score_and_bpm', async () => {
   // Arrange
-  const wrapper = await mountArrangementGrid()
+  const data = buildScore()
+  const wrapper = await mountArrangementGrid(data)
   const input = wrapper.get('input[aria-label="Playback BPM"]')
 
   // Act
@@ -181,67 +120,28 @@ test('test_ArrangementGrid_when_tempo_changes_then_forwards_selected_version_and
   await input.trigger('change')
 
   // Assert
-  expect(mockChangePlaybackTempo).toHaveBeenCalledWith(
-    expect.objectContaining({ level: 'rich' }),
-    96,
-  )
+  expect(mockChangePlaybackTempo).toHaveBeenCalledWith(data.version, 96)
 })
 
-test('test_ArrangementGrid_when_arrangement_has_blocking_issue_then_hides_score_controls', async () => {
-  // Arrange
-  const arrangements = buildArrangementSet()
-  arrangements.blockingIssues = ['Unsupported chord: H13']
-
-  // Act
-  const wrapper = await mountSuspended(ArrangementGrid, {
-    props: {
-      active: true,
-      arrangements,
-      chart: buildScoreMetadata(),
-    },
-  })
-
-  // Assert
-  expect(wrapper.text()).toContain('Unsupported chord: H13')
-  expect(wrapper.find('button.play').exists()).toBe(false)
-})
-
-async function mountArrangementGrid() {
+async function mountArrangementGrid(data: ScoreData) {
   return mountSuspended(ArrangementGrid, {
-    props: {
-      active: true,
-      arrangements: buildArrangementSet(),
-      chart: buildScoreMetadata(),
-    },
-    global: {
-      stubs: {
-        PianoScore: {
-          template: '<div data-test="piano-score" />',
-        },
-      },
-    },
+    props: { data },
+    global: { stubs: { PianoScore: true } },
   })
 }
 
-function buildArrangementSet(): ArrangementSet {
+function buildScore(): ScoreData {
   return {
-    mood: 'spacious-ballad',
-    blockingIssues: [],
-    versions: [
-      { level: 'easy', measures: [buildScoreMeasure(1), buildScoreMeasure(2)] },
-      { level: 'rich', measures: [buildScoreMeasure(1), buildScoreMeasure(2)] },
-    ],
+    title: 'Fixture Song',
+    tempo: 72,
+    version: { measures: [buildScoreMeasure(1), buildScoreMeasure(2)] },
   }
 }
 
 function buildScoreMeasure(index: number): ScoreMeasure {
   return {
-    sectionId: 'verse',
-    sectionLabel: 'Verse',
     index,
-    chordSymbols: ['C'],
     lyrics: [],
-    intensity: 'medium',
     staves: [
       {
         id: 'treble',
@@ -257,19 +157,15 @@ function buildScoreMeasure(index: number): ScoreMeasure {
   }
 }
 
-function buildScoreMetadata(): ScoreMetadata {
-  return { title: 'Fixture Song', tempo: 72 }
-}
-
 test('test_ArrangementGrid_when_undoing_move_then_restores_lyric_and_selection_without_refocusing_after_reflow', async () => {
   // Arrange
-  const arrangements = buildArrangementSet()
-  const version = arrangements.versions[1]!
+  const data = buildScore()
+  const version = data.version
   version.measures = Array.from({ length: 8 }, (_, index) => buildScoreMeasure(index + 1))
   const original = version.measures.map((_, index) => index === 3 ? [{ startBeat: 4.5, text: '想' }] : [])
   version.measures.forEach((measure, index) => { measure.lyrics = original[index]! })
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements, chart: buildScoreMetadata(), saveScore: vi.fn() },
+    props: { data, saveScore: vi.fn() },
     global: {
       stubs: {
         PianoScoreSystem: {
@@ -320,7 +216,7 @@ test('test_ArrangementGrid_when_lyrics_save_fails_then_keeps_draft_for_retry_and
   // Arrange
   const saveScore = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue(undefined)
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore },
+    props: { data: buildScore(), saveScore },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['draftLyrics'], template: '<div />' } } },
   })
   const sheet = wrapper.getComponent({ name: 'PianoScore' })
@@ -347,7 +243,7 @@ test('opening the lyrics editor previews the current playback bar on each visit'
   playback.position.value.measureIndex = 1
   playback.position.value.elapsedSeconds = 4
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore: vi.fn() },
+    props: { data: buildScore(), saveScore: vi.fn() },
     global: { stubs: { PianoScore: true } },
   })
   await wrapper.get('[aria-label="Edit score"]').trigger('click')
@@ -361,12 +257,12 @@ test('opening the lyrics editor previews the current playback bar on each visit'
 
 test('test_ArrangementGrid_when_mounted_with_draft_then_resumes_editing_with_undo_to_saved_lyrics', async () => {
   // Arrange
-  const arrangements = buildArrangementSet()
-  const draftLyrics = arrangements.versions[1]!.measures.map(() => [{ startBeat: 1, text: '草稿' }])
+  const data = buildScore()
+  const draftLyrics = data.version.measures.map(() => [{ startBeat: 1, text: '草稿' }])
 
   // Act
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements, chart: buildScoreMetadata(), saveScore: vi.fn(), scoreDraft: { lyrics: draftLyrics } },
+    props: { data, saveScore: vi.fn(), scoreDraft: { lyrics: draftLyrics } },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
   })
 
@@ -380,10 +276,10 @@ test('test_ArrangementGrid_when_mounted_with_draft_then_resumes_editing_with_und
 
 test('test_ArrangementGrid_when_undo_keys_pressed_with_an_input_method_then_undoes_and_redoes', async () => {
   // Arrange: a Chinese input method reports its own character for the Z key.
-  const arrangements = buildArrangementSet()
-  const draftLyrics = arrangements.versions[1]!.measures.map(() => [{ startBeat: 1, text: '草稿' }])
+  const data = buildScore()
+  const draftLyrics = data.version.measures.map(() => [{ startBeat: 1, text: '草稿' }])
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements, chart: buildScoreMetadata(), saveScore: vi.fn(), scoreDraft: { lyrics: draftLyrics } },
+    props: { data, saveScore: vi.fn(), scoreDraft: { lyrics: draftLyrics } },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
   })
   const sheet = wrapper.getComponent({ name: 'PianoScore' })
@@ -403,7 +299,7 @@ test('test_ArrangementGrid_when_undo_keys_pressed_with_an_input_method_then_undo
 test('test_ArrangementGrid_when_draft_changes_or_edit_cancelled_then_emits_draft_change', async () => {
   // Arrange
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore: vi.fn() },
+    props: { data: buildScore(), saveScore: vi.fn() },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
   })
   const sheet = wrapper.getComponent({ name: 'PianoScore' })
@@ -427,7 +323,7 @@ test('test_ArrangementGrid_when_draft_changes_or_edit_cancelled_then_emits_draft
 test('test_ArrangementGrid_when_lyric_typed_without_committing_then_emits_it_as_draft_until_edit_closes', async () => {
   // Arrange
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore: vi.fn() },
+    props: { data: buildScore(), saveScore: vi.fn() },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
   })
   const sheet = wrapper.getComponent({ name: 'PianoScore' })
@@ -447,7 +343,7 @@ test('test_ArrangementGrid_when_lyric_typed_without_committing_then_emits_it_as_
 test('test_ArrangementGrid_when_typed_lyric_withdrawn_then_drafts_committed_edits_again', async () => {
   // Arrange
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore: vi.fn() },
+    props: { data: buildScore(), saveScore: vi.fn() },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
   })
   const sheet = wrapper.getComponent({ name: 'PianoScore' })
@@ -469,8 +365,8 @@ test('test_ArrangementGrid_when_typed_lyric_withdrawn_then_drafts_committed_edit
 
 test('test_ArrangementGrid_when_mounted_with_offset_then_shows_transposed_and_emits_key_changes', async () => {
   // Arrange
-  const arrangements = buildArrangementSet()
-  const original = arrangements.versions[1]!
+  const data = buildScore()
+  const original = data.version
   original.keySignature = 'D'
   for (const staff of original.measures[0]!.staves) {
     staff.voices[0]!.events[0]!.notes = ['D4', 'F#4', 'A4'].map(pitch => ({ pitch }))
@@ -478,7 +374,7 @@ test('test_ArrangementGrid_when_mounted_with_offset_then_shows_transposed_and_em
 
   // Act
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements, chart: buildScoreMetadata(), transposeOffset: -2 },
+    props: { data, transposeOffset: -2 },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version'], template: '<div />' } } },
   })
   await wrapper.get('[aria-label="Score key"]').trigger('click')
@@ -495,7 +391,7 @@ test('test_ArrangementGrid_when_key_changed_while_editing_then_keeps_draft_histo
   playback.position.value.measureIndex = 1
   playback.position.value.elapsedSeconds = 4
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore: vi.fn() },
+    props: { data: buildScore(), saveScore: vi.fn() },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'editingLyrics', 'draftLyrics'], template: '<div />' } } },
   })
   const edit = wrapper.get('[aria-label="Edit score"]')
@@ -524,7 +420,7 @@ async function mountReading(status = 'idle') {
   const playback = mockUsePianoPlayback()
   playback.status.value = status
   return mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore: vi.fn() },
+    props: { data: buildScore(), saveScore: vi.fn() },
     slots: { navigation: '<button class="back">Scores</button>' },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version'], template: '<div class="score-sheet"><div class="system-row"/><div class="system-row"/></div>' } } },
     attachTo: document.body,
@@ -663,7 +559,7 @@ test('test_ArrangementGrid_when_editing_during_playback_then_undo_restores_sched
   playback.status.value = 'playing'
   const mock_saveScore = vi.fn().mockResolvedValue(undefined)
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore: mock_saveScore },
+    props: { data: buildScore(), saveScore: mock_saveScore },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version', 'title', 'tempo'], template: '<div />' } } },
   })
   const sheet = wrapper.getComponent({ name: 'PianoScore' })
@@ -691,8 +587,8 @@ test('test_ArrangementGrid_when_editing_during_playback_then_undo_restores_sched
 
 test('test_ArrangementGrid_when_reopening_edited_pitches_then_keeps_source_key_for_transposition', async () => {
   // Arrange
-  const arrangements = buildArrangementSet()
-  const edited = arrangements.versions[1]!
+  const data = buildScore()
+  const edited = data.version
   const sourceVersion = structuredClone(edited)
   for (const [version, chord] of [[sourceVersion, ['D4', 'F#4', 'A4']], [edited, ['G4', 'B4', 'D5']]] as const) {
     for (const measure of version.measures) {
@@ -703,7 +599,7 @@ test('test_ArrangementGrid_when_reopening_edited_pitches_then_keeps_source_key_f
   }
   // Act
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements, chart: buildScoreMetadata(), sourceVersion, transposeOffset: -2 },
+    props: { data, sourceVersion, transposeOffset: -2 },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version'], template: '<div />' } } },
   })
   // Assert
@@ -716,7 +612,7 @@ test('test_ArrangementGrid_when_practice_tempo_set_then_marking_undo_and_save_ke
   // Arrange
   const mock_saveScore = vi.fn().mockResolvedValue(undefined)
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore: mock_saveScore },
+    props: { data: buildScore(), saveScore: mock_saveScore },
     global: { stubs: { PianoScore: { name: 'PianoScore', props: ['tempo'], template: '<div />' } } },
   })
   const sheet = wrapper.getComponent({ name: 'PianoScore' })
@@ -745,13 +641,13 @@ test('test_ArrangementGrid_when_practice_tempo_set_then_marking_undo_and_save_ke
 
 test('test_ArrangementGrid_when_reviewing_a_draft_then_navigates_from_the_last_decision_and_restores_it_on_undo', async () => {
   // Arrange
-  const arrangements = buildArrangementSet()
-  const version = arrangements.versions[1]!
+  const data = buildScore()
+  const version = data.version
   version.suggestions = ['first', 'middle', 'last'].map((id, at) =>
     ({ id, at, kind: 'repeat', staff: 'treble', pitch: 'C4' }))
   const openSuggestion = vi.fn()
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements, chart: buildScoreMetadata(), saveScore: vi.fn(),
+    props: { data, saveScore: vi.fn(),
       scoreDraft: { lyrics: [[], []], reviewed: ['middle'] } },
     global: { stubs: { PianoScore: { name: 'PianoScore', methods: { openSuggestion }, template: '<div />' } } },
   })
@@ -775,7 +671,7 @@ test('test_ArrangementGrid_when_exporting_then_checks_fields_and_keeps_uncommitt
   const exportScore = vi.fn()
   const canSave = vi.fn().mockReturnValue(false)
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), transposeOffset: 2, saveScore, exportScore },
+    props: { data: buildScore(), transposeOffset: 2, saveScore, exportScore },
     global: { stubs: { PianoScore: { name: 'PianoScore', methods: { canSave }, template: '<div />' } } },
   })
   const sheet = wrapper.getComponent({ name: 'PianoScore' })
@@ -796,21 +692,6 @@ test('test_ArrangementGrid_when_exporting_then_checks_fields_and_keeps_uncommitt
   expect(exportPdf.mock.calls[0][0].version.measures[0].lyrics).toEqual(lyrics[0])
   expect(saveScore).not.toHaveBeenCalled()
   expect(wrapper.find('[aria-label="Undo"]').exists()).toBe(true)
-  wrapper.unmount()
-})
-
-test('test_ArrangementGrid_when_imported_score_has_only_easy_level_then_displays_it', async () => {
-  // Arrange
-  const arrangements = buildArrangementSet()
-  arrangements.versions = arrangements.versions.filter(version => version.level === 'easy')
-  // Act
-  const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements, chart: buildScoreMetadata(), showVersionSwitcher: false, exportScore: vi.fn() },
-    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version'], template: '<div />' } } },
-  })
-  // Assert
-  expect(wrapper.getComponent({ name: 'PianoScore' }).props('version').level).toBe('easy')
-  expect(wrapper.find('[aria-label=Export]').exists()).toBe(true)
   wrapper.unmount()
 })
 
@@ -846,10 +727,10 @@ test('test_ArrangementGrid_when_reading_by_touch_then_tap_stays_and_swipe_turns_
   }
 })
 
-async function mountEditorGrid(arrangements = buildArrangementSet(), transposeOffset = 0) {
+async function mountEditorGrid(data = buildScore(), transposeOffset = 0) {
   const saveScore = vi.fn().mockResolvedValue(undefined)
   const wrapper = await mountSuspended(ArrangementGrid, {
-    props: { active: true, arrangements, chart: buildScoreMetadata(), saveScore, transposeOffset },
+    props: { data, saveScore, transposeOffset },
     global: { stubs: { PianoScoreSystem: true, teleport: true } },
   })
   const click = (label: string) => wrapper.get(`[aria-label="${label}"]`).trigger('click')
@@ -897,11 +778,11 @@ test('test_ArrangementGrid_when_invalid_chord_or_blank_title_then_blocks_save_un
 
 test('test_ArrangementGrid_when_editing_transposed_note_then_saves_original_key_hand_and_finger', async () => {
   // Arrange
-  const arrangements = buildArrangementSet()
-  const original = arrangements.versions[1]!
+  const data = buildScore()
+  const original = data.version
   original.keySignature = 'D'
   original.measures[0]!.staves[0]!.voices[0]!.events[0]!.notes = [{ pitch: 'D4' }]
-  const { wrapper, editor, click, saveScore } = await mountEditorGrid(arrangements, -2)
+  const { wrapper, editor, click, saveScore } = await mountEditorGrid(data, -2)
   const note = editor().findNote({ staff: 'treble', pitch: 'C4', at: 0 })
 
   // Act
@@ -920,11 +801,11 @@ test('test_ArrangementGrid_when_editing_transposed_note_then_saves_original_key_
 
 test('test_ArrangementGrid_when_pin_toggled_then_keeps_selection_current_and_resets_pin_on_exit', async () => {
   // Arrange
-  const arrangements = buildArrangementSet()
-  for (const bar of arrangements.versions[1]!.measures) {
+  const data = buildScore()
+  for (const bar of data.version.measures) {
     bar.staves[0]!.voices[0]!.events[0]!.notes = [{ pitch: bar.index === 1 ? 'C4' : 'D4' }]
   }
-  const { wrapper, editor, click } = await mountEditorGrid(arrangements)
+  const { wrapper, editor, click } = await mountEditorGrid(data)
   const pin = () => wrapper.get('[aria-label="Pin panel"]').attributes('aria-pressed')
   async function select(at: number, pitch: string) {
     const note = editor().findNote({ staff: 'treble', pitch, at })
@@ -954,9 +835,9 @@ test('test_ArrangementGrid_when_reviewing_suggestions_then_only_saves_explicit_d
   // Arrange
   const { version, input, timeline, energy } = pitchReviewCase()
   const reviewed = reviewTranscription(version, input, timeline, energy, [])
-  const arrangements = buildArrangementSet()
-  arrangements.versions[1] = reviewed
-  const { wrapper, sheet, click, saveScore } = await mountEditorGrid(arrangements, 2)
+  const data = buildScore()
+  data.version = reviewed
+  const { wrapper, sheet, click, saveScore } = await mountEditorGrid(data, 2)
   const decide = (action: string) => wrapper.findAll('.suggestion button').find(button => button.text() === action)!.trigger('click')
   const pitches = () => noteSpans(sheet.props('version')).map(note => note.pitch)
   const original = pitches()
@@ -991,12 +872,12 @@ test('test_ArrangementGrid_when_reviewing_suggestions_then_only_saves_explicit_d
 
 test('test_ArrangementGrid_when_discarding_review_then_restores_notes_pedal_tempo_and_suggestions', async () => {
   // Arrange
-  const arrangements = buildArrangementSet()
-  const version = arrangements.versions[1]!
+  const data = buildScore()
+  const version = data.version
   version.measures[0]!.staves[0]!.voices[0]!.events[0]!.notes = [{ pitch: 'C4' }]
   version.suggestions = [{ kind: 'pitch', id: 'pitch', at: 0, staff: 'treble', pitch: 'C4', chord: 'D', candidates: ['C#4'] }]
   version.pedalIntervals = [{ startBeatOffset: 0, endBeatOffset: 3 }]
-  const { wrapper, sheet, editor, click, discard, saveScore } = await mountEditorGrid(arrangements)
+  const { wrapper, sheet, editor, click, discard, saveScore } = await mountEditorGrid(data)
   const practice = wrapper.get<HTMLInputElement>('[aria-label="Playback BPM"]')
   await practice.setValue('80')
 

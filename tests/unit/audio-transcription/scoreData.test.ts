@@ -152,14 +152,9 @@ function buildPayload(): ScoreData {
     title: 'Recorded Piano',
     tempo: 128,
     version: {
-      level: 'rich' as const,
       measures: [{
-        sectionId: 'transcription',
-        sectionLabel: 'Transcription',
         index: 1,
-        chordSymbols: [],
         lyrics: [{ startBeat: 1, text: 'well' }, { startBeat: 3, text: 'known', wordLink: '-' }],
-        intensity: 'medium' as const,
         staves: [
           {
             id: 'treble' as const,

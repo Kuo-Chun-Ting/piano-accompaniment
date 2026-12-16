@@ -6,17 +6,12 @@ import {
   getScoreSystemMeasureWidths,
   getScoreSystemProgress,
   getScoreSystemSeekTarget,
-  groupScoreMeasures,
 } from '../../../shared/ui/scoreSystems'
 
 function buildMeasure(index: number): ScoreMeasure {
   return {
-    sectionId: 'song',
-    sectionLabel: '',
     index,
-    chordSymbols: ['C'],
     lyrics: [],
-    intensity: 'medium',
     staves: [
       {
         id: 'treble',
@@ -56,35 +51,6 @@ test('test_buildScoreSystems_when_print_capacity_is_three_then_final_full_row_us
   expect(systems.map(system => getScoreSystemMeasureWidths(system, 900))).toEqual([
     [300, 300, 300], [300, 300, 300],
   ])
-})
-
-test('test_groupScoreMeasures_when_measure_count_exceeds_system_size_then_groups_continuously', () => {
-  // Arrange
-  const measures = Array.from({ length: 10 }, (_, index) => buildMeasure(index))
-
-  // Act
-  const systems = groupScoreMeasures(measures, 4)
-
-  // Assert
-  expect(systems.map(system => ({
-    startMeasureIndex: system.startMeasureIndex,
-    measureCount: system.measures.length,
-  }))).toEqual([
-    { startMeasureIndex: 0, measureCount: 4 },
-    { startMeasureIndex: 4, measureCount: 4 },
-    { startMeasureIndex: 8, measureCount: 2 },
-  ])
-})
-
-test('test_groupScoreMeasures_when_system_size_is_zero_then_returns_no_systems', () => {
-  // Arrange
-  const measures = [buildMeasure(0)]
-
-  // Act
-  const systems = groupScoreMeasures(measures, 0)
-
-  // Assert
-  expect(systems).toEqual([])
 })
 
 test('test_buildScoreSystems_when_score_has_many_measures_then_uses_four_measures_per_system', () => {

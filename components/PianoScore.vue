@@ -13,7 +13,7 @@ import {
 
 const props = defineProps<{
   title: string
-  tempo?: number
+  tempo: number
   version: ScoreVersion
   baseVersion?: ScoreVersion
   offset?: number
@@ -200,7 +200,7 @@ function isVisible(element: HTMLElement): boolean {
     <header class="score-title">
       <h2><button v-if="editingLyrics" class="edit-heading" @click="openDetails">{{ props.title }}</button><template v-else>{{ props.title }}</template></h2>
     </header>
-    <p v-if="props.tempo" class="score-marking">
+    <p class="score-marking">
       <button v-if="editingLyrics" class="edit-heading" @click="openDetails">♩ = {{ props.tempo }}</button>
       <template v-else>♩ = {{ props.tempo }}</template>
     </p>

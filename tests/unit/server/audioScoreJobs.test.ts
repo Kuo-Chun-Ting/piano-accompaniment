@@ -10,8 +10,8 @@ const directories: string[] = []
 const wav = Buffer.from('RIFF0000WAVEtest')
 const score = {
   title: 'Test', tempo: 72,
-  version: { level: 'rich', measures: [{
-    index: 1, sectionId: 'a', sectionLabel: 'A', chordSymbols: [], lyrics: [], intensity: 'soft',
+  version: { measures: [{
+    index: 1, lyrics: [],
     staves: ['treble', 'bass'].map(id => ({ id, clef: id, voices: [{ id: '1', events: [
       { startBeat: 1, durationBeats: 4, notes: [{ pitch: 'C4' }] },
     ] }] })),

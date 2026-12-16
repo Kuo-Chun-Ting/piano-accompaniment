@@ -394,12 +394,8 @@ function buildSystem(
 
 function buildMeasure(trebleVoices: ScoreEvent[][], bassEvents?: ScoreEvent[]): ScoreMeasure {
   return {
-    sectionId: 'test',
-    sectionLabel: 'Test',
     index: 1,
-    chordSymbols: [],
     lyrics: [],
-    intensity: 'medium',
     staves: [
       {
         id: 'treble',

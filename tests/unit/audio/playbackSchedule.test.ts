@@ -332,7 +332,6 @@ test('test_retimePlaybackSeconds_when_bpm_changes_then_preserves_absolute_beat',
 
 function buildScoreVersion(measures: ScoreMeasure[]): ScoreVersion {
   return {
-    level: 'easy',
     measures,
   }
 }
@@ -343,12 +342,8 @@ function buildMeasure(
   trebleVoices: ScoreEvent[][] = [trebleEvents],
 ): ScoreMeasure {
   return {
-    sectionId: 'section',
-    sectionLabel: 'Section',
     index: 1,
-    chordSymbols: [],
     lyrics: [],
-    intensity: 'medium',
     staves: [
       {
         id: 'treble',

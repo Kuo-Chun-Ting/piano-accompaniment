@@ -68,10 +68,7 @@ const ScoreStaffSchema = z.object({
 })
 
 export const ScoreMeasureSchema = z.object({
-  sectionId: z.string().min(1),
-  sectionLabel: z.string().min(1),
   index: z.number().int().positive(),
-  chordSymbols: z.array(z.string()),
   chords: z.array(z.object({ startBeat: z.number().min(1).max(4.75).describe('Beat within this measure, starting at 1.'), symbol: z.string() })).optional(),
   lyrics: z.array(z.object({
     startBeat: z.number().min(1).max(4.5),
@@ -79,7 +76,6 @@ export const ScoreMeasureSchema = z.object({
     joinPrevious: z.string().optional(),
     wordLink: z.enum(['', '-']).optional(),
   })),
-  intensity: z.enum(['soft', 'medium', 'strong']),
   staves: z.array(ScoreStaffSchema).length(2).describe('One treble and one bass staff. The clef must match the staff id.'),
 }).superRefine((measure, context) => {
   const ids = new Set(measure.staves.map(staff => staff.id))
@@ -117,7 +113,6 @@ export const ScoreDataSchema = z.object({
   title: z.string().trim().min(1),
   tempo: z.number().int().positive().describe('Tempo in beats per minute.'),
   version: z.object({
-    level: z.enum(['easy', 'rich']),
     suggestions: z.array(SuggestionSchema).optional(),
     playbackStartBeat: z.number().nonnegative().optional(),
     measures: z.array(ScoreMeasureSchema).min(1),

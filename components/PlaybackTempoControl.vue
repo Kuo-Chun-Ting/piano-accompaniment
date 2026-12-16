@@ -7,7 +7,7 @@ import {
 
 const props = defineProps<{
   modelValue: number
-  sourceBpm: number | null
+  sourceBpm: number
   disabled: boolean
 }>()
 
@@ -17,7 +17,7 @@ const emit = defineEmits<{
 
 function emitTempo(event: Event): void {
   const input = event.target as HTMLInputElement
-  const bpm = normalizePlaybackBpm(input.valueAsNumber, props.modelValue)
+  const bpm = Number.isFinite(input.valueAsNumber) ? normalizePlaybackBpm(input.valueAsNumber) : props.modelValue
   input.value = String(bpm)
   emit('update:modelValue', bpm)
 }
@@ -46,7 +46,7 @@ function emitTempoWhileTyping(event: Event): void {
       :max="MAX_PLAYBACK_BPM"
       :value="props.modelValue"
       :disabled="props.disabled"
-      :title="props.sourceBpm ? `Source tempo: ${props.sourceBpm} BPM` : undefined"
+      :title="`Source tempo: ${props.sourceBpm} BPM`"
       aria-label="Playback BPM"
       @input="emitTempoWhileTyping"
       @change="emitTempo"

@@ -1,12 +1,3 @@
-export type Mood = 'spacious-ballad' | 'flowing-narrative' | 'urban-groove'
-
-export type ScoreMetadata = {
-  title: string | null
-  tempo: number | null
-}
-
-export type ArrangementLevelName = 'easy' | 'rich'
-export type MeasureIntensity = 'soft' | 'medium' | 'strong'
 export type ScoreKeySignature =
   | 'C' | 'G' | 'D' | 'A' | 'E' | 'B' | 'F#' | 'C#'
   | 'F' | 'Bb' | 'Eb' | 'Ab' | 'Db' | 'Gb' | 'Cb'
@@ -50,12 +41,8 @@ export type ScoreChord = { startBeat: number; symbol: string }
 
 export type ScoreMeasure = {
   chords?: ScoreChord[]
-  sectionId: string
-  sectionLabel: string
   index: number
-  chordSymbols: string[]
   lyrics: ScoreLyricCue[]
-  intensity: MeasureIntensity
   staves: ScoreStaff[]
 }
 
@@ -74,14 +61,7 @@ export type ScoreSuggestion =
 export type ScoreVersion = {
   suggestions?: ScoreSuggestion[]
   playbackStartBeat?: number
-  level: ArrangementLevelName
   measures: ScoreMeasure[]
   keySignature?: ScoreKeySignature
   pedalIntervals?: ScorePedalInterval[]
-}
-
-export type ArrangementSet = {
-  mood: Mood
-  versions: ScoreVersion[]
-  blockingIssues: string[]
 }

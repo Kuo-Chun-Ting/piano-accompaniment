@@ -228,7 +228,7 @@ function onDragLeave(event: DragEvent): void {
 <template>
   <section class="audio-workspace" :class="{ 'has-result': opened }" aria-label="Audio transcription">
     <template v-if="opened">
-      <AudioScoreResult
+      <ArrangementGrid
         :key="opened.document.id" class="audio-score-panel" :data="opened.data"
         :save-score="library.saveScore" :export-score="library.exportScore" :score-draft="opened.document.draft ?? undefined"
         :source-version="opened.source.version" :corrected-signature="opened.document.edits.keySignature"
@@ -238,7 +238,7 @@ function onDragLeave(event: DragEvent): void {
         <template #navigation="{ disabled }">
           <button class="back glass" :disabled="disabled" @click="closeScore"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>Scores</button>
         </template>
-      </AudioScoreResult>
+      </ArrangementGrid>
       <footer class="audio-credit">
         <template v-if="isExampleId(opened.document.id)">
           <a href="/examples/credits.html" target="_blank" rel="noreferrer">Recording credits</a> ·

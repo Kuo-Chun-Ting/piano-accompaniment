@@ -2,15 +2,10 @@
   "title": "Morning",
   "tempo": 96,
   "version": {
-    "level": "rich",
     "keySignature": "C",
     "pedalIntervals": [{ "startBeatOffset": 0, "endBeatOffset": 2 }],
     "measures": [{
       "index": 1,
-      "sectionId": "a",
-      "sectionLabel": "A",
-      "intensity": "medium",
-      "chordSymbols": ["C"],
       "chords": [{ "startBeat": 1, "symbol": "C" }],
       "lyrics": [],
       "staves": [

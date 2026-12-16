@@ -15,9 +15,8 @@ export function buildAudioScoreFixture(): ScoreData {
   return {
     title: 'Audio Fixture', tempo: 120,
     version: {
-      level: 'rich',
       measures: Array.from({ length: 12 }, (_, index) => ({
-        index: index + 1, sectionId: 'a', sectionLabel: 'A', chordSymbols: [], lyrics: [], intensity: 'soft',
+        index: index + 1, lyrics: [],
         staves: (['treble', 'bass'] as const).map(id => ({
           id, clef: id, voices: [{ id: '1', events: [{ startBeat: 1, durationBeats: 4, notes: [{ pitch: id === 'treble' ? 'C4' : 'C3' }] }] }],
         })),

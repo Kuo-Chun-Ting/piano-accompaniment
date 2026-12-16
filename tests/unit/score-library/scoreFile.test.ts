@@ -58,6 +58,29 @@ test('test_scoreFile_when_round_tripped_then_preserves_music_audio_and_edits_sep
   expect(await copy.audio!.arrayBuffer()).toEqual(await input.audio.arrayBuffer())
 })
 
+test('test_importScoreFile_when_legacy_arrangement_fields_exist_then_keeps_the_score_without_them', async () => {
+  // Arrange
+  const input = fixture()
+  input.source.version.measures[0]!.chords = [{ startBeat: 2, symbol: 'D/F#' }]
+  const legacy = JSON.parse(await (await exportScoreFile(input)).text())
+  legacy.source.version.level = 'easy'
+  for (const bar of legacy.source.version.measures) {
+    bar.intensity = 'strong'
+    bar.sectionId = 'verse'
+    bar.sectionLabel = 'Verse'
+    bar.chordSymbols = ['C']
+  }
+  const file = new File([JSON.stringify(legacy)], 'legacy.score.json')
+
+  // Act
+  const copy = (await importScoreFile(file, stub_decode))[0]!
+
+  // Assert
+  expect(copy.source).toEqual(input.source)
+  expect(copy.document.edits).toEqual(input.document.edits)
+  expect(copy.document.draft).toEqual(input.document.draft)
+})
+
 test('test_importScoreFile_when_invalid_then_rejects_before_decoding', async () => {
   // Arrange
   const json = JSON.parse(await (await exportScoreFile(fixture())).text())

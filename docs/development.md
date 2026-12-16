@@ -58,6 +58,8 @@ Verify that revision is ready. The next deployment follows `main`; rerunning an 
 
 **Import** recognizes either format by content. The browser validates each score and decodes one recording at a time. After confirmation, one transaction adds all copies with fresh IDs and leaves the user on the shelf. Canceling or failing the import leaves existing scores untouched.
 
+Import ignores the old arrangement fields `level`, `intensity`, `sectionId`, `sectionLabel`, and `chordSymbols`. New exports omit them. Older clients that require them cannot open new exports.
+
 Transcription and pitch analysis use the original 32-bit float WAV stem. The last step encodes `piano.flac` for **Original Piano**. Export embeds it in `source.referenceAudio.src` as `data:audio/flac;base64,…`. Import restores the audio as a separate Blob. Existing shelf scores with WAV audio remain playable. Re-transcribing creates a new score without the old edits.
 
 For transcription experiments, give the model the [source schema](schemas/score-source.schema.json) and [one-bar example](schemas/score-source.example.json). Ask for `title`, `tempo` and `version`. Use `parseScoreData` to check rules such as four beats per voice. The resulting `source` can drive Score playback. To import it through the website, supply the matching 16-bit piano FLAC, beat timings and the [full file structure](../shared/score-library/scoreFile.ts).

@@ -18,10 +18,10 @@ test('test_PlaybackTempoControl_when_valid_bpm_is_typed_then_emits_bpm_immediate
   expect(wrapper.emitted('update:modelValue')).toEqual([[120]])
 })
 
-test('test_PlaybackTempoControl_when_incomplete_bpm_is_typed_then_does_not_emit', async () => {
+test('test_PlaybackTempoControl_when_input_is_cleared_then_keeps_current_tempo_on_commit', async () => {
   // Arrange
   const wrapper = await mountSuspended(PlaybackTempoControl, {
-    props: { modelValue: 90, sourceBpm: null, disabled: false },
+    props: { modelValue: 90, sourceBpm: 72, disabled: false },
   })
   const input = wrapper.get('input')
 
@@ -31,6 +31,9 @@ test('test_PlaybackTempoControl_when_incomplete_bpm_is_typed_then_does_not_emit'
 
   // Assert
   expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  await input.trigger('change')
+  expect((input.element as HTMLInputElement).value).toBe('90')
+  expect(wrapper.emitted('update:modelValue')).toEqual([[90]])
 })
 
 test('test_PlaybackTempoControl_when_committed_bpm_exceeds_maximum_then_emits_clamped_bpm', async () => {
