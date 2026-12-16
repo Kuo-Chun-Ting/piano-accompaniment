@@ -12,20 +12,28 @@ Before enabling deployment for the first time:
 3. Grant the deployment identity permission to update this app and read its revisions. Configure its GitHub federated credential for the `main` branch of this repo. Set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` in [Actions secrets](https://github.com/Kuo-Chun-Ting/piano-accompaniment/settings/secrets/actions). [Azure OIDC setup](https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect)
 4. Create an Azure Static Web App on the Free plan. Choose **Other** as the deployment source to keep the existing workflow. Copy **Manage deployment token** into the repository's `AZURE_STATIC_WEB_APPS_API_TOKEN` Actions secret.
 5. In the Container App, open **Networking → CORS**. Allow only the static site's HTTPS origin, methods GET, POST and DELETE, and headers `Content-Type` and `X-Audio-Filename`. Check OPTIONS preflight from the new site. CORS does not authenticate callers.
+6. Check that `CONTAINER_APP_ORIGIN` in [deploy.yml](../.github/workflows/deploy.yml) matches the Container App's HTTPS origin, without a path. If the hostname changes, update this value and rebuild the site.
 
-Run the workflow on `main` or push the next commit. The deploy job reads the Container App's ingress hostname from Azure, generates and tests the website, updates the container and waits for the requested image to be ready. It publishes only `.output/static/public` to Static Web Apps, without a second build. The original URL continues serving the same UI with same-origin requests.
+The test job runs type checking and unit and component tests. The publish job builds the API image and static site once. Only the static build and E2E step receives `STATIC_API_ORIGIN` from `CONTAINER_APP_ORIGIN`. After E2E passes, the job pushes the tested image and uploads `.output/static/public` as the `static-site` artifact.
+
+Before changing either service, deploy compares the origin used by publish with Azure's ingress hostname and checks the downloaded site's `index.html`. It updates the container, waits for the requested image to be ready, then publishes the downloaded site without rebuilding. The original URL continues serving the same UI with same-origin requests.
 
 The workflow updates the image and [scaling settings](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/container-apps/update?view=rest-resource-manager-containerapps-2025-07-01) in one revision. It checks the [ready revision](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/container-apps-revisions/get-revision?view=rest-resource-manager-containerapps-2025-07-01) for 0–1 replicas and a 1,200-second cooldown before publishing the static site. Keep 4 vCPU and 8 GiB for the single worker.
 
 After deployment, check the Actions summary for the new image and cooldown. Start a transcription, wait until the upload is accepted, then switch away from Safari. Compare the last HTTP request and the replica count in Azure Monitor without polling the app. Test reopening the tab and opening a new tab separately. Repeat the settings check after the next deployment. The cooldown does not guarantee that a job or its files will survive.
 
-To test the split locally, run the following after `npm ci` and `npx nuxt prepare`.
+### Run E2E locally
+
+Start Docker and install Python 3. After `npm ci`, `npx nuxt prepare` and `npx playwright install chromium`, run the [same suite as CI](2026-12-16-e2e-design.md).
 
 ```bash
-STATIC_API_ORIGIN=https://api.example.org bash scripts/test-e2e-static.sh
+npm run test:e2e
+npm run test:e2e -- tests/e2e/audio-studio.spec.ts
 ```
 
-This builds a static site and runs Playwright on port 3500. The test intercepts API calls, checks the upload and FLAC download, then blocks the service and moves the library between two origins. The Docker suite still runs on port 3400. Neither suite verifies Azure ingress or starts AI inference.
+Both commands build the static site (3500) and the production API image (3400). To reuse an image built from the same backend code, run `npm run test:e2e -- --image <tag>`. Port 3200 stays available.
+
+Import `test` from `tests/fixtures/site.ts` and use `newPage` for isolated browsers. Playwright checks the API origin and forwards requests to the local container. The upload flow runs the production CLI and FFmpeg. The script mounts replacements for four inference commands in the test container only. Use `api.inference` to hold, release or fail an inference step. The script skips model downloads. Check Azure ingress separately after deployment.
 
 On Azure, open the new site with zero backend replicas and no pending job. Verify the shelf, a missing bookmark and WAV preview make no API requests. **Transcribe** checks `GET /api/ready` before sending audio. Test cancellation while waiting, then transcribe a one-minute test WAV, play Original Piano and download the PDF. Record startup and transcription times separately. Reload the saved score without a running backend.
 

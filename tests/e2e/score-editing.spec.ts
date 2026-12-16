@@ -1,6 +1,6 @@
 import { restoreJob } from './restoreJob'
-import { expect, test, type Page } from '@playwright/test'
-import { buildAudioScoreFixture, buildAudioWavFixture, readPianoFlac } from '../fixtures/audioScore'
+import { expect, test, type Page } from '../fixtures/site'
+import { buildAudioScoreFixture, buildAudioWavFixture, readPianoFlac, completedJob } from '../fixtures/audioScore'
 import { pitchReviewCase } from '../fixtures/scoreReview'
 import { reviewTranscription } from '../../shared/audio-transcription/scoreReview'
 
@@ -19,7 +19,7 @@ async function openEditor(page: Page, result = buildEditorScore()): Promise<void
   const mock_sample = buildAudioWavFixture(1)
   await page.route('https://cdn.jsdelivr.net/**/*.mp3', route => route.fulfill({ contentType: 'audio/wav', body: mock_sample }))
   await page.route('**/piano.flac', route => route.fulfill({ contentType: 'audio/flac', body: readPianoFlac() }))
-  await page.route('**/api/audio-scores/edit', route => route.fulfill({ json: { id: 'edit', status: 'succeeded', result, title: result.title } }))
+  await page.route('**/api/audio-scores/edit', route => route.fulfill({ json: completedJob('edit', result) }))
   await restoreJob(page, 'edit')
   await page.getByRole('button', { name: 'Edit score' }).click()
 }
@@ -99,9 +99,9 @@ test('test_scoreEditor_when_markings_edited_then_validates_chords_and_restores_s
   await expect(page.getByText('Evening', { exact: true })).toBeVisible()
 })
 
-test('test_scoreEditor_when_touching_chord_then_selects_member_and_keeps_note_above_panel', async ({ browser }) => {
+test('test_scoreEditor_when_touching_chord_then_selects_member_and_keeps_note_above_panel', async ({ newPage }) => {
   // Arrange
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  const page = await newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
   await openEditor(page)
   // Act
   await page.getByLabel('A4, bar 1, beat 1', { exact: true }).tap()
@@ -383,9 +383,9 @@ test('test_scoreEditor_when_pinned_then_survives_reopen_until_unpin_or_exit', as
   await expect(pin).toHaveAttribute('aria-pressed', 'false')
 })
 
-test('test_scoreEditor_when_dragging_pinned_panel_on_tablet_then_reopen_keeps_position_and_resize_clamps_it', async ({ browser }) => {
+test('test_scoreEditor_when_dragging_pinned_panel_on_tablet_then_reopen_keeps_position_and_resize_clamps_it', async ({ newPage }) => {
   // Arrange
-  const page = await browser.newPage({ viewport: { width: 1024, height: 860 }, hasTouch: true })
+  const page = await newPage({ viewport: { width: 1024, height: 860 }, hasTouch: true })
   await openEditor(page)
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const panel = page.getByRole('dialog', { name: 'Score editor' })
@@ -479,9 +479,9 @@ test('test_scoreReview_when_transposed_and_resolved_then_undo_redo_and_save_keep
   await expect(button('G4, bar 1, beat 1')).toBeVisible()
 })
 
-test('test_scoreReview_when_touching_marker_then_can_merge_or_keep_and_discard', async ({ browser }) => {
+test('test_scoreReview_when_touching_marker_then_can_merge_or_keep_and_discard', async ({ newPage }) => {
   // Arrange
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  const page = await newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
   await openEditor(page, buildReviewScore())
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   // Act & Assert

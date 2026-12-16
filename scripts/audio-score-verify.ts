@@ -88,17 +88,15 @@ async function verifyCase(testCase: VerificationCase) {
 
 async function verifyViewer(viewerPath: string): Promise<{ ok: boolean, error?: string }> {
   try {
-    await execFileAsync('npm', [
-      'run',
-      'test:e2e',
-      '--',
+    await execFileAsync('npx', [
+      'playwright',
+      'test',
       'tests/e2e/audio-score-viewer.spec.ts',
     ], {
       cwd: projectDirectory,
       env: {
         ...process.env,
         AUDIO_SCORE_VIEWER_PATH: viewerPath,
-        PLAYWRIGHT_BASE_URL: process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3200',
       },
     })
     return { ok: true }

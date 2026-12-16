@@ -21,7 +21,7 @@
 3. E2E test：
    - 使用 Playwright。
    - 適用於跨元件、跨頁面、音訊上傳、API 串接與完整使用者流程。
-   - 模擬轉譜回應，用固定的樂譜資料測試目前網站，不用舊的 `index.html` 驗證新版網站。
+   - 從 `tests/fixtures/site.ts` 匯入 `test`，另開獨立瀏覽器環境時使用 `newPage`。轉譜流程走本機後端，用 `api.inference` 控制推論工具。純畫面測試可沿用固定樂譜資料。
 
 4. 修改 Unit / Component / E2E test 時，同步更新 `docs/test-inventory.html`。
 
@@ -32,8 +32,8 @@
 3. 只有辨識流程變更（音訊前處理、分軌、模型、推論程式、辨識參數或相關套件）或使用者要求重建轉譜產物時，才用目前的程式從原始 WAV 重建 `.audio-score/安靜` 與 `.audio-score/楓`。重建後使用本機權限執行 `npm run audio:score:verify`，兩者都通過才算完成。
    - 辨識流程變更時，另執行 `npx tsx scripts/build-score-examples.ts` 重建三首範例樂譜，再執行 `npm run test:e2e -- tests/e2e/score-examples.spec.ts` 驗證。
 4. 驗證獨立輸出的 HTML 外觀與音訊跳轉時，從專案根目錄執行 `npm run audio:score:serve`，再用 Browser 開啟 `http://127.0.0.1:3200/.audio-score/安靜/index.html` 與 `http://127.0.0.1:3200/.audio-score/楓/index.html`。必須實際檢查兩份畫面；不可使用 `file://`，也不可只依賴自動驗證結果。
-5. E2E 分兩種，都不使用 `3200`：
-   - 開發中執行 `npm run test:e2e -- <測試檔>`，只跑受影響的流程。未設定 `PLAYWRIGHT_BASE_URL` 時，由 Playwright 自動在 `3300` 啟動 dev server；不要改用 `npm run dev` 的 `3000`。
-   - 一批程式變更交付前執行 `npm run test:e2e:image`，對正式 image 的容器（`3400`）跑 E2E，與 CI 相同。只改文件時不必執行。
-6. 每次修改程式後執行 `npm run build`，通過才算完成。已執行 `npm run test:e2e:image` 時，image 內的建置可取代這一步。
+5. 本機和 CI 共用 `npm run test:e2e`。靜態前端使用 `3500`，正式後端容器使用 `3400`，不佔用 `3200`，不下載模型或執行 AI 推論。
+   - 開發中執行 `npm run test:e2e -- <測試檔>`，只跑受影響的流程。
+   - 每批程式變更交付前執行 `npm run test:e2e` 跑完整套件。只改文件時不必執行。
+6. 每次修改程式後執行 `npm run build`。本次 E2E 已重新建置後端 image 時可省略。
 7. 修改 `Dockerfile`、`.dockerignore`、`package.json`、`package-lock.json`、`scripts/audio-score/`，或新增頂層目錄時，另外執行 `docker compose up --build -d`；容器狀態為 `healthy` 才算完成。

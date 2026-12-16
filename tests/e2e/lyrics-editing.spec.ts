@@ -1,6 +1,6 @@
 import { restoreJob } from './restoreJob'
-import { expect, test, type Page } from '@playwright/test'
-import { buildAudioScoreFixture, readPianoFlac } from '../fixtures/audioScore'
+import { expect, test, type Page } from '../fixtures/site'
+import { buildAudioScoreFixture, readPianoFlac, completedJob } from '../fixtures/audioScore'
 import type { ScoreLyricCue } from '../../shared/arrangement/types'
 
 // The browser saves a score only together with its original audio.
@@ -15,7 +15,7 @@ test('test_lyrics_when_edited_then_retries_save_keeps_draft_and_reopens_from_bro
   let jobRequests = 0
   await page.route('**/api/audio-scores/lyric-test', route => {
     if (route.request().method() === 'GET') jobRequests++
-    return route.fulfill({ json: { id: 'lyric-test', status: 'succeeded', title: result.title, result } })
+    return route.fulfill({ json: completedJob('lyric-test', result) })
   })
   await restoreJob(page, 'lyric-test')
   await page.getByRole('button', {name: 'Edit score', exact: true}).click()
@@ -80,9 +80,7 @@ async function failNextSave(page: Page): Promise<void> {
 
 test('long lyrics reflow after leaving the field and undo restores the original row', async ({ page }) => {
   const result = buildAudioScoreFixture()
-  await page.route('**/api/audio-scores/reflow', route => route.fulfill({json: {
-    id: 'reflow', status: 'succeeded', title: result.title, result,
-  }}))
+  await page.route('**/api/audio-scores/reflow', route => route.fulfill({ json: completedJob('reflow', result) }))
   await restoreJob(page, 'reflow')
   await page.getByRole('button', {name:'Edit score',exact:true}).click()
   const beat = page.getByRole('button', {name:'Bar 2, beat 4.5',exact:true})
@@ -103,9 +101,7 @@ test('dragging beats across a score line links three syllables and reopens them 
   const result = buildAudioScoreFixture()
   result.version.measures[3]!.lyrics = [{startBeat: 4.5, text: 'I for'}]
   result.version.measures[4]!.lyrics = [{startBeat: 1, text: 'ev'}, {startBeat: 1.5, text: 'er sing'}]
-  await page.route('**/api/audio-scores/linked-test', route => route.fulfill({json: {
-    id: 'linked-test', status: 'succeeded', title: result.title, result,
-  }}))
+  await page.route('**/api/audio-scores/linked-test', route => route.fulfill({ json: completedJob('linked-test', result) }))
   const edit = page.getByRole('button', {name:'Edit score',exact:true})
   const dragBeats = async () => {
     const first = page.getByRole('button', {name:'Bar 4, beat 4.5',exact:true})
@@ -153,9 +149,7 @@ function readSavedLyrics(page: Page, id: string): Promise<ScoreLyricCue[][]> {
 test('undoing a move across a score line restores the selected syllable and leaves no changes to discard', async ({page}) => {
   const result = buildAudioScoreFixture()
   result.version.measures[3]!.lyrics = [{startBeat: 4.5, text:'我想'}]
-  await page.route('**/api/audio-scores/move-focus', route => route.fulfill({json:{
-    id:'move-focus', status:'succeeded', title:result.title, result,
-  }}))
+  await page.route('**/api/audio-scores/move-focus', route => route.fulfill({ json: completedJob('move-focus', result) }))
   await restoreJob(page, 'move-focus')
   const edit = page.getByRole('button',{name:'Edit score',exact:true})
   await edit.click()
@@ -180,9 +174,7 @@ test('undoing a move across a score line restores the selected syllable and leav
 test('reflowing an earlier bar keeps a previous syllable move from reclaiming focus', async ({page}) => {
   const result = buildAudioScoreFixture()
   result.version.measures[5]!.lyrics = [{startBeat: 1, text: 'sometimes'}]
-  await page.route('**/api/audio-scores/reflow-focus', route => route.fulfill({json: {
-    id: 'reflow-focus', status: 'succeeded', title: result.title, result,
-  }}))
+  await page.route('**/api/audio-scores/reflow-focus', route => route.fulfill({ json: completedJob('reflow-focus', result) }))
   await restoreJob(page, 'reflow-focus')
   await page.getByRole('button', {name: 'Edit score', exact: true}).click()
   const source = page.getByRole('textbox', {name: 'Lyrics for bar 6, beat 1', exact: true})
@@ -203,9 +195,7 @@ test('reflowing an earlier bar keeps a previous syllable move from reclaiming fo
 
 test('clicking an empty beat in another row keeps the chosen field after a long lyric reflows', async ({page}) => {
   const result = buildAudioScoreFixture()
-  await page.route('**/api/audio-scores/reflow-click', route => route.fulfill({json: {
-    id: 'reflow-click', status: 'succeeded', title: result.title, result,
-  }}))
+  await page.route('**/api/audio-scores/reflow-click', route => route.fulfill({ json: completedJob('reflow-click', result) }))
   await restoreJob(page, 'reflow-click')
   await page.getByRole('button', {name: 'Edit score', exact: true}).click()
   await page.getByRole('button', {name: 'Bar 1, beat 4.5', exact: true}).click()
@@ -225,9 +215,7 @@ test('clicking an empty beat in another row keeps the chosen field after a long 
 test('score and lyric actions stay near the selection and in reach at each viewport width', async ({page}, testInfo) => {
   const result = buildAudioScoreFixture()
   result.version.measures[1]!.lyrics = [{startBeat:1,text:'some'}, {startBeat:2,text:'times'}]
-  await page.route('**/api/audio-scores/toolbar', route => route.fulfill({json:{
-    id:'toolbar', status:'succeeded', title:result.title, result,
-  }}))
+  await page.route('**/api/audio-scores/toolbar', route => route.fulfill({ json: completedJob('toolbar', result) }))
   await restoreJob(page, 'toolbar')
   const toolbar = page.locator('[data-score-controls]')
   await toolbar.getByRole('button', {name:'Edit score'}).click({timeout:3000})

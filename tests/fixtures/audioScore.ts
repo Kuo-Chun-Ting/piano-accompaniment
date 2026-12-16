@@ -1,5 +1,14 @@
 import { readFileSync } from 'node:fs'
+import type { AudioScoreJob } from '../../shared/audio-transcription/job'
 import type { ViewerScoreData } from '../../tools/audio-score-viewer/viewerData'
+
+export function runningJob(id: string, title: string, stage = 'starting'): AudioScoreJob {
+  return { id, title, status: 'running', stage }
+}
+
+export function completedJob(id: string, result: ViewerScoreData, title = result.title): AudioScoreJob {
+  return { id, title, status: 'succeeded', stage: 'build-score', result }
+}
 
 // A short tone every second for 28 seconds. Keep the encoded fixture so CI needs no ffmpeg.
 export function readPianoFlac(): Buffer {

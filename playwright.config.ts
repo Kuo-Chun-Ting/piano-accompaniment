@@ -1,33 +1,32 @@
 import { defineConfig, devices } from '@playwright/test'
+import { apiOrigin } from './shared/ui/apiOrigin'
 
-const baseURL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3300'
-const isHeadless = process.env.PLAYWRIGHT_HEADLESS !== 'false'
+const viewerOnly = Boolean(process.env.AUDIO_SCORE_VIEWER_PATH)
+if (!viewerOnly && !process.env.STATIC_API_ORIGIN) throw new Error('Run E2E with npm run test:e2e')
+const api = apiOrigin(process.env.STATIC_API_ORIGIN || 'https://api.invalid')
+const baseURL = 'http://127.0.0.1:3500'
 
 export default defineConfig({
-  testDir: 'tests/e2e',
+  testDir: 'tests',
+  testMatch: viewerOnly ? '**/e2e/audio-score-viewer.spec.ts' : ['**/e2e/*.spec.ts', '**/static/*.spec.ts'],
   fullyParallel: false,
   workers: 1,
   reporter: 'list',
   use: {
     baseURL,
-    headless: isHeadless,
+    headless: process.env.PLAYWRIGHT_HEADLESS !== 'false',
     trace: 'retain-on-failure',
+    // Protect even pages created outside the shared request fixture.
+    launchOptions: { args: [`--host-resolver-rules=MAP ${new URL(api).hostname} ~NOTFOUND`] },
+    serviceWorkers: 'block',
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
   ],
-  webServer: process.env.PLAYWRIGHT_BASE_URL
-    ? undefined
-    : {
-        command: 'npx nuxt dev --port 3300 --no-fork',
-        url: 'http://localhost:3300',
-        env: {
-          NUXT_BUILD_DIR: '.nuxt-e2e',
-          NUXT_DEVTOOLS_ENABLED: 'false',
-        },
-        reuseExistingServer: false,
-        timeout: 120_000,
-        stdout: 'pipe',
-        stderr: 'pipe',
-      },
+  webServer: viewerOnly ? undefined : {
+    command: 'python3 -m http.server 3500 --bind 127.0.0.1 --directory .output/static/public',
+    url: baseURL,
+    reuseExistingServer: false,
+    timeout: 60_000,
+  },
 })

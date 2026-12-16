@@ -112,7 +112,7 @@ flowchart TB
 ### 發布與回復
 
 1. 在既有 Azure 訂閱建立 Static Web Apps Free，記下固定來源，沿用 GitHub Actions。設定後端 CORS，將前端部署權杖存入 GitHub Actions secrets。不要另建一條自動發布同一站的工作流程。
-2. 沿用 `test → publish → deploy`。在現有 `deploy` job 先檢查 Azure 身分、靜態站部署權杖、後端網址與 `main` 的 SHA。全部未設定或已有更新的 commit 就跳過兩站，設定不全則在更新任何一站前失敗。通過後取出相同 commit，在獨立目錄建置與驗證靜態網站，排除伺服器、模型、錄音和測試資料。
+2. 沿用 `test → publish → deploy`。在 [deploy.yml](../.github/workflows/deploy.yml) 頂端用 `CONTAINER_APP_ORIGIN` 指定正式後端網址。由 `publish` 一起建置並驗證靜態網站和後端 image，通過後推送 image 並保存靜態檔。由 `deploy` 檢查 Azure 身分、靜態站權杖與 `main` 的 SHA。憑證全部未設定或已有更新的 commit 就跳過兩站。憑證不全、建置時的後端來源缺漏或與 Azure 不符、靜態檔缺失都要在更新任一服務前停止。
 3. 先更新相容舊站的 API，等指定 image 的版本就緒。前端發布放在同一個 job 末端，沿用部署鎖與 `if: steps.target.outputs.deploy == 'true'`。只上傳驗證過的靜態目錄，[跳過平台再次建置](https://learn.microsoft.com/en-us/azure/static-web-apps/build-configuration)。確認新站能載入、轉譜和搬移書架後才對外提供網址。
 4. 後端失敗就停止發布前端。前端發布失敗時先核對實際提供的版本和 API 相容性。[Azure 疑難排解文件](https://learn.microsoft.com/azure/static-web-apps/troubleshooting)未保證所有失敗都會保留舊版。需要回復時，依[既有流程](development.md)在 `main` revert 後推送，一起重建兩站。回復部署無法搬移書架或復原中斷的轉譜。
 
@@ -122,5 +122,5 @@ flowchart TB
 - **恢復工作**　同分頁有工作 B，開啟已刪除的書籤 A，只能查 B。現有[書架](../tests/e2e/score-library.spec.ts)、[匯入匯出](../tests/e2e/score-file.spec.ts)、閱讀、間距、編輯與歌詞測試靠 `?score=` 載入模擬工作。改用[PDF 測試](../tests/e2e/score-pdf.spec.ts)的分頁工作 ID 做法，或先建立本機譜。保留真實書籤重開案例。
 - **搬移書架**　沿用[匯入匯出 E2E](../tests/e2e/score-file.spec.ts) 的單曲、整批與舊 WAV 案例，另用新舊兩個網址驗證。先確認新站能持久保存資料，再搬移舊譜。兩首各小於 40 MiB、合計超過 40 MiB 的書架應可搬移。混入一首舊 WAV 時要能指出曲名，舊站資料仍在，其餘曲目可逐首搬移。
 - **自動測試**　先用 Vitest 寫失敗測試，涵蓋網址組合、等待時收起與取消、遲到的回應、重試、恢復、下載失敗不刪檔。更新 [AudioScoreWorkspace 測試](../tests/component/AudioScoreWorkspace.test.ts)、[上傳 E2E](../tests/e2e/audio-studio.spec.ts) 和[測試清單](test-inventory.html)。既有只模擬工作端點的案例需一併處理就緒請求。
-- **跨來源測試**　保留 `npm test`、受影響的 3300 E2E 與 `npm run test:e2e:image`（3400）。另用 Playwright 載入實際靜態建置，以不同來源提供固定結果，驗證上傳、下載 FLAC、存好後清理，以及停後端後重開。這能抓出靜態建置網址錯誤和漏加後端網址的請求。取消、斷線等分支由既有測試涵蓋。[image 測試](../scripts/test-e2e-image.sh) 跳過模型下載，Azure 入口與冷啟動要另驗。
+- **跨來源測試**　依[E2E 設計](2026-12-16-e2e-design.md)，本機與 CI 共用 `npm run test:e2e`。從靜態站（3500）上傳到本機正式容器（3400），只替換四個 AI 推論工具。驗證工作查詢、排譜、FLAC 下載、存好後刪除工作及阻斷 API 後重開。
 - **正式環境**　從零副本開始，用可供測試的一分鐘 WAV 驗證等待、上傳、取消和完整轉譜。確認預檢通過、前端可讀取成功與錯誤回應，再用未允許的來源確認跨域限制。核對新舊書架移轉及前端回復後的資料。同步更新 [開發與部署文件](development.md)。

@@ -1,7 +1,7 @@
 import { restoreJob } from './restoreJob'
 import { readFile } from 'node:fs/promises'
-import { expect, test, type Page } from '@playwright/test'
-import { buildAudioScoreFixture, buildAudioWavFixture, readPianoFlac } from '../fixtures/audioScore'
+import { expect, test, type Page } from '../fixtures/site'
+import { buildAudioScoreFixture, buildAudioWavFixture, readPianoFlac, completedJob } from '../fixtures/audioScore'
 
 function button(page: Page, name: string) {
   return page.getByRole('button', { name, exact: true })
@@ -11,7 +11,7 @@ async function exportDraft(page: Page): Promise<string> {
   const result = buildAudioScoreFixture()
   result.version.measures[0]!.staves[0]!.voices[0]!.events[0]!.notes = [{ pitch: 'F#4' }]
   result.version.suggestions = [{ id: 'one', kind: 'pitch', at: 0, staff: 'treble', pitch: 'F#4', candidates: ['G4'], chord: 'C' }]
-  await page.route('**/api/audio-scores/original', route => route.fulfill({ json: { id: 'original', title: result.title, status: 'succeeded', result } }))
+  await page.route('**/api/audio-scores/original', route => route.fulfill({ json: completedJob('original', result) }))
   await page.route('**/piano.flac', route => route.fulfill({ contentType: 'audio/flac', body: readPianoFlac() }))
   await restoreJob(page, 'original')
   await button(page, 'Edit score').click()
@@ -37,10 +37,10 @@ async function exportDraft(page: Page): Promise<string> {
   return path
 }
 
-test('test_scoreFile_when_opened_in_another_browser_then_restores_draft_and_audio_without_server', async ({ browser, page }) => {
+test('test_scoreFile_when_opened_in_another_browser_then_restores_draft_and_audio_without_server', async ({ newPage, page }) => {
   // Arrange
   const path = await exportDraft(page)
-  const recipient = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  const recipient = await newPage({ viewport: { width: 390, height: 844 } })
   const requests: string[] = []
   await recipient.route(/\/api\/audio-scores|piano\.(wav|flac)/, route => {
     requests.push(route.request().url())
@@ -114,7 +114,7 @@ test('test_scoreFile_when_legacy_audio_reopened_then_plays_but_requires_new_tran
   result.referenceAudio!.src = 'piano.wav'
   const downloads: string[] = []
   page.on('download', file => downloads.push(file.suggestedFilename()))
-  await page.route('**/api/audio-scores/old', route => route.fulfill({ json: { id: 'old', title: result.title, status: 'succeeded', result } }))
+  await page.route('**/api/audio-scores/old', route => route.fulfill({ json: completedJob('old', result) }))
   await page.route('**/piano.wav', route => route.fulfill({ contentType: 'audio/wav', body: buildAudioWavFixture() }))
   await restoreJob(page, 'old')
   await expect(button(page, 'Export')).toBeVisible()
@@ -136,10 +136,10 @@ test('test_scoreFile_when_legacy_audio_reopened_then_plays_but_requires_new_tran
   expect(downloads).toEqual([])
 })
 
-test('test_library_when_transferred_then_preserves_order_drafts_and_existing_scores', async ({ browser, page }) => {
+test('test_library_when_transferred_then_preserves_order_drafts_and_existing_scores', async ({ newPage, page }) => {
   // Arrange
   const path = await exportDraft(page)
-  const shelf = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, colorScheme: 'dark' })
+  const shelf = await newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, colorScheme: 'dark' })
   await shelf.goto('/')
   await shelf.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
   const picker = shelf.locator('input[accept*=json]')

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from '../fixtures/site'
 
 test('test_scoreExamples_when_opened_from_home_and_shelf_then_play_locally_and_keep_one_edited_copy', async ({ page }) => {
   // Arrange

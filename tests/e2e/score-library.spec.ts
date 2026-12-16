@@ -1,13 +1,13 @@
 import { restoreJob } from './restoreJob'
-import { expect, test } from '@playwright/test'
-import { buildAudioScoreFixture } from '../fixtures/audioScore'
+import { expect, test } from '../fixtures/site'
+import { buildAudioScoreFixture, completedJob } from '../fixtures/audioScore'
 
 test('test_score_library_when_scores_transcribed_then_shelf_lists_previews_renames_and_deletes_them', async ({ page }, testInfo) => {
   // Arrange: two finished transcriptions, resumed by this tab after an upload.
   for (const [id, title] of [['first', '安靜'], ['second', '楓']]) {
     const result = { ...buildAudioScoreFixture(), title }
     delete result.referenceAudio
-    await page.route(`**/api/audio-scores/${id}`, route => route.fulfill({ json: { id, title, status: 'succeeded', stage: 'build-score', result } }))
+    await page.route(`**/api/audio-scores/${id}`, route => route.fulfill({ json: completedJob(id, result) }))
   }
   for (const id of ['first', 'second']) {
     await restoreJob(page, id)

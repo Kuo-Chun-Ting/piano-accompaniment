@@ -1,7 +1,7 @@
 import { restoreJob } from './restoreJob'
 import { readFile } from 'node:fs/promises'
-import { expect, test } from '@playwright/test'
-import { buildAudioScoreFixture, readPianoFlac } from '../fixtures/audioScore'
+import { expect, test } from '../fixtures/site'
+import { buildAudioScoreFixture, readPianoFlac, completedJob } from '../fixtures/audioScore'
 import { buildScoreSystems } from '../../shared/ui/scoreSystems'
 
 test('test_scorePdf_when_downloaded_then_exports_all_measures_without_changing_screen_layout', async ({ page }, testInfo) => {
@@ -27,9 +27,7 @@ test('test_scorePdf_when_downloaded_then_exports_all_measures_without_changing_s
       return original(blob)
     }
   })
-  await page.route('**/api/audio-scores/pdf', route => route.fulfill({ json: {
-    id: 'pdf', title: result.title, status: 'succeeded', stage: 'build-score', result,
-  } }))
+  await page.route('**/api/audio-scores/pdf', route => route.fulfill({ json: completedJob('pdf', result) }))
   await page.route('**/piano.flac', route => route.fulfill({ contentType: 'audio/flac', body: readPianoFlac() }))
   await restoreJob(page, 'pdf')
   await expect(page.locator('.score-system[data-layout-ready=true]')).toHaveCount(buildScoreSystems(result.version.measures).length)

@@ -58,7 +58,7 @@ npm run typecheck
 npm run test:e2e
 ```
 
-`npm test` runs unit and component tests. E2E tests use stubbed transcription responses, not real models. Stop any service on port 3200 before running E2E tests.
+`npm test` runs unit and component tests. [E2E tests](docs/development.md#run-e2e-locally) use Docker, Python 3 and Chromium. They serve the static site on port 3500 and the production API on 3400. The upload flow replaces only the four AI inference tools. You can keep the app running on port 3200.
 
 See the [test inventory](docs/test-inventory.html) for coverage.
 

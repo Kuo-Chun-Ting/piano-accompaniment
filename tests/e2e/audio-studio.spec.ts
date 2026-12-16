@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { buildAudioScoreFixture, buildAudioWavFixture, readPianoFlac } from '../fixtures/audioScore'
+import { backend, expect, test } from '../fixtures/site'
+import { buildAudioWavFixture, runningJob } from '../fixtures/audioScore'
 
 test('test_audio_studio_when_file_selected_then_previews_locally_and_clears_without_upload', async ({ page }) => {
   // Arrange
@@ -113,10 +113,10 @@ test('test_audio_studio_when_waiting_on_mobile_then_shows_full_startup_hint_and_
 })
 
 test('test_audio_studio_when_phases_advance_then_updates_segments_without_moving_preview', async ({ page }, testInfo) => {
-  // Arrange
+  // Freeze the four UI states for layout checks. Real polling can skip short stages.
   let stage = 'separate-piano'
-  await page.route('**/api/audio-scores', route => route.fulfill({ status: 202, json: { id: 'phases', title: 'song', status: 'running', stage } }))
-  await page.route('**/api/audio-scores/phases', route => route.fulfill({ json: { id: 'phases', title: 'song', status: 'running', stage } }))
+  await page.route('**/api/audio-scores', route => route.fulfill({ status: 202, json: runningJob('phases', 'song', stage) }))
+  await page.route('**/api/audio-scores/phases', route => route.fulfill({ json: runningJob('phases', 'song', stage) }))
   await page.goto('/')
   await page.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
   await page.getByLabel('Audio file', { exact: true }).setInputFiles({ name: 'song.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(8) })
@@ -149,12 +149,10 @@ test('test_audio_studio_when_phases_advance_then_updates_segments_without_moving
   await page.screenshot({ path: testInfo.outputPath('progress-mobile.png') })
 })
 
-test('test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_reference_audio', async ({ page }) => {
-  // Arrange: only the transcription backend is stubbed, not browser audio or score rendering.
+test('test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_reference_audio', async ({ page, api }) => {
+  test.setTimeout(90_000)
+  api.inference('bs-roformer-infer', 'hold')
   const wav = buildAudioWavFixture()
-  const flac = readPianoFlac()
-  const result = buildAudioScoreFixture()
-  result.referenceAudio!.src = '/fixture-piano.flac'
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.addInitScript(() => {
@@ -163,30 +161,7 @@ test('test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_ref
       constructor(src?: string) { super(src); Reflect.set(window, '__testAudio', this) }
     }
   })
-  let polls = 0
-  let deleted = false
-  await page.route('**/api/audio-scores', async route => {
-    expect(route.request().headers()['x-audio-filename']).toBe(encodeURIComponent('楓.wav'))
-    expect(route.request().postDataBuffer()?.subarray(0, 4).toString()).toBe('RIFF')
-    await route.fulfill({ status: 202, json: { id: 'fixture', title: '楓', status: 'running', stage: 'starting' } })
-  })
-  await page.route('**/api/audio-scores/fixture', route => {
-    if (route.request().method() === 'DELETE') deleted = true
-    if (deleted) return route.fulfill({ status: 404, json: { message: 'Score not found.' } })
-    return route.fulfill({ json: ++polls < 2
-      ? { id: 'fixture', title: '楓', status: 'running', stage: 'separate-piano' }
-      : { id: 'fixture', title: '楓', status: 'succeeded', stage: 'build-score', result } })
-  })
-  await page.route('**/fixture-piano.flac', route => {
-    if (deleted) return route.fulfill({ status: 404 })
-    const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? '')
-    const start = range ? Number(range[1]) : 0
-    const end = range?.[2] ? Number(range[2]) : flac.length - 1
-    return route.fulfill({
-      status: range ? 206 : 200, contentType: 'audio/flac', body: flac.subarray(start, end + 1),
-      headers: { 'Accept-Ranges': 'bytes', ...(range ? { 'Content-Range': `bytes ${start}-${end}/${flac.length}` } : {}) },
-    })
-  })
+  const accepted = page.waitForResponse('**/api/audio-scores')
   await page.goto('/')
   await page.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
   // Act
@@ -194,11 +169,17 @@ test('test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_ref
   await page.getByLabel('Audio file', { exact: true }).setInputFiles({ name: '楓.wav', mimeType: 'audio/wav', buffer: wav })
   await page.getByRole('button', { name: 'Transcribe', exact: true }).click()
   // Assert
-  await expect(page.getByRole('status')).toContainText('Separating piano')
+  const upload = await accepted
+  expect(upload.request().headers()['x-audio-filename']).toBe(encodeURIComponent('楓.wav'))
+  expect(upload.request().postDataBuffer()?.subarray(0, 4).toString()).toBe('RIFF')
+  await expect(page.getByRole('status')).toContainText('Separating piano', { timeout: 20_000 })
+  const deleted = page.waitForResponse(response => response.request().method() === 'DELETE'
+    && new URL(response.url()).pathname === '/api/audio-scores/' + api.jobs[0], { timeout: 60_000 })
+  api.inference('bs-roformer-infer', 'release')
+  expect((await deleted).status()).toBe(202)
   await expect(page.locator('.score-system svg').first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Rich', exact: true })).toHaveCount(0)
-  // Act: once the browser has saved the score, it asks the server to delete the job; reopen it and seek to the tenth measure.
-  await expect.poll(() => deleted).toBe(true)
+  // Act: reopen the saved score and seek in the locally stored audio.
   await page.reload()
   await expect(page.locator('.score-system svg').first()).toBeVisible()
   await page.getByLabel('Playback source', { exact: true }).click()
@@ -223,36 +204,24 @@ test('test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_ref
   await page.setViewportSize({ width: 1280, height: 720 })
   expect(errors).toEqual([])
   await page.getByRole('button', { name: 'Scores' }).click()
-  await expect(page.locator('[data-test=score-tile]')).toHaveText(/Audio Fixture/)
+  await expect(page.locator('[data-test=score-tile]')).toHaveText(/楓/)
   await expect(page.getByRole('button', { name: 'Chord Sheet Image' })).toHaveCount(0)
 })
 
-test('test_audio_studio_when_transcription_fails_then_can_retry_and_cancel', async ({ page }, testInfo) => {
-  // Arrange
-  let submissions = 0
-  let cancelled = false
-  await page.route('**/api/audio-scores', route => {
-    submissions++
-    return route.fulfill({ status: 202, json: { id: 'retry', title: 'song', status: 'running', stage: 'starting' } })
-  })
-  await page.route('**/api/audio-scores/retry', route => {
-    if (route.request().method() === 'DELETE') cancelled = true
-    return route.fulfill({ json: {
-      id: 'retry', title: 'song', stage: 'transcribe-midi',
-      status: cancelled ? 'cancelled' : submissions === 1 ? 'failed' : 'running',
-      error: submissions === 1 ? 'Transcription failed. Please retry.' : undefined,
-    } })
-  })
+test('test_audio_studio_when_transcription_fails_then_can_retry_and_cancel', async ({ page, api }, testInfo) => {
+  test.setTimeout(60_000)
+  api.inference('transkun', 'fail')
   await page.goto('/')
   await page.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
   await page.getByLabel('Audio file', { exact: true }).setInputFiles({ name: 'song.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(1) })
   // Act & Assert
   await page.getByRole('button', { name: 'Transcribe', exact: true }).click()
-  await expect(page.getByRole('alert')).toContainText('Transcription failed')
+  await expect(page.getByRole('alert')).toContainText('Transcription failed', { timeout: 20_000 })
   await expect(page.locator('.import-panel').getByRole('alert')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('failed-desktop.png') })
+  api.inference('transkun', 'hold')
   await page.getByRole('button', { name: 'Retry', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Recognizing notes')
+  await expect(page.getByRole('status')).toContainText('Recognizing notes', { timeout: 20_000 })
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(page.getByRole('status')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Transcribe', exact: true })).toBeEnabled()
@@ -267,13 +236,12 @@ test('test_audio_studio_when_transcription_fails_then_can_retry_and_cancel', asy
   await (await chooserPromise).setFiles({ name: 'song.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(1) })
   await expect(page.getByRole('button', { name: 'Transcribe', exact: true })).toBeEnabled()
   await expect(page.getByRole('region', { name: 'Audio preview' })).toBeVisible()
-  expect(submissions).toBe(2)
+  expect(api.jobs).toHaveLength(2)
+  expect(api.jobs[1]).not.toBe(api.jobs[0])
 })
 
-test('test_audio_studio_when_dragging_during_transcription_then_keeps_preview_interactive', async ({ page }) => {
-  // Arrange: real browser audio and pointer events, only the model job is stubbed.
-  await page.route('**/api/audio-scores', route => route.fulfill({ status: 202, json: { id: 'playing', title: 'song', status: 'running', stage: 'starting' } }))
-  await page.route('**/api/audio-scores/playing', route => route.fulfill({ json: { id: 'playing', title: 'song', status: 'running', stage: 'transcribe-midi' } }))
+test('test_audio_studio_when_dragging_during_transcription_then_keeps_preview_interactive', async ({ page, api }) => {
+  api.inference('transkun', 'hold')
   await page.goto('/')
   await page.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
   await page.getByLabel('Audio file', { exact: true }).setInputFiles({ name: 'song.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(30) })
@@ -284,7 +252,7 @@ test('test_audio_studio_when_dragging_during_transcription_then_keeps_preview_in
   await expect.poll(() => media.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0)
   // Act: starting a job must not interrupt playback.
   await page.getByRole('button', { name: 'Transcribe', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Recognizing notes')
+  await expect(page.getByRole('status')).toContainText('Recognizing notes', { timeout: 20_000 })
   await expect(preview.getByRole('button', { name: 'Pause', exact: true })).toBeEnabled()
   for (const fraction of [0.8, 0.2]) {
     const box = (await slider.boundingBox())!
@@ -305,15 +273,7 @@ test('test_audio_studio_when_dragging_during_transcription_then_keeps_preview_in
 })
 
 test('test_audio_studio_when_viewport_changes_then_keeps_import_and_result_controls_readable', async ({ page }, testInfo) => {
-  // Arrange: use real UI and notation; only the transcription response is stubbed.
-  const result = buildAudioScoreFixture()
-  await page.route('**/api/audio-scores', route => route.fulfill({ status: 202, json: {
-    id: 'layout', title: '楓', status: 'running', stage: 'build-score',
-  } }))
-  await page.route('**/api/audio-scores/layout', route => route.fulfill({ json: {
-    id: 'layout', title: '楓', status: 'succeeded', stage: 'build-score', result,
-  } }))
-  await page.route('**/piano.flac', route => route.fulfill({ contentType: 'audio/flac', body: readPianoFlac() }))
+  test.setTimeout(90_000)
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/')
   await page.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
@@ -322,7 +282,7 @@ test('test_audio_studio_when_viewport_changes_then_keeps_import_and_result_contr
 
   // Act & Assert: the primary action is centered, and times sit beneath the preview track.
   await page.getByLabel('Audio file', { exact: true }).setInputFiles({
-    name: '楓.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(8),
+    name: '楓.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(24),
   })
   const zone = (await page.locator('.drop-zone').boundingBox())!
   const action = (await page.getByRole('button', { name: 'Transcribe', exact: true }).boundingBox())!
@@ -336,7 +296,7 @@ test('test_audio_studio_when_viewport_changes_then_keeps_import_and_result_contr
   expect(duration.x).toBeGreaterThan(elapsed.x + elapsed.width)
   await page.screenshot({ path: testInfo.outputPath('home-selected.png') })
   await page.getByRole('button', { name: 'Transcribe', exact: true }).click()
-  await expect(page.locator('.score-system[data-layout-ready=true]')).toHaveCount(3)
+  await expect(page.locator('.score-system[data-layout-ready=true]')).toHaveCount(3, { timeout: 60_000 })
 
   // Export sits across from the back button.
   const back = (await page.getByRole('button', { name: 'Scores' }).boundingBox())!
@@ -422,13 +382,19 @@ test('test_audio_studio_when_file_selected_then_brand_icon_matches_toolbar_and_o
   await expect(transcribe).toHaveCSS('background-color', 'rgb(0, 102, 204)')
 })
 
-test('test_audio_studio_when_long_wav_or_busy_then_avoids_upload_on_mobile', async ({ page }, testInfo) => {
-  // Arrange
+test('test_audio_studio_when_long_wav_or_busy_then_avoids_upload_on_mobile', async ({ page, api, request }, testInfo) => {
+  // Arrange: hold another user's job so the real readiness check reports busy.
+  api.inference('bs-roformer-infer', 'hold')
+  const other = await request.post(backend + '/api/audio-scores', {
+    headers: { 'X-Audio-Filename': 'other.wav', 'Content-Type': 'audio/wav' },
+    data: buildAudioWavFixture(4),
+  })
+  expect(other.status()).toBe(202)
+  api.jobs.push((await other.json()).id)
   await page.setViewportSize({ width: 320, height: 720 })
   const requests: string[] = []
-  await page.route(url => url.pathname.startsWith('/api/'), route => {
-    requests.push(route.request().method())
-    return route.fulfill({ json: { ready: true, busy: true } })
+  page.on('request', req => {
+    if (new URL(req.url()).pathname.startsWith('/api/')) requests.push(req.method())
   })
   await page.goto('/')
   await page.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
@@ -450,35 +416,24 @@ test('test_audio_studio_when_long_wav_or_busy_then_avoids_upload_on_mobile', asy
   await page.screenshot({ path: testInfo.outputPath('busy-mobile.png') })
 })
 
-test('test_audio_studio_when_tab_replaced_then_resumes_accepted_job_without_reupload', async ({ page, context }) => {
-  // Arrange
-  const result = buildAudioScoreFixture()
-  delete result.referenceAudio
-  const job = { id: 'resume', title: result.title, stage: 'separate-piano', status: 'running' }
-  let done = false
-  let submissions = 0
-  await context.route('**/api/ready', route => route.fulfill({ json: { ready: true, busy: false } }))
-  await context.route('**/api/audio-scores', route => {
-    submissions++
-    return route.fulfill({ status: 202, json: job })
-  })
-  await context.route('**/api/audio-scores/resume', route => route.fulfill({
-    json: done ? { ...job, status: 'succeeded', result } : job,
-  }))
+test('test_audio_studio_when_tab_replaced_then_resumes_accepted_job_without_reupload', async ({ page, context, api }) => {
+  test.setTimeout(90_000)
+  api.inference('bs-roformer-infer', 'hold')
   await page.goto('/')
   await page.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
   await page.getByLabel('Audio file', { exact: true }).setInputFiles({
     name: 'resume.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(2),
   })
   await page.getByRole('button', { name: 'Transcribe', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Separating piano')
+  await expect(page.getByRole('status')).toContainText('Separating piano', { timeout: 20_000 })
   // Act
   await page.close()
-  done = true
   const next = await context.newPage()
   await next.goto('/')
   // Assert
-  await expect(next.locator('.score-title h2')).toHaveText(result.title)
-  expect(submissions).toBe(1)
+  await expect(next.getByRole('status')).toContainText('Separating piano', { timeout: 20_000 })
+  api.inference('bs-roformer-infer', 'release')
+  await expect(next.locator('.score-title h2')).toHaveText('resume', { timeout: 60_000 })
+  expect(api.jobs).toHaveLength(1)
   expect(await next.evaluate(() => localStorage.getItem('audio-score-job'))).toBeNull()
 })

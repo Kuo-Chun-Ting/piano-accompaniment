@@ -12,6 +12,7 @@ env:
   IMAGE: ghcr.io/kuo-chun-ting/piano-accompaniment:${{ github.sha }}
   RESOURCE_GROUP: DefaultResourceGroup-EA
   CONTAINER_APP: piano-accompaniment
+  CONTAINER_APP_ORIGIN: https://piano-accompaniment.yellowisland-a6709afb.eastasia.azurecontainerapps.io
 
 jobs:
   test:
@@ -25,6 +26,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx nuxt prepare
+      - run: npm run typecheck
       - run: npm test
 
   publish:
@@ -52,15 +54,23 @@ jobs:
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha
           cache-to: type=gha,mode=min
-      # E2E runs on this exact image, then the same image is pushed. It skips model
-      # download and stubs transcription, so it does not verify either of those.
-      - run: npm run test:e2e:image -- --image "$IMAGE"
+      - name: Build the static site and test it with the API image
+        env:
+          STATIC_API_ORIGIN: ${{ env.CONTAINER_APP_ORIGIN }}
+        run: npm run test:e2e -- --image "$IMAGE"
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - run: docker push "$IMAGE"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: static-site
+          path: .output/static/public
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
 
   deploy:
     needs: publish
@@ -104,25 +114,26 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - uses: actions/checkout@v4
-        if: steps.target.outputs.deploy == 'true'
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        if: steps.target.outputs.deploy == 'true'
-        with:
-          node-version: 24
-          cache: npm
-      - name: Build and test the static site before updating either service
+      - name: Verify the tested API origin before updating either service
         if: steps.target.outputs.deploy == 'true'
         run: |
+          : "${CONTAINER_APP_ORIGIN:?Set CONTAINER_APP_ORIGIN in .github/workflows/deploy.yml and rebuild}"
           fqdn=$(az containerapp show --resource-group "$RESOURCE_GROUP" --name "$CONTAINER_APP" \
             --query properties.configuration.ingress.fqdn --output tsv)
           : "${fqdn:?Container App has no ingress hostname}"
-          npm ci
-          npx nuxt prepare
-          npx playwright install --with-deps chromium
-          STATIC_API_ORIGIN="https://$fqdn" bash scripts/test-e2e-static.sh
+          if [[ "${CONTAINER_APP_ORIGIN%/}" != "https://$fqdn" ]]; then
+            echo "::error::Update CONTAINER_APP_ORIGIN in .github/workflows/deploy.yml to https://$fqdn and rebuild."
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@v8
+        if: steps.target.outputs.deploy == 'true'
+        with:
+          name: static-site
+          path: static-site
+      - name: Check the downloaded static site
+        if: steps.target.outputs.deploy == 'true'
+        run: test -s static-site/index.html
 
       - name: Update Azure Container App and verify the ready revision
         if: steps.target.outputs.deploy == 'true'
@@ -189,7 +200,7 @@ jobs:
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
           action: upload
-          app_location: .output/static/public
+          app_location: static-site
           skip_app_build: true
           skip_api_build: true
           output_location: ''

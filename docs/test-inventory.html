@@ -24,7 +24,8 @@
 </head>
 <body>
   <h1>Test Inventory</h1>
-  <p>音訊工作區、歌詞、閱讀模式、譜面編輯、間距、PDF 與 JSON 的 E2E 共用 <code>tests/fixtures/audio/piano.flac</code> 模擬轉譜後的鋼琴音軌。</p>
+  <p>本機與 CI 用 <code>npm run test:e2e</code> 從靜態站（3500）執行 <code>tests/e2e</code> 和 <code>tests/static</code>。<code>tests/fixtures/site.ts</code> 檢查 API 來源並轉送至本機容器（3400）。核心轉譜流程只替換四個 AI 推論工具。</p>
+  <p>歌詞、閱讀模式、譜面編輯、間距、PDF 與 JSON 的 E2E 共用 <code>tests/fixtures/audio/piano.flac</code> 模擬轉譜後的鋼琴音軌。</p>
   <p>書架、匯入匯出、編輯、閱讀模式、歌詞與間距測試用 <code>tests/e2e/restoreJob.ts</code> 設定同站的待取回工作。重新整理後只用書籤開啟已存的譜。</p>
   <table>
     <thead>
@@ -53,7 +54,7 @@
       </tr>
       <tr>
         <td class="type">E2E</td><td class="file"><code>tests/e2e/score-examples.spec.ts</code></td>
-        <td class="scope">空書架和 New Score 的範例流程。開發版、正式 image 與靜態站共用。</td><td class="count">2</td>
+        <td class="scope">空書架和 New Score 的範例流程。</td><td class="count">2</td>
         <td class="function"><code>test_scoreExamples_when_opened_from_home_and_shelf_then_play_locally_and_keep_one_edited_copy</code><br><code>test_scoreExamples_when_score_unavailable_then_retries_without_upload_and_restores_after_deletion</code></td>
         <td class="io">三份實際範例、移除試聽、改名後重開、樂譜下載失敗與刪除後重選。</td><td class="io">展開時入口不移動，選取才下載錄音。可試聽、開譜與播放分離的鋼琴。重開保留使用者副本，失敗可重試，刪除後可重建。全程無轉譜 API 呼叫或工作編號。</td>
       </tr>
@@ -1382,7 +1383,7 @@
       </tr>
       <tr>
         <td class="type">E2E</td><td class="file"><code>tests/e2e/audio-studio.spec.ts</code></td>
-        <td class="scope">選檔／鍵盤／拖放／清除；本機試聽不 POST、不自動播放；長檔名不溢出；轉譜中真實滑鼠按住拖曳 1.2 秒，前後跳轉與暫停仍可用。模型 API stub，真實 VexFlow 與 HTMLAudioElement。<code>test_audio_studio_when_phases_advance_then_updates_segments_without_moving_preview</code> 驗證階段依輪詢更新、試聽位置及面板尺寸不變，進度與取消在同一面板內。<code>test_audio_studio_when_viewport_changes_then_keeps_import_and_result_controls_readable</code> 驗證首頁按鈕置中、時間位於進度條下方、PDF 位於 New Upload 導覽列下方，與播放控制共用樂譜工具列、桌面 Player 同列、樂譜從固定工具列下方捲過，以及 390px／320px 水平捲動不移走控制。失敗重試測項另驗證重新整理後能重選檔案恢復試聽；擷取選檔、處理、失敗、恢復與結果畫面。選檔後上傳區音符與標頭 icon 同色，試聽 Play 與移除按鈕同為次要樣式，只有 Transcribe 使用強調色，滑過時為 #0066cc。</td><td class="count">7</td>
+        <td class="scope">選檔／鍵盤／拖放／清除；本機試聽不 POST、不自動播放；長檔名不溢出；轉譜中真實滑鼠按住拖曳 1.2 秒，前後跳轉與暫停仍可用。上傳、播放、重試與取消走真實後端。<code>test_audio_studio_when_phases_advance_then_updates_segments_without_moving_preview</code> 以固定階段回應驗證輪詢更新、試聽位置及面板尺寸不變，進度與取消在同一面板內。<code>test_audio_studio_when_viewport_changes_then_keeps_import_and_result_controls_readable</code> 驗證首頁按鈕置中、時間位於進度條下方、匯出選單與返回按鈕同列、桌面 Player 同列、樂譜從固定工具列下方捲過，以及 390px／320px 水平捲動不移走控制。失敗重試測項另驗證重新整理後能重選檔案恢復試聽；擷取選檔、處理、失敗、恢復與結果畫面。選檔後上傳區音符與標頭 icon 同色，試聽 Play 與移除按鈕同為次要樣式，只有 Transcribe 使用強調色，滑過時為 #0066cc。</td><td class="count">7</td>
         <td class="function"><code>test_audio_studio_when_file_selected_then_previews_locally_and_clears_without_upload</code><br><code>test_audio_studio_when_phases_advance_then_updates_segments_without_moving_preview</code><br><code>test_audio_studio_when_uploaded_then_renders_restores_and_seeks_native_reference_audio</code><br><code>test_audio_studio_when_transcription_fails_then_can_retry_and_cancel</code><br><code>test_audio_studio_when_dragging_during_transcription_then_keeps_preview_interactive</code><br><code>test_audio_studio_when_viewport_changes_then_keeps_import_and_result_controls_readable</code><br><code>test_audio_studio_when_file_selected_then_brand_icon_matches_toolbar_and_only_transcribe_is_accented</code></td>
         <td class="io">本機 WAV、上傳、工作輪詢、瀏覽器存好後刪除伺服器工作再重新整理、原曲前後跳轉、失敗重試與取消、390px 窄螢幕。</td><td class="io">從瀏覽器重開樂譜，原曲用本機 FLAC 播放與跳轉；Scores 回到書架，New Score 先開啟上傳視窗，再選擇自己的檔案或範例，Close 回到書架；blob 試聽／seek；清除停止播放並恢復入口；正確轉譜結果與雙模式 Player；共用播放控制保留 Score 停止與原曲跳轉；Tempo 不遮住時間。匯出選單與 Scores 同列，在窄螢幕也能操作。</td>
       </tr>
@@ -1567,13 +1568,13 @@
         <td class="type">E2E</td><td class="file"><code>tests/e2e/audio-studio.spec.ts</code></td>
         <td class="scope">手機限制與關閉分頁後重新開啟</td><td class="count">2</td>
         <td class="function"><code>test_audio_studio_when_long_wav_or_busy_then_avoids_upload_on_mobile</code><br><code>test_audio_studio_when_tab_replaced_then_resumes_accepted_job_without_reupload</code></td>
-        <td class="io">320px 寬畫面選取 61 秒與 60 秒的 WAV，服務忙碌。另一筆轉譜開始後關閉原分頁。</td><td class="io">超時不連線，忙碌不送檔，提示完整顯示。新分頁取回結果，只上傳一次。</td>
+        <td class="io">320px 寬畫面選取 61 秒與 60 秒的 WAV，由另一筆工作佔用本機後端。另一筆轉譜開始後關閉原分頁。</td><td class="io">超時不連線，忙碌不送檔，提示完整顯示。新分頁接回原工作並取回結果，只上傳一次。</td>
       </tr>
       <tr>
         <td class="type">E2E</td><td class="file"><code>tests/static/separation.spec.ts</code></td>
         <td class="scope">跨來源上傳衝突</td><td class="count">1</td>
         <td class="function"><code>test_staticSite_when_other_user_takes_slot_after_ready_then_keeps_file_and_retries_without_exposing_other_job</code></td>
-        <td class="io">就緒後上傳收到 409，稍後用原檔重試。</td><td class="io">顯示一次只能處理一首，隱藏其他人的檔名。再次按下轉譜後才重送。</td>
+        <td class="io">模擬就緒後上傳收到 409，稍後用原檔重試。</td><td class="io">顯示一次只能處理一首，隱藏其他人的檔名。再次按下轉譜後才重送。</td>
       </tr>
       <tr>
         <td class="type">Unit</td><td class="file"><code>tests/unit/ui/apiOrigin.test.ts</code></td>
@@ -1603,7 +1604,7 @@
         <td class="type">E2E</td><td class="file"><code>tests/static/separation.spec.ts</code></td>
         <td class="scope">靜態站跨來源轉譜和書架搬移</td><td class="count">1</td>
         <td class="function"><code>test_staticSite_when_transcribed_then_reopens_and_transfers_library_without_api</code></td>
-        <td class="io">在不同來源模擬就緒、上傳、工作完成與 FLAC 下載，存好後阻斷 API。</td><td class="io">所有請求送到指定後端，存好才清理。重開書籤、搬移書架與播放原曲不需要後端。</td>
+        <td class="io">上傳 4 秒 WAV 至本機正式容器，以後端產生的工作編號查詢、下載 FLAC 和刪除工作。</td><td class="io">前端使用指定的 API 來源，收到本機容器就緒且未忙碌的回應後才上傳，存好後刪除工作，確認後端查詢回傳 404，再阻斷 API。核對匯出的 FLAC 檔頭與下載長度。重開書籤、搬移書架與播放原曲不需要後端。</td>
       </tr>
     </tbody>
   </table>

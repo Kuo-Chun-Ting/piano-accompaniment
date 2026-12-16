@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { expect, test } from '@playwright/test'
+import { expect, test } from '../fixtures/site'
 import type { ScoreEvent } from '../../shared/arrangement/types'
 
 const suppliedViewerPath = process.env.AUDIO_SCORE_VIEWER_PATH
