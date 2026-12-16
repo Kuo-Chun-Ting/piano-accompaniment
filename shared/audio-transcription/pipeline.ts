@@ -22,7 +22,6 @@ export type AudioScorePaths = {
   pianoAudio: string
   score: string
   report: string
-  viewer: string
 }
 
 export type PipelineCommand = {
@@ -70,24 +69,6 @@ export function resolveAudioScorePaths(outputDirectory: string): AudioScorePaths
     pianoAudio: join(outputDirectory, PIANO_AUDIO_FILE),
     score: join(outputDirectory, 'score.json'),
     report: join(outputDirectory, 'report.json'),
-    viewer: join(outputDirectory, 'index.html'),
-  }
-}
-
-export function buildViewerCommand(
-  paths: AudioScorePaths,
-  enabled: boolean,
-): PipelineCommand | null {
-  if (!enabled) return null
-
-  return {
-    stage: 'build-viewer',
-    executable: 'npm',
-    args: ['run', 'audio:score:viewer'],
-    environment: {
-      AUDIO_SCORE_DATA: paths.score,
-      AUDIO_SCORE_VIEWER_OUT: paths.outputDirectory,
-    },
   }
 }
 

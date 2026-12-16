@@ -7,11 +7,11 @@ import {
 import { createExampleId, type ScoreExample } from '~/shared/score-library/scoreExamples'
 import { exportScoreFile, exportLibraryFile, importScoreFile, type ExportScore, type ScoreWithAudio } from '~/shared/score-library/scoreFile'
 import { writeScoreIdToUrl } from '~/shared/ui/scoreUrl'
-import type { ViewerScoreData } from '~/tools/audio-score-viewer/viewerData'
+import type { ScoreData } from '~/shared/schemas/scoreData'
 
 /** `data` is what the score page shows: the source with saved edits and local audio applied. */
-export type OpenedScore = OpenedScoreDocument & { data: ViewerScoreData }
-type SucceededJob = AudioScoreJob & { result: ViewerScoreData }
+export type OpenedScore = OpenedScoreDocument & { data: ScoreData }
+type SucceededJob = AudioScoreJob & { result: ScoreData }
 
 const CONFLICT_MESSAGE = 'Score changed in another tab. Reload to see the saved version.'
 
@@ -90,7 +90,7 @@ export function useScoreLibrary() {
     void deleteServerJob(job.id)
   }
 
-  async function downloadAudio(data: ViewerScoreData): Promise<Blob | undefined> {
+  async function downloadAudio(data: ScoreData): Promise<Blob | undefined> {
     if (!data.referenceAudio) return undefined
     return await $fetch<Blob>(apiUrl(data.referenceAudio.src), { responseType: 'blob' })
   }
@@ -242,7 +242,7 @@ export function useScoreLibrary() {
   }
 }
 
-async function refreshThumbnail(id: string, data: ViewerScoreData): Promise<boolean> {
+async function refreshThumbnail(id: string, data: ScoreData): Promise<boolean> {
   // Drawing needs the browser; the guard also keeps the renderer out of the server bundle.
   if (import.meta.server) return false
   try {

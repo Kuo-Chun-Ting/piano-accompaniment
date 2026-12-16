@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ScoreMeasureSchema, ViewerScoreDataSchema, type ViewerScoreData } from '../../tools/audio-score-viewer/viewerData'
+import { ScoreMeasureSchema, ScoreDataSchema, type ScoreData } from '../schemas/scoreData'
 import { MAX_PLAYBACK_BPM, MIN_PLAYBACK_BPM } from '../audio/playbackTempo'
 import { PIANO_AUDIO_FILE, PIANO_AUDIO_TYPE, type ReferenceAudio } from '../audio/referenceAudio'
 import { parseChord } from '../score-editing/markings'
@@ -21,7 +21,7 @@ export type ScoreWithAudio = OpenedScoreDocument & { audio: Blob | null }
 type ScoreEntry = { id: string, title: string }
 type DecodeDuration = (bytes: ArrayBuffer) => Promise<number>
 
-const notation = ViewerScoreDataSchema.shape.version.shape
+const notation = ScoreDataSchema.shape.version.shape
 const measure = ScoreMeasureSchema.shape
 const editedBar = z.strictObject({
   staves: measure.staves,
@@ -38,10 +38,10 @@ const savedEdits = z.strictObject({
 })
 const scoreFile = z.strictObject({
   schemaVersion: z.literal(FILE_VERSION),
-  title: ViewerScoreDataSchema.shape.title,
-  source: ViewerScoreDataSchema,
+  title: ScoreDataSchema.shape.title,
+  source: ScoreDataSchema,
   edits: savedEdits,
-  draft: savedEdits.extend({ title: ViewerScoreDataSchema.shape.title.optional() }).nullable(),
+  draft: savedEdits.extend({ title: ScoreDataSchema.shape.title.optional() }).nullable(),
   view: z.strictObject({ transposeOffset: z.number().int().min(-12).max(12) }),
 })
 
@@ -154,7 +154,7 @@ function validateScore(value: unknown): z.infer<typeof scoreFile> {
   return parsed.data
 }
 
-function validateEdits(base: ViewerScoreData, edits: ScoreEdits, ids: Set<string>): ViewerScoreData {
+function validateEdits(base: ScoreData, edits: ScoreEdits, ids: Set<string>): ScoreData {
   const count = base.version.measures.length
   if ((edits.lyrics && edits.lyrics.length !== count) ||
       Object.keys(edits.bars ?? {}).some(index => Number(index) >= count) ||
@@ -164,7 +164,7 @@ function validateEdits(base: ViewerScoreData, edits: ScoreEdits, ids: Set<string
   return updated
 }
 
-function validateTimeline({ version }: ViewerScoreData): void {
+function validateTimeline({ version }: ScoreData): void {
   const length = version.measures.length * 4
   if (version.measures.some((bar, i) => bar.index !== i + 1 || bar.staves[0]?.id === bar.staves[1]?.id) ||
       (version.playbackStartBeat ?? 0) >= length ||

@@ -1,4 +1,4 @@
-import type { ViewerScoreData } from '../../tools/audio-score-viewer/viewerData'
+import type { ScoreData } from '../schemas/scoreData'
 
 export const MAX_AUDIO_UPLOAD_BYTES = 25_000_000
 export const MAX_AUDIO_SECONDS = 60
@@ -11,7 +11,7 @@ export interface AudioScoreJob {
   status: 'uploading' | 'running' | 'succeeded' | 'failed' | 'cancelled'
   stage: string
   error?: string
-  result?: ViewerScoreData
+  result?: ScoreData
 }
 
 export const AUDIO_SCORE_PHASES = [
@@ -32,7 +32,6 @@ const STAGE_PHASES: Record<string, number> = {
   'transcribe-lyrics': 3,
   'encode-piano': 4,
   'build-score': 4,
-  'build-viewer': 4,
 }
 
 export function audioScorePhase(stage: string): number {

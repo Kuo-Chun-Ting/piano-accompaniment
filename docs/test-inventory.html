@@ -119,6 +119,7 @@
       <summary>測試環境與計數方式</summary>
       <p>每個標題對應一個測試函式。使用多組參數時，標題旁會標示案例數。各層級和範圍都按案例計數。</p>
       <p>本機與 CI 用 <code>npm run test:e2e</code> 從靜態站（3500）執行 <code>tests/e2e</code> 和 <code>tests/static</code>。<code>tests/fixtures/site.ts</code> 檢查 API 來源並轉送至本機容器（3400）。核心轉譜流程只替換四個 AI 推論工具。</p>
+      <p>日常 E2E 跑 8 項。另有 2 項本機樂譜測試，只在執行 <code>npm run audio:score:verify</code> 時載入《安靜》和《楓》。</p>
       <p>歌詞、閱讀、編輯、PDF 與單曲匯入匯出測試用 <code>tests/e2e/restoreJob.ts</code> 載入固定樂譜和鋼琴音軌。重新整理後從瀏覽器讀取已存的譜。</p>
       <p>樂譜儲存測試涵蓋記憶體和 IndexedDB（fake-indexeddb）。書架與上傳視窗的元件測試使用記憶體儲存，模擬縮圖繪製。</p>
     </details>
@@ -207,13 +208,21 @@
           </dl>
         </article>
       </section>
-      <section class="scope" data-name="獨立 HTML 樂譜" data-file="tests/e2e/audio-score-viewer.spec.ts">
-        <article data-test="generated audio score renders and plays with existing controls">
-          <h2>譜面排版與兩種音源的播放控制</h2>
+      <section class="scope" data-name="本機轉譜驗證" data-file="tests/e2e/generated-scores.spec.ts">
+        <article data-test="test_generatedScore_when_opening_安靜_then_renders_plays_and_seeks_original_piano">
+          <h2>在最新版網站播放《安靜》並跳轉</h2>
           <dl>
-            <dt>Arrange</dt><dd>使用測試產生或指定的獨立 HTML 樂譜。瀏覽器模擬音訊播放。</dd>
-            <dt>Act</dt><dd>開啟樂譜，調到 96 BPM，依序播放 Score 和 Original Piano。點譜面和進度條跳轉，並測試停止播放。</dd>
-            <dt>Assert</dt><dd>音符不碰小節線，五線譜、踏板線和歌詞互不重疊。兩種音源共用一組控制項。停止後進度歸零，切到原曲後跳轉會更新播放時間，變速時保留音高設定。</dd>
+            <dt>Arrange</dt><dd>使用《安靜》的 score.json 和 piano.flac。Score 使用本機測試音色，Original Piano 使用實際分離的鋼琴音軌。</dd>
+            <dt>Act</dt><dd>播放樂譜，點第二行跳轉。切換到 Original Piano，將進度拉到一半。</dd>
+            <dt>Assert</dt><dd>所有小節都畫出來，音符、踏板和歌詞間距足夠。點譜後第二行的進度更新，切換音源後從指定位置繼續播放。</dd>
+          </dl>
+        </article>
+        <article data-test="test_generatedScore_when_opening_楓_then_renders_plays_and_seeks_original_piano">
+          <h2>在最新版網站播放《楓》並跳轉</h2>
+          <dl>
+            <dt>Arrange</dt><dd>使用《楓》的 score.json 和 piano.flac。Score 使用本機測試音色，Original Piano 使用實際分離的鋼琴音軌。</dd>
+            <dt>Act</dt><dd>播放樂譜，點第二行跳轉。切換到 Original Piano，將進度拉到一半。</dd>
+            <dt>Assert</dt><dd>所有小節都畫出來，音符、踏板和歌詞間距足夠。點譜後第二行的進度更新，切換音源後從指定位置繼續播放。</dd>
           </dl>
         </article>
       </section>
@@ -254,20 +263,20 @@
         </article>
       </section>
       <section class="scope" data-name="轉譜執行程序" data-file="tests/unit/server/audioScoreWorker.test.ts">
-        <article data-test="test_buildAudioScoreWorkerCommand_when_development_then_runs_source_without_viewer">
+        <article data-test="test_buildAudioScoreWorkerCommand_when_development_then_runs_source_for_upload">
           <h2>開發環境啟動命令</h2>
           <dl>
             <dt>Arrange</dt><dd>服務在開發環境執行。</dd>
             <dt>Act</dt><dd>建立轉譜命令。</dd>
-            <dt>Assert</dt><dd>執行原始碼，不建立獨立檢視器。</dd>
+            <dt>Assert</dt><dd>用 tsx 執行原始碼，帶入 <code>--upload</code>。</dd>
           </dl>
         </article>
-        <article data-test="test_buildAudioScoreWorkerCommand_when_production_then_runs_bundled_pipeline_without_viewer">
+        <article data-test="test_buildAudioScoreWorkerCommand_when_production_then_runs_bundled_pipeline_for_upload">
           <h2>正式環境啟動命令</h2>
           <dl>
             <dt>Arrange</dt><dd>服務在正式環境執行。</dd>
             <dt>Act</dt><dd>建立轉譜命令。</dd>
-            <dt>Assert</dt><dd>執行建置好的程式，不建立獨立檢視器。</dd>
+            <dt>Assert</dt><dd>執行建置好的程式，帶入 <code>--upload</code>。</dd>
           </dl>
         </article>
         <article data-test="test_audioScoreWorker_when_cli_succeeds_then_reports_chunked_stages_and_keeps_log">
@@ -494,7 +503,7 @@
             <dt>Assert</dt><dd>提供重選入口，選檔後不自動提交。</dd>
           </dl>
         </article>
-        <article data-count="10" data-test="test_AudioScoreWorkspace_when_stage_is_%s_then_shows_current_phase">
+        <article data-count="9" data-test="test_AudioScoreWorkspace_when_stage_is_%s_then_shows_current_phase">
           <h2>五階段進度顯示</h2>
           <dl>
             <dt>Arrange</dt><dd>後端會回報不同處理階段，包含 encode-piano。</dd>
@@ -1876,22 +1885,6 @@
             <dt>Assert</dt><dd>八階段命令保留獨立參數。辨識沿用 WAV，最後用 FFmpeg 輸出 16 位元 FLAC。從鋼琴音軌匯出全部 88 鍵的能量（MIDI 21–108），沿用內部的 Whisper、CA、Hugging Face 與 Torch 路徑。</dd>
           </dl>
         </article>
-        <article data-test="test_buildViewerCommand_when_viewer_is_enabled_then_returns_vite_command">
-          <h2>產生獨立預覽頁</h2>
-          <dl>
-            <dt>Arrange</dt><dd>已啟用獨立預覽頁。</dd>
-            <dt>Act</dt><dd>建立轉譜命令。</dd>
-            <dt>Assert</dt><dd>建立 Vite viewer 命令並傳入 score 與輸出路徑。</dd>
-          </dl>
-        </article>
-        <article data-test="test_buildViewerCommand_when_viewer_is_disabled_then_returns_null">
-          <h2>網站轉譜略過預覽頁</h2>
-          <dl>
-            <dt>Arrange</dt><dd>網站工作不需要獨立預覽頁。</dd>
-            <dt>Act</dt><dd>建立轉譜命令。</dd>
-            <dt>Assert</dt><dd>不建立 viewer 命令。</dd>
-          </dl>
-        </article>
         <article data-test="test_buildAudioScorePipeline_when_web_upload_then_limits_decoding_without_trimming_to_60_seconds">
           <h2>網站與本機的解碼時長限制</h2>
           <dl>
@@ -1923,15 +1916,7 @@
           <dl>
             <dt>Arrange</dt><dd>唯一參數是含空白的 WAV 相對路徑。</dd>
             <dt>Act</dt><dd>解析命令列參數。</dd>
-            <dt>Assert</dt><dd>只推導內部工作目錄、runtime 與檔名標題，不建立根目錄 HTML 副本。</dd>
-          </dl>
-        </article>
-        <article data-test="test_parseAudioScoreArgs_when_skip_viewer_is_requested_then_disables_viewer_build">
-          <h2>略過預覽頁的參數</h2>
-          <dl>
-            <dt>Arrange</dt><dd>命令列包含 <code>--skip-viewer</code>。</dd>
-            <dt>Act</dt><dd>解析轉譜輸出設定。</dd>
-            <dt>Assert</dt><dd>只產生網站需要的 score 與音訊產物。</dd>
+            <dt>Assert</dt><dd>正確推導工作目錄、執行環境與曲名。</dd>
           </dl>
         </article>
         <article data-test="test_parseAudioScoreArgs_when_runtime_environment_is_set_then_uses_that_directory">
@@ -1969,9 +1954,9 @@
         <article data-test="test_parseAudioScoreArgs_when_upload_then_only_web_worker_enforces_limits">
           <h2>只有網站上傳套用時長限制</h2>
           <dl>
-            <dt>Arrange</dt><dd>命令列分別使用 --upload 和 --skip-viewer。</dd>
-            <dt>Act</dt><dd>比較兩組參數的時長限制。</dd>
-            <dt>Assert</dt><dd>只有網站上傳套用時長限制。</dd>
+            <dt>Arrange</dt><dd>WAV 路徑後加上 <code>--upload</code>。</dd>
+            <dt>Act</dt><dd>解析命令列參數。</dd>
+            <dt>Assert</dt><dd>啟用網站上傳模式。</dd>
           </dl>
         </article>
       </section>
@@ -2834,7 +2819,7 @@
         </article>
       </section>
       <section class="scope" data-name="轉譜提示" data-file="tests/unit/audio-transcription/scoreReview.test.ts">
-        <article data-test="test_reviewTranscription_when_rapid_repeat_lacks_evidence_then_survives_viewer_validation_once">
+        <article data-test="test_reviewTranscription_when_rapid_repeat_lacks_evidence_then_survives_score_validation_once">
           <h2>快速重彈的提示去重</h2>
           <dl>
             <dt>Arrange</dt><dd>快速重彈缺少起音證據。</dd>
@@ -3571,32 +3556,32 @@
           </dl>
         </article>
       </section>
-      <section class="scope" data-name="檢視器資料" data-file="tests/unit/audio-transcription/viewerData.test.ts">
-        <article data-test="test_parseViewerData_when_payload_is_valid_then_returns_typed_score">
+      <section class="scope" data-name="樂譜資料驗證" data-file="tests/unit/audio-transcription/scoreData.test.ts">
+        <article data-test="test_parseScoreData_when_payload_is_valid_then_returns_typed_score">
           <h2>讀取合法譜面</h2>
           <dl>
-            <dt>Arrange</dt><dd>樂譜資料符合檢視器格式。</dd>
+            <dt>Arrange</dt><dd>樂譜資料符合格式。</dd>
             <dt>Act</dt><dd>解析樂譜資料。</dd>
             <dt>Assert</dt><dd>回傳型別化資料。</dd>
           </dl>
         </article>
-        <article data-test="test_parseViewerData_when_tempo_is_invalid_then_throws_clear_error">
+        <article data-test="test_parseScoreData_when_tempo_is_invalid_then_throws_clear_error">
           <h2>拒絕零速度</h2>
           <dl>
             <dt>Arrange</dt><dd>樂譜速度為 0 BPM。</dd>
             <dt>Act</dt><dd>解析樂譜資料。</dd>
-            <dt>Assert</dt><dd>拋出 viewer score data invalid。</dd>
+            <dt>Assert</dt><dd>回報樂譜資料格式錯誤。</dd>
           </dl>
         </article>
-        <article data-test="test_parseViewerData_when_measure_is_missing_staff_then_throws_clear_error">
+        <article data-test="test_parseScoreData_when_measure_is_missing_staff_then_throws_clear_error">
           <h2>檢查低音譜表</h2>
           <dl>
             <dt>Arrange</dt><dd>一個小節缺少低音譜表。</dd>
             <dt>Act</dt><dd>解析樂譜資料。</dd>
-            <dt>Assert</dt><dd>拋出 viewer score data invalid。</dd>
+            <dt>Assert</dt><dd>回報樂譜資料格式錯誤。</dd>
           </dl>
         </article>
-        <article data-test="test_parseViewerData_when_score_contains_pedal_intervals_then_preserves_them">
+        <article data-test="test_parseScoreData_when_score_contains_pedal_intervals_then_preserves_them">
           <h2>讀取踏板區間</h2>
           <dl>
             <dt>Arrange</dt><dd>踏板區間的起訖拍點有效。</dd>
@@ -3604,7 +3589,7 @@
             <dt>Assert</dt><dd>完整保留踏板區間。</dd>
           </dl>
         </article>
-        <article data-test="test_parseViewerData_when_score_contains_key_signature_then_preserves_it">
+        <article data-test="test_parseScoreData_when_score_contains_key_signature_then_preserves_it">
           <h2>讀取降 B 大調</h2>
           <dl>
             <dt>Arrange</dt><dd>樂譜使用降 B 大調。</dd>
@@ -3612,7 +3597,7 @@
             <dt>Assert</dt><dd>調號仍為降 B 大調。</dd>
           </dl>
         </article>
-        <article data-test="test_parseViewerData_when_score_contains_dotted_duration_then_preserves_it">
+        <article data-test="test_parseScoreData_when_score_contains_dotted_duration_then_preserves_it">
           <h2>讀取附點二分音符</h2>
           <dl>
             <dt>Arrange</dt><dd>樂譜含一個三拍的附點二分音符。</dd>
@@ -3620,7 +3605,7 @@
             <dt>Assert</dt><dd>保留附點與三拍時值。</dd>
           </dl>
         </article>
-        <article data-test="test_parseViewerData_when_score_contains_sixteenth_notes_then_preserves_complete_measure">
+        <article data-test="test_parseScoreData_when_score_contains_sixteenth_notes_then_preserves_complete_measure">
           <h2>完整一小節的十六分音符</h2>
           <dl>
             <dt>Arrange</dt><dd>一小節有十六個十六分音符。</dd>
@@ -3628,7 +3613,7 @@
             <dt>Assert</dt><dd>十六個音符都保留。</dd>
           </dl>
         </article>
-        <article data-test="test_parseViewerData_when_score_contains_spacer_then_preserves_it">
+        <article data-test="test_parseScoreData_when_score_contains_spacer_then_preserves_it">
           <h2>不可見的補拍間隔</h2>
           <dl>
             <dt>Arrange</dt><dd>樂譜含不可見的補拍間隔。</dd>
@@ -3636,64 +3621,12 @@
             <dt>Assert</dt><dd>保留 spacer 標記。</dd>
           </dl>
         </article>
-        <article data-test="test_parseViewerData_when_reference_audio_is_provided_then_preserves_synchronization_timeline">
+        <article data-test="test_parseScoreData_when_reference_audio_is_provided_then_preserves_synchronization_timeline">
           <h2>讀取原曲與節拍同步資料</h2>
           <dl>
             <dt>Arrange</dt><dd>樂譜包含 piano.wav、第一強拍、原曲 BPM 與逐拍時間。</dd>
             <dt>Act</dt><dd>驗證並讀取樂譜。</dd>
             <dt>Assert</dt><dd>完整保留原曲鋼琴同步資料。</dd>
-          </dl>
-        </article>
-      </section>
-      <section class="scope" data-name="HTML 標題" data-file="tests/unit/audio-transcription/html.test.ts">
-        <article data-test="test_escapeHtmlText_when_title_contains_markup_then_escapes_text_content">
-          <h2>標題中的特殊字元</h2>
-          <dl>
-            <dt>Arrange</dt><dd>標題含 &amp; 與 HTML 標籤字元。</dd>
-            <dt>Act</dt><dd>產生獨立 HTML 樂譜。</dd>
-            <dt>Assert</dt><dd>特殊字元經過轉義，標題只顯示純文字。</dd>
-          </dl>
-        </article>
-      </section>
-      <section class="scope" data-name="樂譜預覽伺服器" data-file="tests/unit/audio-transcription/audioScoreServer.test.ts">
-        <article data-test="test_startAudioScoreServer_when_requesting_file_then_returns_complete_content">
-          <h2>載入 HTML 樂譜</h2>
-          <dl>
-            <dt>Arrange</dt><dd>伺服器有一份 HTML 樂譜。</dd>
-            <dt>Act</dt><dd>請求完整 HTML 檔案。</dd>
-            <dt>Assert</dt><dd>回傳 200、完整內容與 Range 支援標頭。</dd>
-          </dl>
-        </article>
-        <article data-test="test_startAudioScoreServer_when_requesting_byte_range_then_returns_partial_content">
-          <h2>分段讀取 FLAC</h2>
-          <dl>
-            <dt>Arrange</dt><dd>伺服器有一份 FLAC 音檔。</dd>
-            <dt>Act</dt><dd>請求指定的位元組區間。</dd>
-            <dt>Assert</dt><dd>回傳 206、audio/flac、Content-Range 與指定內容。</dd>
-          </dl>
-        </article>
-        <article data-count="4" data-test="test_startAudioScoreServer_when_range_is_%s_then_returns_%s">
-          <h2>不同位元組範圍的回應</h2>
-          <dl>
-            <dt>Arrange</dt><dd>請求範圍分別為省略終點、只取末段、超出範圍或起訖顛倒。</dd>
-            <dt>Act</dt><dd>送出帶有 Range 標頭的請求。</dd>
-            <dt>Assert</dt><dd>有效範圍回傳 206 和指定內容，無效範圍回傳 416。</dd>
-          </dl>
-        </article>
-        <article data-test="test_startAudioScoreServer_when_head_requested_then_returns_headers_without_body">
-          <h2>只讀取檔案標頭</h2>
-          <dl>
-            <dt>Arrange</dt><dd>伺服器已有可讀取的檔案。</dd>
-            <dt>Act</dt><dd>送出 HEAD 請求。</dd>
-            <dt>Assert</dt><dd>回傳正確的 Content-Length，不回傳檔案內容。</dd>
-          </dl>
-        </article>
-        <article data-test="test_startAudioScoreServer_when_empty_file_then_returns_empty_body_without_crashing">
-          <h2>空檔案的連線處理</h2>
-          <dl>
-            <dt>Arrange</dt><dd>伺服器有一個空檔案。</dd>
-            <dt>Act</dt><dd>請求該檔案。</dd>
-            <dt>Assert</dt><dd>200，沒有未處理錯誤或卡住的連線。</dd>
           </dl>
         </article>
       </section>

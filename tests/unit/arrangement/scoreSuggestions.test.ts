@@ -5,7 +5,7 @@ import { applyNotation, mergeEdits } from '../../../shared/score-library/scoreDo
 import { resolveEdits, mergeRepeat } from '../../../shared/score-editing/suggestions'
 import { editNote, noteSpans } from '../../../shared/score-editing/notes'
 import { buildPlaybackSchedule } from '../../../shared/audio/playbackSchedule'
-import { parseViewerData } from '../../../tools/audio-score-viewer/viewerData'
+import { parseScoreData } from '../../../shared/schemas/scoreData'
 import type { ScoreVersion } from '../../../shared/arrangement/types'
 
 function score(): ScoreVersion {
@@ -17,7 +17,7 @@ function score(): ScoreVersion {
     { kind: 'repeat', at: 4, id: 'b', staff: 'treble', pitch: 'C4' },
     { kind: 'pedal', at: 4, start: 3.96, end: 6, chord: 'F', id: 'c' },
   ]
-  return parseViewerData(data).version
+  return parseScoreData(data).version
 }
 
 test('test_transposeVersion_when_score_has_suggestions_then_moves_candidates_and_chords_but_keeps_identity', () => {

@@ -5,7 +5,7 @@ import { PIANO_AUDIO_FILE, PIANO_AUDIO_TYPE } from '../shared/audio/referenceAud
 import { createScoreDocument } from '../shared/score-library/scoreDocument'
 import { scoreExamples, type ScoreExample } from '../shared/score-library/scoreExamples'
 import { exportScoreFile } from '../shared/score-library/scoreFile'
-import { parseViewerData } from '../tools/audio-score-viewer/viewerData'
+import { parseScoreData } from '../shared/schemas/scoreData'
 import { runAudioScoreCli } from './audio-score'
 
 async function buildExample({ slug, title }: ScoreExample): Promise<void> {
@@ -16,7 +16,7 @@ async function buildExample({ slug, title }: ScoreExample): Promise<void> {
     await copyFile(`public/examples/${slug}.wav`, input)
     await runAudioScoreCli([input, '--upload'])
     const output = join(directory, '.audio-score', slug)
-    const source = parseViewerData(JSON.parse(await readFile(join(output, 'score.json'), 'utf8')))
+    const source = parseScoreData(JSON.parse(await readFile(join(output, 'score.json'), 'utf8')))
     const audio = new Blob([await readFile(join(output, PIANO_AUDIO_FILE))], { type: PIANO_AUDIO_TYPE })
     const document = createScoreDocument({ id: slug, title, now: new Date() })
     const file = await exportScoreFile({ document, source: { ...source, title }, audio })

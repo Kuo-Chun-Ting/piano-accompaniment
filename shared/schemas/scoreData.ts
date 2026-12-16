@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import type { ScoreVersion } from '../../shared/arrangement/types'
-import type { ReferenceAudio } from '../../shared/audio/referenceAudio'
+import type { ScoreVersion } from '../arrangement/types'
+import type { ReferenceAudio } from '../audio/referenceAudio'
 
 const pitch = z.string().regex(/^[A-G](?:#|b)?\d$/)
 const location = { id: z.string().min(1), at: z.number().nonnegative() }
@@ -113,7 +113,7 @@ const ReferenceAudioSchema = z.object({
   beatSeconds: z.array(z.number()).min(1),
 })
 
-export const ViewerScoreDataSchema = z.object({
+export const ScoreDataSchema = z.object({
   title: z.string().trim().min(1),
   tempo: z.number().int().positive().describe('Tempo in beats per minute.'),
   version: z.object({
@@ -127,17 +127,17 @@ export const ViewerScoreDataSchema = z.object({
   referenceAudio: ReferenceAudioSchema.optional().describe('Omit when transcribing music. Only full project files require embedded audio.'),
 })
 
-export type ViewerScoreData = {
+export type ScoreData = {
   title: string
   tempo: number
   version: ScoreVersion
   referenceAudio?: ReferenceAudio
 }
 
-export function parseViewerData(value: unknown): ViewerScoreData {
-  const result = ViewerScoreDataSchema.safeParse(value)
+export function parseScoreData(value: unknown): ScoreData {
+  const result = ScoreDataSchema.safeParse(value)
   if (!result.success) {
-    throw new Error(`Viewer score data is invalid: ${z.prettifyError(result.error)}`)
+    throw new Error(`Score data is invalid: ${z.prettifyError(result.error)}`)
   }
 
   return result.data

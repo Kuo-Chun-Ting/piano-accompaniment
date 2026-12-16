@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import type { AudioScoreJob } from '../../shared/audio-transcription/job'
-import type { ViewerScoreData } from '../../tools/audio-score-viewer/viewerData'
+import type { ScoreData } from '../../shared/schemas/scoreData'
 
-export function completedJob(id: string, result: ViewerScoreData, title = result.title): AudioScoreJob {
+export function completedJob(id: string, result: ScoreData, title = result.title): AudioScoreJob {
   return { id, title, status: 'succeeded', stage: 'build-score', result }
 }
 
@@ -11,7 +11,7 @@ export function readPianoFlac(): Buffer {
   return readFileSync('tests/fixtures/audio/piano.flac')
 }
 
-export function buildAudioScoreFixture(): ViewerScoreData {
+export function buildAudioScoreFixture(): ScoreData {
   return {
     title: 'Audio Fixture', tempo: 120,
     version: {

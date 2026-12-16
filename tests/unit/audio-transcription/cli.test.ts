@@ -32,21 +32,8 @@ describe('audioScoreCli', () => {
       modelsDirectory: '/runtime/audio-score/models',
       separationDevice: 'mps',
       title: 'My Song',
-      buildViewer: true,
       upload: false,
     })
-  })
-
-  test('test_parseAudioScoreArgs_when_skip_viewer_is_requested_then_disables_viewer_build', () => {
-    // Arrange
-    const args = ['recording.wav', '--skip-viewer']
-
-    // Act
-    const result = parseAudioScoreArgs(args, buildContext())
-
-    // Assert
-    expect(result.buildViewer).toBe(false)
-    expect(result.upload).toBeFalsy()
   })
 
   test('test_parseAudioScoreArgs_when_upload_then_only_web_worker_enforces_limits', () => {
@@ -54,7 +41,6 @@ describe('audioScoreCli', () => {
     const options = parseAudioScoreArgs(['recording.wav', '--upload'], buildContext())
     // Assert
     expect(options.upload).toBe(true)
-    expect(options.buildViewer).toBe(false)
   })
 
   test('test_parseAudioScoreArgs_when_runtime_environment_is_set_then_uses_that_directory', () => {

@@ -28,7 +28,7 @@ test('test_audioScoreWorker_when_cli_succeeds_then_reports_chunked_stages_and_ke
   await vi.waitFor(async () => expect(await readFile(join(input.directory, 'pipeline.log'), 'utf8')).toContain('Fixture diagnostic'))
 })
 
-test('test_buildAudioScoreWorkerCommand_when_development_then_runs_source_without_viewer', () => {
+test('test_buildAudioScoreWorkerCommand_when_development_then_runs_source_for_upload', () => {
   // Arrange
   const projectDirectory = '/project'
   const input = '/data/song.wav'
@@ -43,7 +43,7 @@ test('test_buildAudioScoreWorkerCommand_when_development_then_runs_source_withou
   })
 })
 
-test('test_buildAudioScoreWorkerCommand_when_production_then_runs_bundled_pipeline_without_viewer', () => {
+test('test_buildAudioScoreWorkerCommand_when_production_then_runs_bundled_pipeline_for_upload', () => {
   // Arrange
   const projectDirectory = '/project'
   const input = '/data/song.wav'

@@ -63,7 +63,7 @@ type RenderedVoice = {
 
 onMounted(async () => {
   // VexFlow registers its notation fonts asynchronously. Both note spacing
-  // and SVG bounds must use the loaded glyphs, including in the offline viewer.
+  // and SVG bounds must use the loaded glyphs.
   if (document.fonts?.status === 'loading') await document.fonts.ready
   if (!container.value) return
   resizeObserver = new ResizeObserver(() => {

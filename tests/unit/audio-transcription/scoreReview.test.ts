@@ -3,7 +3,7 @@ import { cleanTranscribedNotes, type PitchEnergyFile } from '../../../shared/aud
 import { buildScoreTimeline } from '../../../shared/audio-transcription/scoreTimeline'
 import { convertTranscriptionToScore } from '../../../shared/audio-transcription/midiToScore'
 import { reviewTranscription } from '../../../shared/audio-transcription/scoreReview'
-import { parseViewerData } from '../../../tools/audio-score-viewer/viewerData'
+import { parseScoreData } from '../../../shared/schemas/scoreData'
 import { applyNotation } from '../../../shared/score-library/scoreDocument'
 import { mergeRepeat } from '../../../shared/score-editing/suggestions'
 import { noteSpans } from '../../../shared/score-editing/notes'
@@ -24,11 +24,11 @@ function repeatedNote(next: number, end: number, velocity = 40) {
   return () => reviewTranscription(version, input, timeline, energy, cleaned.suspectOnsets)
 }
 
-test('test_reviewTranscription_when_rapid_repeat_lacks_evidence_then_survives_viewer_validation_once', () => {
+test('test_reviewTranscription_when_rapid_repeat_lacks_evidence_then_survives_score_validation_once', () => {
   // Arrange
   const review = repeatedNote(0.15, 0.149)
   // Act
-  const { version } = parseViewerData({ version: review(), title: 'Review', tempo: 60 })
+  const { version } = parseScoreData({ version: review(), title: 'Review', tempo: 60 })
   // Assert
   expect(version.suggestions).toEqual([{ kind: 'repeat', at: 0.25, pitch: 'F4', staff: 'treble', id: expect.any(String) }])
   expect(noteSpans(version)).toHaveLength(2)
@@ -65,7 +65,7 @@ test('test_reviewTranscription_when_pitch_and_pedal_have_strong_evidence_then_on
 
   // Assert
   expect({ input, version }).toEqual(before)
-  const { version: score } = parseViewerData({ version: result, title: 'Review', tempo: input.bpm })
+  const { version: score } = parseScoreData({ version: result, title: 'Review', tempo: input.bpm })
   expect(score.suggestions).toMatchObject([
     { kind: 'pitch', at: 0 },
     { kind: 'pitch', at: 1.25, pitch: 'F#4', candidates: ['G4', 'F4'] },
@@ -152,7 +152,7 @@ test('test_reviewTranscription_when_chord_layout_shortens_a_held_note_then_merge
   const timeline = buildScoreTimeline(input)
   const original = convertTranscriptionToScore(input, timeline)
   const reviewed = reviewTranscription(original, input, timeline, energy, cleaned.suspectOnsets)
-  const { version } = parseViewerData({ version: reviewed, title: 'Review', tempo: 60 })
+  const { version } = parseScoreData({ version: reviewed, title: 'Review', tempo: 60 })
   const notes = noteSpans(version)
   const repeat = notes.find(n => n.start === 0.75)!
   // Act

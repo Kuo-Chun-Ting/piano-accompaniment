@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
   buildAudioScorePipeline,
-  buildViewerCommand,
   resolveAudioScorePaths,
 } from '../../../shared/audio-transcription/pipeline'
 
@@ -34,7 +33,6 @@ describe('audioScorePipeline', () => {
       pianoAudio: '/tmp/My Score Output/piano.flac',
       score: '/tmp/My Score Output/score.json',
       report: '/tmp/My Score Output/report.json',
-      viewer: '/tmp/My Score Output/index.html',
     })
   })
 
@@ -128,36 +126,6 @@ describe('audioScorePipeline', () => {
         '/tmp/model weights/whisper',
       ],
     })
-  })
-
-  test('test_buildViewerCommand_when_viewer_is_enabled_then_returns_vite_command', () => {
-    // Arrange
-    const paths = resolveAudioScorePaths('/tmp/My Score Output')
-
-    // Act
-    const command = buildViewerCommand(paths, true)
-
-    // Assert
-    expect(command).toEqual({
-      stage: 'build-viewer',
-      executable: 'npm',
-      args: ['run', 'audio:score:viewer'],
-      environment: {
-        AUDIO_SCORE_DATA: '/tmp/My Score Output/score.json',
-        AUDIO_SCORE_VIEWER_OUT: '/tmp/My Score Output',
-      },
-    })
-  })
-
-  test('test_buildViewerCommand_when_viewer_is_disabled_then_returns_null', () => {
-    // Arrange
-    const paths = resolveAudioScorePaths('/tmp/My Score Output')
-
-    // Act
-    const command = buildViewerCommand(paths, false)
-
-    // Assert
-    expect(command).toBeNull()
   })
 })
 

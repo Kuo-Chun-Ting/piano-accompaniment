@@ -1,14 +1,13 @@
 import { defineConfig, devices } from '@playwright/test'
 import { apiOrigin } from './shared/ui/apiOrigin'
 
-const viewerOnly = Boolean(process.env.AUDIO_SCORE_VIEWER_PATH)
-if (!viewerOnly && !process.env.STATIC_API_ORIGIN) throw new Error('Run E2E with npm run test:e2e')
-const api = apiOrigin(process.env.STATIC_API_ORIGIN || 'https://api.invalid')
+if (!process.env.STATIC_API_ORIGIN) throw new Error('Run E2E with npm run test:e2e')
+const api = apiOrigin(process.env.STATIC_API_ORIGIN)
 const baseURL = 'http://127.0.0.1:3500'
 
 export default defineConfig({
   testDir: 'tests',
-  testMatch: viewerOnly ? '**/e2e/audio-score-viewer.spec.ts' : ['**/e2e/*.spec.ts', '**/static/*.spec.ts'],
+  testMatch: ['**/e2e/*.spec.ts', '**/static/*.spec.ts'],
   fullyParallel: false,
   workers: 1,
   reporter: 'list',
@@ -23,7 +22,7 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
   ],
-  webServer: viewerOnly ? undefined : {
+  webServer: {
     command: 'python3 -m http.server 3500 --bind 127.0.0.1 --directory .output/static/public',
     url: baseURL,
     reuseExistingServer: false,

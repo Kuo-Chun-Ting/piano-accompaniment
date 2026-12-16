@@ -1,5 +1,5 @@
 import type { ScoreLyricCue, ScoreVersion, ScoreStaff, ScoreChord } from '../arrangement/types'
-import type { ViewerScoreData } from '../../tools/audio-score-viewer/viewerData'
+import type { ScoreData } from '../schemas/scoreData'
 
 export const SCORE_DOCUMENT_SCHEMA_VERSION = 1
 
@@ -29,8 +29,8 @@ export type ScoreDocumentSummary = Pick<ScoreDocument, 'id' | 'title' | 'created
   hasDraft: boolean
 }
 
-export type OpenedScoreDocument = { document: ScoreDocument, source: ViewerScoreData }
-export type CreateScoreDocumentInput = { document: ScoreDocument, source: ViewerScoreData, audio?: Blob }
+export type OpenedScoreDocument = { document: ScoreDocument, source: ScoreData }
+export type CreateScoreDocumentInput = { document: ScoreDocument, source: ScoreData, audio?: Blob }
 export type SaveScoreEditsResult = { revision: number } | { conflict: true }
 
 /** Every read and write of score data goes through this; a server-backed store replaces it after sign-in. */
@@ -94,7 +94,7 @@ export function applyNotation(version: ScoreVersion, edits: ScoreEdits): ScoreVe
   return result
 }
 
-export function applyScoreEdits(source: ViewerScoreData, edits: ScoreEdits): ViewerScoreData {
+export function applyScoreEdits(source: ScoreData, edits: ScoreEdits): ScoreData {
   if (!Object.keys(edits).length) return source
   const version = applyNotation(source.version, edits)
   if (edits.lyrics) version.measures = version.measures.map((measure, i) =>
@@ -103,7 +103,7 @@ export function applyScoreEdits(source: ViewerScoreData, edits: ScoreEdits): Vie
 }
 
 /** What the score page shows: the transcription with the document's title and saved edits. */
-export function toScoreData(opened: OpenedScoreDocument): ViewerScoreData {
+export function toScoreData(opened: OpenedScoreDocument): ScoreData {
   return { ...applyScoreEdits(opened.source, opened.document.edits), title: opened.document.title }
 }
 

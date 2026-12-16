@@ -19,7 +19,6 @@ import {
 } from '../shared/audio-transcription/sustainInference'
 import {
   buildAudioScorePipeline,
-  buildViewerCommand,
   resolveAudioScorePaths,
   type PipelineCommand,
 } from '../shared/audio-transcription/pipeline'
@@ -29,7 +28,7 @@ import type {
   TranscribedNote,
   TranscribedPedalEvent,
 } from '../shared/audio-transcription/types'
-import { parseViewerData } from '../tools/audio-score-viewer/viewerData'
+import { parseScoreData } from '../shared/schemas/scoreData'
 
 type MidiNotesFile = {
   durationSeconds: number
@@ -149,7 +148,7 @@ export async function runAudioScoreCli(args = process.argv.slice(2)): Promise<vo
     convertTranscriptionToScore(transcription, timeline), transcription, timeline,
     pitchEnergy, cleanedTranscription.suspectOnsets,
   )
-  const scoreData = parseViewerData({
+  const scoreData = parseScoreData({
     title: options.title,
     tempo: structureFile.bpm,
     version,
@@ -170,11 +169,6 @@ export async function runAudioScoreCli(args = process.argv.slice(2)): Promise<vo
   }
 
   await writeJson(paths.score, scoreData)
-  const viewerCommand = buildViewerCommand(paths, options.buildViewer)
-  if (viewerCommand) {
-    stages.push(await runCommand(viewerCommand, projectDirectory))
-    await assertFile(paths.viewer, 'Interactive score viewer')
-  }
   await writeJson(paths.report, {
     input: options.inputPath,
     outputDirectory: options.outputDirectory,
@@ -203,7 +197,6 @@ export async function runAudioScoreCli(args = process.argv.slice(2)): Promise<vo
 
   console.log(JSON.stringify({
     ok: true,
-    viewer: options.buildViewer ? paths.viewer : undefined,
     score: paths.score,
     pianoAudio: paths.pianoAudio,
     midi: paths.midi,
@@ -211,13 +204,13 @@ export async function runAudioScoreCli(args = process.argv.slice(2)): Promise<vo
   }, null, 2))
 }
 
-async function runCommand(command: PipelineCommand, cwd = projectDirectory): Promise<StageResult> {
+async function runCommand(command: PipelineCommand): Promise<StageResult> {
   console.log(`\n→ ${command.stage}`)
   const startedAt = performance.now()
 
   await new Promise<void>((resolvePromise, rejectPromise) => {
     const child = spawn(command.executable, command.args, {
-      cwd,
+      cwd: projectDirectory,
       env: { ...process.env, ...command.environment },
       stdio: 'inherit',
     })

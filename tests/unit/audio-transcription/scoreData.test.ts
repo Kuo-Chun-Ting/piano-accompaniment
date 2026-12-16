@@ -1,45 +1,45 @@
 import { describe, expect, test } from 'vitest'
 import {
-  parseViewerData,
-  type ViewerScoreData,
-} from '../../../tools/audio-score-viewer/viewerData'
+  parseScoreData,
+  type ScoreData,
+} from '../../../shared/schemas/scoreData'
 
-describe('viewerData', () => {
-  test('test_parseViewerData_when_payload_is_valid_then_returns_typed_score', () => {
+describe('scoreData', () => {
+  test('test_parseScoreData_when_payload_is_valid_then_returns_typed_score', () => {
     // Arrange
     const payload = buildPayload()
 
     // Act
-    const result = parseViewerData(payload)
+    const result = parseScoreData(payload)
 
     // Assert
     expect(result).toEqual(payload)
   })
 
-  test('test_parseViewerData_when_tempo_is_invalid_then_throws_clear_error', () => {
+  test('test_parseScoreData_when_tempo_is_invalid_then_throws_clear_error', () => {
     // Arrange
     const payload = { ...buildPayload(), tempo: 0 }
 
     // Act
-    const parse = () => parseViewerData(payload)
+    const parse = () => parseScoreData(payload)
 
     // Assert
-    expect(parse).toThrow('Viewer score data is invalid')
+    expect(parse).toThrow('Score data is invalid')
   })
 
-  test('test_parseViewerData_when_measure_is_missing_staff_then_throws_clear_error', () => {
+  test('test_parseScoreData_when_measure_is_missing_staff_then_throws_clear_error', () => {
     // Arrange
     const payload = buildPayload()
     payload.version.measures[0]!.staves = payload.version.measures[0]!.staves.slice(0, 1)
 
     // Act
-    const parse = () => parseViewerData(payload)
+    const parse = () => parseScoreData(payload)
 
     // Assert
-    expect(parse).toThrow('Viewer score data is invalid')
+    expect(parse).toThrow('Score data is invalid')
   })
 
-  test('test_parseViewerData_when_reference_audio_is_provided_then_preserves_synchronization_timeline', () => {
+  test('test_parseScoreData_when_reference_audio_is_provided_then_preserves_synchronization_timeline', () => {
     // Arrange
     const payload = {
       ...buildPayload(),
@@ -52,13 +52,13 @@ describe('viewerData', () => {
     }
 
     // Act
-    const result = parseViewerData(payload)
+    const result = parseScoreData(payload)
 
     // Assert
     expect(result.referenceAudio).toEqual(payload.referenceAudio)
   })
 
-  test('test_parseViewerData_when_score_contains_pedal_intervals_then_preserves_them', () => {
+  test('test_parseScoreData_when_score_contains_pedal_intervals_then_preserves_them', () => {
     // Arrange
     const basePayload = buildPayload()
     const payload = {
@@ -73,7 +73,7 @@ describe('viewerData', () => {
     }
 
     // Act
-    const result = parseViewerData(payload)
+    const result = parseScoreData(payload)
 
     // Assert
     expect(result.version.pedalIntervals).toEqual([{
@@ -82,7 +82,7 @@ describe('viewerData', () => {
     }])
   })
 
-  test('test_parseViewerData_when_score_contains_key_signature_then_preserves_it', () => {
+  test('test_parseScoreData_when_score_contains_key_signature_then_preserves_it', () => {
     // Arrange
     const basePayload = buildPayload()
     const payload = {
@@ -91,13 +91,13 @@ describe('viewerData', () => {
     }
 
     // Act
-    const result = parseViewerData(payload)
+    const result = parseScoreData(payload)
 
     // Assert
     expect(result.version.keySignature).toBe('Bb')
   })
 
-  test('test_parseViewerData_when_score_contains_dotted_duration_then_preserves_it', () => {
+  test('test_parseScoreData_when_score_contains_dotted_duration_then_preserves_it', () => {
     // Arrange
     const payload = buildPayload()
     payload.version.measures[0]!.staves[0]!.voices[0]!.events = [
@@ -106,13 +106,13 @@ describe('viewerData', () => {
     ]
 
     // Act
-    const result = parseViewerData(payload)
+    const result = parseScoreData(payload)
 
     // Assert
     expect(result.version.measures[0]!.staves[0]!.voices[0]!.events[0]!.durationBeats).toBe(3)
   })
 
-  test('test_parseViewerData_when_score_contains_sixteenth_notes_then_preserves_complete_measure', () => {
+  test('test_parseScoreData_when_score_contains_sixteenth_notes_then_preserves_complete_measure', () => {
     // Arrange
     const payload = buildPayload()
     payload.version.measures[0]!.staves[0]!.voices[0]!.events = Array.from(
@@ -125,13 +125,13 @@ describe('viewerData', () => {
     )
 
     // Act
-    const result = parseViewerData(payload)
+    const result = parseScoreData(payload)
 
     // Assert
     expect(result.version.measures[0]!.staves[0]!.voices[0]!.events).toHaveLength(16)
   })
 
-  test('test_parseViewerData_when_score_contains_spacer_then_preserves_it', () => {
+  test('test_parseScoreData_when_score_contains_spacer_then_preserves_it', () => {
     // Arrange
     const payload = buildPayload()
     payload.version.measures[0]!.staves[0]!.voices[0]!.events[0] = {
@@ -140,14 +140,14 @@ describe('viewerData', () => {
     }
 
     // Act
-    const result = parseViewerData(payload)
+    const result = parseScoreData(payload)
 
     // Assert
     expect(result.version.measures[0]!.staves[0]!.voices[0]!.events[0]!.isSpacer).toBe(true)
   })
 })
 
-function buildPayload(): ViewerScoreData {
+function buildPayload(): ScoreData {
   return {
     title: 'Recorded Piano',
     tempo: 128,

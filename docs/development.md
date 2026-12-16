@@ -60,9 +60,9 @@ Verify that revision is ready. The next deployment follows `main`; rerunning an 
 
 Transcription and pitch analysis use the original 32-bit float WAV stem. The last step encodes `piano.flac` for **Original Piano**. Export embeds it in `source.referenceAudio.src` as `data:audio/flac;base64,…`. Import restores the audio as a separate Blob. Existing shelf scores with WAV audio remain playable. Re-transcribing creates a new score without the old edits.
 
-For transcription experiments, give the model the [source schema](schemas/score-source.schema.json) and [one-bar example](schemas/score-source.example.json). Ask for `title`, `tempo` and `version`. Use `parseViewerData` to check rules such as four beats per voice. The resulting `source` can drive Score playback. To import it through the website, supply the matching 16-bit piano FLAC, beat timings and the [full file structure](../shared/score-library/scoreFile.ts).
+For transcription experiments, give the model the [source schema](schemas/score-source.schema.json) and [one-bar example](schemas/score-source.example.json). Ask for `title`, `tempo` and `version`. Use `parseScoreData` to check rules such as four beats per voice. The resulting `source` can drive Score playback. To import it through the website, supply the matching 16-bit piano FLAC, beat timings and the [full file structure](../shared/score-library/scoreFile.ts).
 
-After changing [the shared score definition](../tools/audio-score-viewer/viewerData.ts), run `node --import tsx scripts/score-source-schema.ts` and `npm test` to regenerate and verify the schema.
+After changing [the shared score definition](../shared/schemas/scoreData.ts), run `node --import tsx scripts/score-source-schema.ts` and `npm test` to regenerate and verify the schema.
 
 ## Models
 
@@ -103,23 +103,21 @@ From the project root:
 npm run audio:score -- "./recording.wav"
 ```
 
-This creates or overwrites `.audio-score/recording/` beside the WAV file. If the WAV is in the project root, stop the website and start the preview server:
+The CLI writes `score.json`, `piano.flac`, `piano.mid`, and `report.json` to `.audio-score/recording/` beside the WAV file.
 
-```bash
-npm run audio:score:serve
-```
+To verify existing transcriptions, start Docker and run `npm run audio:score:verify`. Each song under `.audio-score/{安靜,楓}/` needs `score.json`, `piano.flac`, `work/cleaned-notes.json` and `work/structure/normalized.json`. The command reuses these files without running AI inference.
 
-Open [the generated score](http://127.0.0.1:3200/.audio-score/recording/index.html). This server serves only files inside the project directory.
+1. Check notation and playback against the saved notes and beats. Compare each FLAC with the corresponding WAV in `tests/fixtures/audio/` after decoding both to 16-bit PCM.
+2. Build the current static site once using the E2E script. Chromium opens each saved score, checks layout, plays Score with local samples and seeks in the actual Original Piano track.
+3. Run the score rendering component tests.
 
-To verify the sample outputs, place `安靜.wav` and `楓.wav` in the project root, then run:
+Only regenerate the inputs when needed. Place the two source recordings (not included in Git) in the project root and run:
 
 ```bash
 npm run audio:score -- "./安靜.wav"
 npm run audio:score -- "./楓.wav"
 npm run audio:score:verify
 ```
-
-The source recordings are not included in Git. The verification script compares the new FLAC and the tracked WAV in `tests/fixtures/audio/` after decoding both to 16-bit PCM.
 
 ## Docker Data and Logs
 

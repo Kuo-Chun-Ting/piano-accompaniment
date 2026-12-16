@@ -5,7 +5,7 @@ import { applyNotation, applyScoreEdits, createScoreDocument, saveScoreEdits, to
 import { analyzeScore, transposeVersion } from '../../../shared/arrangement/transpose'
 import { editNote, noteSpans, headPitchesAt, stepPitch, sourcePitch, canPlace, type NoteSpan } from '../../../shared/score-editing/notes'
 import { changeChord, readChords, parseChord, changePedal } from '../../../shared/score-editing/markings'
-import { parseViewerData } from '../../../tools/audio-score-viewer/viewerData'
+import { parseScoreData } from '../../../shared/schemas/scoreData'
 
 function score() {
   const data = buildAudioScoreFixture()
@@ -29,7 +29,7 @@ test('test_editNote_when_one_chord_tone_shortens_then_preserves_other_tones_and_
   expect(noteSpans(shorter)).toContainEqual(expect.objectContaining({ pitch: 'F#4', duration: 4, finger: 3 }))
   expect(noteSpans(result).filter(n => n.staff === 'treble')).toEqual([{ ...tone, duration: 1.25 }])
   expect(result.measures[0]!.staves[0]!.voices[0]!.events.at(-1)!.notes).toEqual([])
-  expect(parseViewerData({ ...data, version: result }).version).toEqual(result)
+  expect(parseScoreData({ ...data, version: result }).version).toEqual(result)
   expect(data).toEqual(score())
 })
 

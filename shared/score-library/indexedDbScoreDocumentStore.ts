@@ -3,7 +3,7 @@ import {
   type CreateScoreDocumentInput, type OpenedScoreDocument, type SaveScoreEditsResult, type ScoreDocument,
   type ScoreDocumentStore, type ScoreDocumentSummary, type ScoreEdits, type ScoreView,
 } from './scoreDocument'
-import type { ViewerScoreData } from '../../tools/audio-score-viewer/viewerData'
+import type { ScoreData } from '../schemas/scoreData'
 
 const DATABASE_NAME = 'piano-accompaniment'
 const DATABASE_VERSION = 1
@@ -38,7 +38,7 @@ export class IndexedDbScoreDocumentStore implements ScoreDocumentStore {
     const transaction = this.database.transaction([DOCUMENTS, SOURCES], 'readonly')
     const [document, source] = await Promise.all([
       settle<ScoreDocument | undefined>(transaction.objectStore(DOCUMENTS).get(id)),
-      settle<ViewerScoreData | undefined>(transaction.objectStore(SOURCES).get(id)),
+      settle<ScoreData | undefined>(transaction.objectStore(SOURCES).get(id)),
     ])
     return document && source ? { document, source } : null
   }

@@ -2,16 +2,15 @@
 
 2026-12-16 · 已實作 · 依 `038dc78` 盤點 [Playwright](../playwright.config.ts#L10) 收錄的 50 項測試。現行測項見[測試清單](test-inventory.html)。
 
-**E2E 從 50 項縮到 9 項。** 網站保留轉譜與書架搬移、關分頁後接回轉譜、開啟範例、編輯歌詞、手機改音、翻頁閱讀、單曲匯入匯出和下載 PDF。第 9 項是獨立 HTML 的驗證，另有腳本直接使用。
+**E2E 從 50 項縮到 8 項。** 網站保留轉譜與書架搬移、關分頁後接回轉譜、開啟範例、編輯歌詞、手機改音、翻頁閱讀、單曲匯入匯出和下載 PDF。另有[兩首本機樂譜驗證](2026-12-16-e2e-design.md#驗收範圍)，只在執行 `audio:score:verify` 時跑。
 
 | 去向 | 原案例數 | 編號 |
 | --- | ---: | --- |
 | 保留網站 E2E | 8 | 12、13、21、26、41、43、47、49 |
-| 保留獨立 HTML 驗證 | 1 | 2 |
 | 移至 Unit | 4 | 29、32、33、45 |
 | 移至 Component | 18 | 7、11、14、16、17、22、24、25、27、28、30、35、38、39、40、42、44、50 |
 | 併入已有流程 | 3 | 6、18、23 |
-| 直接刪除 E2E | 16 | 1、3、4、5、8、9、10、15、19、20、31、34、36、37、46、48 |
+| 直接刪除 E2E | 17 | 1、2、3、4、5、8、9、10、15、19、20、31、34、36、37、46、48 |
 
 ## 怎麼取捨
 
@@ -31,7 +30,7 @@
 | 編號 | 原測項 | 去向 | 要防的問題與可接受的缺口 |
 | ---: | --- | --- | --- |
 | 1 | [深色模式重載](https://github.com/Kuo-Chun-Ting/piano-accompaniment/blob/038dc7810cb229c6effd322b78843a921ef37ec3/tests/e2e/appearance.spec.ts#L6) | 刪除 | [appearance:4](https://github.com/Kuo-Chun-Ting/piano-accompaniment/blob/038dc7810cb229c6effd322b78843a921ef37ec3/tests/unit/ui/appearance.test.ts#L4) 和 [AppearanceToggle:51](https://github.com/Kuo-Chun-Ting/piano-accompaniment/blob/038dc7810cb229c6effd322b78843a921ef37ec3/tests/component/AppearanceToggle.test.ts#L51) 已驗深淺偏好與還原。不再抽查載入瞬間的顏色，原測試也無法證明全程沒有閃白。 |
-| 2 | [獨立 HTML 樂譜](https://github.com/Kuo-Chun-Ting/piano-accompaniment/blob/038dc7810cb229c6effd322b78843a921ef37ec3/tests/e2e/audio-score-viewer.spec.ts#L43) | 保留 | [獨立驗證腳本](https://github.com/Kuo-Chun-Ting/piano-accompaniment/blob/038dc7810cb229c6effd322b78843a921ef37ec3/scripts/audio-score-verify.ts#L89) 直接使用這項。驗實際產出的 HTML 能開啟、顯示譜面及操作播放控制。音訊用替身，不能證明有聲音。 |
+| 2 | [獨立 HTML 樂譜](https://github.com/Kuo-Chun-Ting/piano-accompaniment/blob/038dc7810cb229c6effd322b78843a921ef37ec3/tests/e2e/audio-score-viewer.spec.ts#L43) | 刪除 | 已移除獨立 HTML 輸出。兩首本機樂譜改用最新網站驗證。 |
 
 ### 選檔、上傳與轉譜
 
@@ -113,6 +112,6 @@
 
 ## 驗收結果
 
-本機與 CI 沿用[同一套 E2E](2026-12-16-e2e-design.md)。本機型別檢查、571 項 Vitest 和 9 項 Playwright 測試通過。#12 與 #49 使用本機正式後端，只替換四個推論工具。#2 與 #41 保留原測試路徑。
+本機與 CI 沿用[同一套 E2E](2026-12-16-e2e-design.md)。#12 與 #49 使用本機正式後端，只替換四個推論工具。
 
 新增及擴充的測試分布在[上傳與書架](../tests/component/AudioScoreWorkspace.test.ts)、[譜面操作](../tests/component/ArrangementGrid.test.ts)、[分行提示](../tests/component/PianoScore.test.ts)、[音符編輯](../tests/unit/arrangement/scoreEditor.test.ts)、[試音](../tests/unit/audio/pianoPlaybackReference.test.ts)和[書架合併](../tests/unit/score-library/scoreLibrary.test.ts)。

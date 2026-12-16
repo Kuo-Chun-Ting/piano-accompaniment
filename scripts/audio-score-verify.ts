@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -49,6 +49,13 @@ export async function runAudioScoreVerification(): Promise<void> {
   if (results.some(result => !result.ok)) {
     throw new Error('Audio score verification failed')
   }
+
+  // Build the site once for both songs.
+  execFileSync('npm', ['run', 'test:e2e', '--', 'tests/e2e/generated-scores.spec.ts'], {
+    cwd: projectDirectory,
+    env: { ...process.env, VERIFY_SCORE_NAMES: verificationCases.map(item => item.name).join(',') },
+    stdio: 'inherit',
+  })
 }
 
 async function verifyCase(testCase: VerificationCase) {
@@ -71,40 +78,15 @@ async function verifyCase(testCase: VerificationCase) {
   })
   const notation = verifyScoreNotation(score.version)
   const separationMatchesReference = referenceHash === pianoHash && score.referenceAudio?.src === PIANO_AUDIO_FILE
-  const visual = await verifyViewer(resolve(outputDirectory, 'index.html'))
 
   return {
     name: testCase.name,
     ok: separationMatchesReference
       && notation.issues.length === 0
-      && playback.issues.length === 0
-      && visual.ok,
+      && playback.issues.length === 0,
     separationMatchesReference,
     notationIssues: notation.issues,
     playbackIssues: playback.issues,
-    visualVerification: visual,
-  }
-}
-
-async function verifyViewer(viewerPath: string): Promise<{ ok: boolean, error?: string }> {
-  try {
-    await execFileAsync('npx', [
-      'playwright',
-      'test',
-      'tests/e2e/audio-score-viewer.spec.ts',
-    ], {
-      cwd: projectDirectory,
-      env: {
-        ...process.env,
-        AUDIO_SCORE_VIEWER_PATH: viewerPath,
-      },
-    })
-    return { ok: true }
-  } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : String(error),
-    }
   }
 }
 

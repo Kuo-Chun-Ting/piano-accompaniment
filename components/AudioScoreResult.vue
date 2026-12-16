@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import type { ViewerScoreData } from '~/tools/audio-score-viewer/viewerData'
+import type { ScoreData } from '~/shared/schemas/scoreData'
 import type { ArrangementSet, ScoreMetadata, ScoreVersion } from '~/shared/arrangement/types'
 import type { ExportScore } from '~/shared/score-library/scoreFile'
 import type { SaveScore } from '~/composables/useScoreDraft'
 import type { ScoreEdits } from '~/shared/score-library/scoreDocument'
 
 const props = defineProps<{
-  data: ViewerScoreData
+  data: ScoreData
   saveScore?: SaveScore
   exportScore?: ExportScore
   scoreDraft?: ScoreEdits

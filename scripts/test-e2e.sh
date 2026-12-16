@@ -20,7 +20,6 @@ if [[ -z "$image" ]]; then
   docker build --tag "$image" .
 fi
 
-unset AUDIO_SCORE_VIEWER_PATH
 export STATIC_API_ORIGIN="${STATIC_API_ORIGIN:-https://api.invalid}"
 NUXT_BUILD_DIR=.nuxt/static npx nuxt generate
 site=.output/static/public

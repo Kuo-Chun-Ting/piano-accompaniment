@@ -277,7 +277,6 @@ test.each([
   ['transcribe-lyrics', 3, 'Recognizing lyrics'],
   ['encode-piano', 4, 'Creating score'],
   ['build-score', 4, 'Creating score'],
-  ['build-viewer', 4, 'Creating score'],
 ])('test_AudioScoreWorkspace_when_stage_is_%s_then_shows_current_phase', async (stage, phase, label) => {
   // Arrange
   trackJob('progress')
@@ -446,7 +445,7 @@ test('test_AudioScoreWorkspace_when_job_succeeds_then_saves_score_with_audio_ope
   const result = { ...buildAudioScoreFixture(), referenceAudio: { ...buildAudioScoreFixture().referenceAudio!, src: '/api/audio-scores/job-1/audio' } }
   fetchMock.mockImplementation(async (url: string) => url.endsWith('/audio')
     ? new Blob(['wav'])
-    : { id: 'job-1', title: 'Audio Fixture', status: 'succeeded', stage: 'build-viewer', result })
+    : { id: 'job-1', title: 'Audio Fixture', status: 'succeeded', stage: 'build-score', result })
 
   // Act
   const wrapper = await mountAudio()
@@ -467,7 +466,7 @@ test('test_AudioScoreWorkspace_when_audio_download_fails_then_keeps_server_job_a
   const result = { ...buildAudioScoreFixture(), referenceAudio: { ...buildAudioScoreFixture().referenceAudio!, src: '/api/audio-scores/job-1/audio' } }
   fetchMock.mockImplementation(async (url: string) => {
     if (url.endsWith('/audio')) throw new Error('offline')
-    return { id: 'job-1', title: 'Audio Fixture', status: 'succeeded', stage: 'build-viewer', result }
+    return { id: 'job-1', title: 'Audio Fixture', status: 'succeeded', stage: 'build-score', result }
   })
 
   // Act

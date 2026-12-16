@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { z } from 'zod'
-import { ViewerScoreDataSchema } from '../tools/audio-score-viewer/viewerData'
+import { ScoreDataSchema } from '../shared/schemas/scoreData'
 
-const schema = z.toJSONSchema(ViewerScoreDataSchema)
+const schema = z.toJSONSchema(ScoreDataSchema)
 writeFileSync(new URL('../docs/schemas/score-source.schema.json', import.meta.url), JSON.stringify(schema, null, 2) + '\n')

@@ -8,7 +8,6 @@ export type AudioScoreCliOptions = {
   modelsDirectory: string
   separationDevice: 'cpu' | 'mps'
   title: string
-  buildViewer: boolean
   upload: boolean
 }
 
@@ -37,8 +36,8 @@ export function parseAudioScoreArgs(
   if (extname(input).toLowerCase() !== '.wav') {
     throw new Error(`Input must be a WAV file: ${input}`)
   }
-  const flags = args.slice(1)
-  if (flags.some(flag => flag !== '--skip-viewer' && flag !== '--upload') || flags.length > 1) {
+  const upload = args[1] === '--upload'
+  if (args.length > 2 || (args.length === 2 && !upload)) {
     throw new Error('Only one WAV recording path is accepted')
   }
 
@@ -64,8 +63,7 @@ export function parseAudioScoreArgs(
     modelsDirectory: join(context.runtimeDirectory, 'models'),
     separationDevice: context.platform === 'darwin' ? 'mps' : 'cpu',
     title: defaultTitle,
-    buildViewer: flags.length === 0,
-    upload: flags.includes('--upload'),
+    upload,
   }
 }
 

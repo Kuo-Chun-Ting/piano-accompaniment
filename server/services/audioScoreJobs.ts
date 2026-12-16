@@ -8,7 +8,7 @@ import { createError } from 'h3'
 import { PIANO_AUDIO_FILE } from '../../shared/audio/referenceAudio'
 import { AUDIO_DURATION_ERROR, UploadDurationError, WAV_HEADER_BYTES, uploadWavError } from '../../shared/audio-transcription/uploadWav'
 import { AUDIO_BUSY_MESSAGE, AUDIO_SIZE_ERROR, MAX_AUDIO_UPLOAD_BYTES, type AudioScoreJob } from '../../shared/audio-transcription/job'
-import { parseViewerData } from '../../tools/audio-score-viewer/viewerData'
+import { parseScoreData } from '../../shared/schemas/scoreData'
 
 export type AudioScoreWorker = (options: {
   inputPath: string
@@ -199,7 +199,7 @@ async function saveUpload(source: Iterable<Uint8Array> | AsyncIterable<Uint8Arra
 }
 
 async function readResult(job: JobRecord) {
-  const result = parseViewerData(JSON.parse(await readFile(join(job.outputDirectory, 'score.json'), 'utf8')))
+  const result = parseScoreData(JSON.parse(await readFile(join(job.outputDirectory, 'score.json'), 'utf8')))
   if (!result.referenceAudio || (await stat(join(job.outputDirectory, PIANO_AUDIO_FILE))).size === 0) {
     throw new Error('Transcription did not produce reference audio')
   }
