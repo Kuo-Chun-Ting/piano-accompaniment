@@ -41,23 +41,18 @@ test('test_ScoreShelf_when_storage_is_not_persistent_then_says_scores_are_not_ke
   expect(wrapper.get('.shelf-head p').text()).toBe('Not saved after closing this tab')
 })
 
-test('test_ScoreShelf_when_tile_opened_or_file_chosen_from_new_score_then_emits_open_and_choose_file', async () => {
+test('test_ScoreShelf_when_tile_clicked_then_opens_score_or_upload_card', async () => {
   // Arrange
   const wrapper = await mountShelf([buildSummary('楓')])
   const firstCell = wrapper.get('.grid > li')
   expect(firstCell.text()).toBe('New Score')
-  expect(firstCell.get('input').attributes('accept')).toBe('.wav,audio/wav')
-  const input = firstCell.get('input[type=file]')
-  const file = new File(['RIFF'], '新歌.wav')
-  Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
-
   // Act
   await wrapper.get('[data-test=score-tile] .open').trigger('click')
-  await input.trigger('change')
+  await firstCell.get('button').trigger('click')
 
   // Assert
   expect(wrapper.emitted('open')).toEqual([['楓']])
-  expect(wrapper.emitted('chooseFile')).toEqual([[file]])
+  expect(wrapper.emitted('newScore')).toHaveLength(1)
 })
 
 test('test_ScoreShelf_when_delete_confirmed_then_emits_remove', async () => {
@@ -146,7 +141,7 @@ test('test_ScoreShelf_when_transcribing_then_shows_card_after_new_score_and_bloc
   expect(cells[1]!.text()).toContain('Separating piano')
   expect(wrapper.emitted('showTranscription')).toHaveLength(1)
   expect(wrapper.get('[aria-label=Import]').attributes('disabled')).toBeDefined()
-  expect(cells[0]!.get('input[type=file]').attributes('disabled')).toBeDefined()
+  expect(cells[0]!.get('button').attributes('disabled')).toBeDefined()
   expect(wrapper.emitted('chooseFile')).toBeUndefined()
 })
 

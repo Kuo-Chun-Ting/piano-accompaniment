@@ -1,5 +1,5 @@
-# Only application sources enter the build context; recordings, credentials,
-# generated files, Git history, and local dependencies stay on the host.
+# Include application sources and the public examples only. Private recordings,
+# credentials, generated work files, Git history and dependencies stay on the host.
 **
 !Dockerfile
 !package.json
@@ -23,3 +23,6 @@
 !tools/**
 !scripts/
 !scripts/**
+!public/
+!public/examples/
+!public/examples/**

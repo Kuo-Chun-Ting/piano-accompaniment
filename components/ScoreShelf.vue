@@ -17,6 +17,7 @@ const props = defineProps<{
   transferError?: string
 }>()
 const emit = defineEmits<{
+  newScore: []
   importFile: [file: File]
   exportLibrary: []
   exportCard: [id: string, format: 'pdf' | 'score']
@@ -85,8 +86,7 @@ function onFile(event: Event): void {
   const file = input.files?.[0]
   input.value = ''
   if (!file || fileLocked.value) return
-  if (input === picker.value) emit('importFile', file)
-  else emit('chooseFile', file)
+  emit('importFile', file)
 }
 
 function onDrop(event: DragEvent): void {
@@ -120,10 +120,9 @@ function onDrop(event: DragEvent): void {
     </p>
     <ul v-if="scores.length || transcription" class="grid" :inert="Boolean(progress)">
       <li class="new-tile">
-        <label class="new-score" :class="{ disabled: fileLocked }">
+        <button type="button" class="new-score" :disabled="fileLocked" @click="emit('newScore')">
           <ProductIcon class="note-icon" />New Score
-          <input type="file" accept=".wav,audio/wav" :disabled="fileLocked" @change="onFile">
-        </label>
+        </button>
       </li>
       <li v-if="transcription" class="tile transcription-tile">
         <button class="open" type="button" @click="emit('showTranscription')">
@@ -193,10 +192,8 @@ function onDrop(event: DragEvent): void {
 .shelf-head p { margin: 0; color: var(--label-2); font-size: 13px; }
 .new-score { position: relative; display: grid; place-items: center; align-content: center; gap: 12px; width: 100%; aspect-ratio: 3 / 4; padding: 0; border: 0; border-radius: 6px; background: var(--fill); color: var(--label); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background .15s; }
 .new-score:hover { background: var(--fill-2); }
-.new-score:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
-.new-score.disabled { opacity: .5; }
-.new-score.disabled input { cursor: default; }
-.new-score input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.new-score:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.new-score:disabled { opacity: .5; cursor: default; }
 .note-icon { box-sizing: border-box; width: 44px; height: 48px; padding: 9px 10px; border-radius: 11px; background: var(--card); box-shadow: 0 1px 3px #0000001a; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 32px 28px; margin: 0 0 64px; padding: 0; list-style: none; }
 .tile { position: relative; min-width: 0; }

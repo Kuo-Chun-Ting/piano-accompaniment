@@ -126,3 +126,11 @@ Web uploads must be WAV files of at most 25,000,000 bytes and 60 seconds. The pi
 The server stores uploads, results, and logs in `.data/audio-scores/<job-id>/`. Docker stores this directory in the `audio-score-data` volume and models in `audio-score-models`. Stopping or rebuilding the container keeps both volumes. **`docker compose down -v` deletes both the data and downloaded models.**
 
 Bookmarks resolve only in the current browser's library. After the server accepts an upload, the browser keeps its job ID and acceptance time in `localStorage`. On return to the same origin within 90 minutes, it checks the shelf first and requests only the missing job. A failed or cancelled job leaves a reselect prompt in the current tab without further requests. The browser requests cleanup only after saving the score and audio locally. A failed download or write leaves the job available for recovery until it expires or the replica stops.
+
+## Rebuild the three example scores
+
+The upload card plays the selected WAV from `public/examples/`. Transcribe opens the saved copy or imports the matching `.score.json` with its isolated piano track. Neither step calls the transcription API.
+
+After a transcription pipeline change, run `npx tsx scripts/build-score-examples.ts` on a machine with the local models installed. To replace one recording, update its WAV, [credits](../public/examples/credits.html) and [catalog entry](../shared/score-library/scoreExamples.ts), then pass its slug, e.g. `npx tsx scripts/build-score-examples.ts unify`. Keep the slug for the same piece so existing edits survive. Use a new slug for a different piece.
+
+Check the result with `npm run test:e2e -- tests/e2e/score-examples.spec.ts`. Delete an old example from your browser shelf only if you want to discard your edits and see the rebuilt version.

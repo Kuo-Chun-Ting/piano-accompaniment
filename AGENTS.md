@@ -30,6 +30,7 @@
 1. 每次修改程式後，執行 `npm test` 跑全部 Unit / Component test。
 2. 樂譜生成的 Unit test 使用固定的辨識資料，驗證音符、拍點、時值和延音，不重跑 AI。
 3. 只有辨識流程變更（音訊前處理、分軌、模型、推論程式、辨識參數或相關套件）或使用者要求重建轉譜產物時，才用目前的程式從原始 WAV 重建 `.audio-score/安靜` 與 `.audio-score/楓`。重建後使用本機權限執行 `npm run audio:score:verify`，兩者都通過才算完成。
+   - 辨識流程變更時，另執行 `npx tsx scripts/build-score-examples.ts` 重建三首範例樂譜，再執行 `npm run test:e2e -- tests/e2e/score-examples.spec.ts` 驗證。
 4. 驗證獨立輸出的 HTML 外觀與音訊跳轉時，從專案根目錄執行 `npm run audio:score:serve`，再用 Browser 開啟 `http://127.0.0.1:3200/.audio-score/安靜/index.html` 與 `http://127.0.0.1:3200/.audio-score/楓/index.html`。必須實際檢查兩份畫面；不可使用 `file://`，也不可只依賴自動驗證結果。
 5. E2E 分兩種，都不使用 `3200`：
    - 開發中執行 `npm run test:e2e -- <測試檔>`，只跑受影響的流程。未設定 `PLAYWRIGHT_BASE_URL` 時，由 Playwright 自動在 `3300` 啟動 dev server；不要改用 `npm run dev` 的 `3000`。

@@ -4,7 +4,8 @@ import {
   applyScoreEdits, createScoreDocument, mergeEdits, ScoreStorageError, toScoreData, toScoreStorageError,
   type CreateScoreDocumentInput, type OpenedScoreDocument, type ScoreDocumentSummary, type ScoreEdits, type ScoreView,
 } from '~/shared/score-library/scoreDocument'
-import { exportScoreFile, exportLibraryFile, type ExportScore, type ScoreWithAudio } from '~/shared/score-library/scoreFile'
+import { createExampleId, type ScoreExample } from '~/shared/score-library/scoreExamples'
+import { exportScoreFile, exportLibraryFile, importScoreFile, type ExportScore, type ScoreWithAudio } from '~/shared/score-library/scoreFile'
 import { writeScoreIdToUrl } from '~/shared/ui/scoreUrl'
 import type { ViewerScoreData } from '~/tools/audio-score-viewer/viewerData'
 
@@ -58,6 +59,21 @@ export function useScoreLibrary() {
     show(found, await store.getAudio(id))
     writeScoreIdToUrl(id)
     return true
+  }
+
+  async function openExample({ slug }: ScoreExample): Promise<void> {
+    const id = createExampleId(slug)
+    if (await open(id)) return
+
+    const blob = await $fetch<Blob>(`/examples/${slug}.score.json`, { responseType: 'blob', retry: false, timeout: 30000 })
+    const [score] = await importScoreFile(new File([blob], slug + '.score.json'))
+    if (!score) throw new Error('Missing example score')
+    const store = await useScoreDocumentStore()
+    // A concurrent tab may have already added and edited this example.
+    await store.create({ ...score, document: { ...score.document, id } }).catch(cause => {
+      throw toScoreStorageError(cause)
+    })
+    if (!await open(id)) throw new Error('Could not open the example')
   }
 
   async function createFromJob(job: SucceededJob, audio: Blob | undefined): Promise<void> {
@@ -201,7 +217,7 @@ export function useScoreLibrary() {
   onBeforeUnmount(releaseAudio)
 
   return {
-    scores, opened, persistent, refresh, open, close, remove, rename, downloadAudio, createFromJob,
+    scores, opened, persistent, refresh, open, openExample, close, remove, rename, downloadAudio, createFromJob,
     importScores, exportScore, exportCard, exportLibrary, saveScore, saveDraft, saveTransposeOffset,
   }
 

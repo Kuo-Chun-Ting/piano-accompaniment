@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import ScoreExamples from './ScoreExamples.vue'
 import ProductIcon from './ProductIcon.vue'
 import StudioSurface from './StudioSurface.vue'
 import { forgetJob, trackedJobId } from '~/shared/audio-transcription/trackedJob'
 import { AUDIO_SCORE_PHASES, audioScorePhase, audioScoreStageLabel } from '~/shared/audio-transcription/job'
 import { ScoreStorageError } from '~/shared/score-library/scoreDocument'
+import { isExampleId, type ExamplePreview } from '~/shared/score-library/scoreExamples'
 import { formatElapsedTime } from '~/shared/ui/elapsedTime'
 import { readScoreIdFromUrl, writeScoreIdToUrl } from '~/shared/ui/scoreUrl'
 const emit = defineEmits<{ busy: [value: boolean]; result: [value: boolean] }>()
@@ -18,7 +20,10 @@ const uploadHost = ref<HTMLDialogElement | HTMLDivElement | null>(null)
 const uploadOpen = ref(false)
 const dragging = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
-const filename = computed(() => file.value?.name || (job.value?.title ? `${job.value.title}.wav` : ''))
+const example = shallowRef<ExamplePreview>()
+const openingExample = ref(false)
+const previewFile = computed(() => example.value?.file ?? file.value)
+const filename = computed(() => previewFile.value?.name || (job.value?.title ? `${job.value.title}.wav` : ''))
 const filenameParts = computed(() => {
   const characters = Array.from(filename.value)
   return { start: characters.slice(0, -8).join(''), tail: characters.slice(-8).join('') }
@@ -29,6 +34,8 @@ const saving = ref(false)
 const { confirmation, progress, error: transferError, prepareImport, prepareExport, confirm, exportCard } = useScoreTransfers(library)
 const importing = computed(() => progress.value === 'Import')
 const locked = computed(() => busy.value || reconnecting.value || saving.value)
+const fileLocked = computed(() => locked.value || importing.value || openingExample.value)
+const showExamples = computed(() => !file.value && !job.value && !checking.value && !progress.value && !confirmation.value)
 const needsFile = computed(() => Boolean(job.value && !file.value && !locked.value && !finishedJob.value))
 const stage = computed(() => uploading.value ? 'uploading' : job.value?.stage ?? '')
 const phase = computed(() => audioScorePhase(stage.value))
@@ -128,11 +135,42 @@ function closeScore(): void {
   library.close()
 }
 
-function openUpload(value: File): void {
-  if (progress.value) return
+function selectExample(preview: ExamplePreview): void {
+  error.value = ''
   transferError.value = ''
-  if (!locked.value) void selectFile(value)
+  example.value = preview
+}
+
+function removeFile(): void {
+  example.value = undefined
+  reset()
+}
+
+// The preview mix stays out of the upload queue, including on retries.
+async function transcribe(): Promise<void> {
+  if (!example.value) return start()
+  if (openingExample.value) return
+  openingExample.value = true
+  error.value = ''
+  try {
+    await library.openExample(example.value)
+    uploadOpen.value = false
+    example.value = undefined
+  } catch (cause) {
+    error.value = cause instanceof ScoreStorageError ? cause.message : 'Could not open this example. Try again.'
+  } finally {
+    openingExample.value = false
+  }
+}
+
+async function openUpload(value?: File): Promise<void> {
+  if (progress.value || openingExample.value) return
+  transferError.value = ''
   uploadOpen.value = true
+  if (!locked.value && value) {
+    await selectFile(value)
+    if (file.value) example.value = undefined
+  }
 }
 
 function importFile(value: File): void {
@@ -150,8 +188,8 @@ async function confirmTransfer(): Promise<void> {
 
 /** Closing during transcription minimizes the dialog; otherwise it discards the file. */
 function closeUpload(): void {
-  if (importing.value) return
-  if (!locked.value && !finishedJob.value) reset()
+  if (importing.value || openingExample.value) return
+  if (!locked.value && !finishedJob.value) removeFile()
   uploadOpen.value = false
 }
 
@@ -168,14 +206,17 @@ function onUploadBackdrop(event: MouseEvent): void {
 function onFile(event: Event): void {
   const value = (event.target as HTMLInputElement).files?.[0]
   ;(event.target as HTMLInputElement).value = ''
-  if (value) openUpload(value)
+  if (value) void openUpload(value)
 }
 function onDrop(event: DragEvent): void {
   dragging.value = false
-  if (event.dataTransfer?.files.length !== 1) return
+  if (fileLocked.value || event.dataTransfer?.files.length !== 1) return
   const value = event.dataTransfer.files[0]!
-  if (!filename.value && (value.name.toLowerCase().endsWith('.json') || value.type === 'application/json')) importFile(value)
-  else openUpload(value)
+  if (!filename.value && (value.name.toLowerCase().endsWith('.json') || value.type === 'application/json')) {
+    // Score import prompts and errors belong to the shelf, behind the new-score dialog.
+    if (showShelf.value) closeUpload()
+    importFile(value)
+  } else void openUpload(value)
 }
 function onDragLeave(event: DragEvent): void {
   const zone = event.currentTarget as HTMLElement
@@ -199,6 +240,9 @@ function onDragLeave(event: DragEvent): void {
         </template>
       </AudioScoreResult>
       <footer class="audio-credit">
+        <template v-if="isExampleId(opened.document.id)">
+          <a href="/examples/credits.html" target="_blank" rel="noreferrer">Recording credits</a> ·
+        </template>
         <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">Salamander Grand Piano · Alexander Holm · CC BY 3.0</a>
       </footer>
     </template>
@@ -208,24 +252,25 @@ function onDragLeave(event: DragEvent): void {
         @import-file="importFile" @export-library="prepareExport" @export-card="exportCard"
         @clear-error="transferError = ''" @cancel-transfer="confirmation = undefined" @confirm-transfer="confirmTransfer"
         @open="transferError = ''; library.open($event)" @remove="library.remove" @rename="library.rename"
-        @choose-file="openUpload" @show-transcription="uploadOpen = true" />
-      <component :is="showShelf ? 'dialog' : 'div'" ref="uploadHost" :class="{ 'upload-dialog': showShelf }"
+        @new-score="openUpload()" @choose-file="openUpload" @show-transcription="uploadOpen = true" />
+      <component :is="showShelf ? 'dialog' : 'div'" ref="uploadHost" :class="{ 'upload-dialog': showShelf, 'choosing-file': showExamples && !example }"
         :aria-label="showShelf ? 'New score' : undefined" @cancel="onUploadCancel" @click="onUploadBackdrop">
         <StudioSurface v-if="!showShelf || uploadOpen" class="audio-import import-panel" :class="{ 'drag-active': dragging }">
-          <div class="drop-zone" :class="{ dragging, selected: filename, disabled: locked || importing }"
-            @dragover.prevent="dragging = !locked && !importing" @dragleave="onDragLeave" @drop.prevent="onDrop">
+          <div class="drop-zone" :class="{ dragging, selected: filename, disabled: fileLocked }"
+            @dragover.prevent="dragging = !fileLocked" @dragleave="onDragLeave" @drop.prevent="onDrop">
             <div class="file-row">
               <label class="file-picker" :class="{ 'file-info': filename }" :title="filename ? 'Choose another WAV file' : undefined">
                 <ProductIcon class="note-icon" />
                 <span v-if="filename" class="filename" :title="filename" :aria-label="filename"><span class="filename-start">{{ filenameParts.start }}</span><span class="filename-tail">{{ filenameParts.tail }}</span></span>
                 <span v-else class="picker-caption"><span>Choose a WAV file</span><span id="audio-file-limit" class="file-limit">Max 60 seconds · 25 MB</span></span>
-                <input ref="fileInput" aria-label="Audio file" :aria-describedby="!filename ? 'audio-file-limit' : undefined" type="file" accept=".wav,audio/wav" :disabled="locked || importing" @change="onFile">
+                <input ref="fileInput" aria-label="Audio file" :aria-describedby="!filename ? 'audio-file-limit' : undefined" type="file" accept=".wav,audio/wav" :disabled="fileLocked" @change="onFile">
               </label>
-              <button v-if="filename && !locked && !importing" class="remove-file" aria-label="Remove file" title="Remove file" @click="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg></button>
+              <button v-if="filename && !fileLocked" class="remove-file" aria-label="Remove file" title="Remove file" @click="removeFile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg></button>
               <span v-else-if="filename" class="remove-placeholder" aria-hidden="true" />
             </div>
-            <AudioFilePreview v-if="file" :file="file" :disabled="false" />
+            <AudioFilePreview v-if="previewFile" :file="previewFile" :disabled="openingExample" />
           </div>
+          <ScoreExamples v-if="showExamples" v-show="!example" @select="selectExample" />
           <footer class="import-footer">
             <div class="progress-slot">
               <ol v-if="locked && !starting" class="phase-progress" :class="{ advancing }" aria-label="Transcription stages">
@@ -243,7 +288,7 @@ function onDragLeave(event: DragEvent): void {
               </template>
               <button v-else-if="finishedJob" class="primary" data-test="retry-save" @click="saveFinished">Retry</button>
               <button v-else-if="needsFile" class="primary" data-test="start-transcription" @click="fileInput?.click()">Choose file again</button>
-              <button v-else class="primary" :disabled="!file || checking || importing" data-test="start-transcription" @click="start">{{ job?.status === 'failed' ? 'Retry' : 'Transcribe' }}</button>
+              <button v-else class="primary" :disabled="!previewFile || checking || fileLocked" data-test="start-transcription" @click="transcribe">{{ openingExample ? 'Opening…' : job?.status === 'failed' ? 'Retry' : 'Transcribe' }}</button>
             </div>
             <p v-if="starting && waitSeconds >= 1" class="wait-hint" aria-live="polite">
               <strong>The server may take 2–3 minutes to wake up.</strong> It sleeps when inactive to stay on Azure’s free tier.
@@ -251,7 +296,7 @@ function onDragLeave(event: DragEvent): void {
             <p v-if="needsFile" class="file-notice">Select the WAV file again to continue.</p>
             <p v-if="error" role="alert" class="error">{{ error }}</p>
           </footer>
-          <button v-if="closable && !importing" class="close-upload" type="button" aria-label="Close" title="Close" @click="closeUpload">
+          <button v-if="closable && !importing && !openingExample" class="close-upload" type="button" aria-label="Close" title="Close" @click="closeUpload">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg>
           </button>
         </StudioSurface>
@@ -264,6 +309,13 @@ function onDragLeave(event: DragEvent): void {
 .audio-workspace { min-width: 0; }
 .audio-import { position: relative; width: 380px; max-width: 100%; margin: clamp(48px, 15vh, 160px) auto 0; }
 .upload-dialog { width: 380px; max-width: calc(100% - 24px); padding: 0; border: 0; background: transparent; overflow: visible; }
+.upload-dialog.choosing-file { margin: max(60px, min(50dvh - 130px, 100dvh - 445px)) auto auto; }
+.choosing-file:not(.upload-dialog) .audio-import { margin-top: clamp(14px, min(15dvh, 100dvh - 546px), 160px); }
+.choosing-file .drop-zone { padding-bottom: 4px; }
+@media (max-height: 540px) {
+  .upload-dialog.choosing-file .audio-import { max-height: calc(100dvh - 72px); overflow-y: auto; }
+  .upload-dialog.choosing-file .audio-import .close-upload { position: fixed; top: 6px; right: max(12px, 50vw - 190px); }
+}
 .upload-dialog::backdrop { background: #0000004d; }
 .upload-dialog .audio-import { margin: 0; }
 .close-upload { position: absolute; top: -44px; right: 0; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--card); color: var(--label-2); }

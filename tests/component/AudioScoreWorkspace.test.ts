@@ -56,6 +56,7 @@ async function storeScore(id = 'score-1', title = '楓') {
 }
 
 async function chooseFile(wrapper: Awaited<ReturnType<typeof mountAudio>>, name: string) {
+  if (wrapper.find('.new-score').exists() && !wrapper.find('.file-picker').exists()) await wrapper.get('.new-score').trigger('click')
   const input = wrapper.get('input[accept*=wav]')
   Object.defineProperty(input.element, 'files', { value: [new File(['RIFF0000WAVEtest'], name)], configurable: true })
   await input.trigger('change')
@@ -474,6 +475,9 @@ test('test_AudioScoreWorkspace_when_file_chosen_from_new_score_then_opens_upload
   const wrapper = await mountAudio()
 
   // Act
+  await wrapper.get('.new-score').trigger('click')
+  expect(uploadDialog(wrapper).open).toBe(true)
+  expect(wrapper.get('[aria-controls="score-examples"]').attributes('aria-expanded')).toBe('false')
   await chooseFile(wrapper, 'song.wav')
 
   // Assert
@@ -536,7 +540,7 @@ test('test_AudioScoreWorkspace_when_first_score_transcribing_then_full_page_card
   expect(shelfWhileOpen).toBe(false)
   expect(wrapper.find('.drop-zone').exists()).toBe(false)
   expect(wrapper.get('.transcription-tile').text()).toContain('楓')
-  expect(wrapper.get('.new-score input').attributes('disabled')).toBeDefined()
+  expect(wrapper.get('.new-score').attributes('disabled')).toBeDefined()
   await wrapper.get('.transcription-tile button').trigger('click')
   expect(wrapper.find('.score-shelf').exists()).toBe(false)
   expect(wrapper.find('dialog.upload-dialog').exists()).toBe(false)
@@ -596,7 +600,7 @@ test('test_AudioScoreWorkspace_when_job_succeeds_then_stays_locked_until_saved_a
     // Act: minimize while saving, then let the download finish.
     await wrapper.get('[aria-label=Close]').trigger('click')
     const tileWhileSaving = wrapper.get('.transcription-tile').text()
-    const newScoreLocked = wrapper.get('.new-score input').attributes('disabled') !== undefined
+    const newScoreLocked = wrapper.get('.new-score').attributes('disabled') !== undefined
     finishDownload(new Blob(['wav']))
     await flushPromises()
 
@@ -955,7 +959,7 @@ test('test_AudioScoreWorkspace_when_starting_then_can_minimize_and_cancel_withou
   expect(wrapper.find('.phase-progress').exists()).toBe(false)
   await wrapper.get('[aria-label=Close]').trigger('click')
   expect(wrapper.get('.transcription-tile').text()).toContain('Starting transcription service…')
-  expect(wrapper.get('.new-score input').attributes('disabled')).toBeDefined()
+  expect(wrapper.get('.new-score').attributes('disabled')).toBeDefined()
   expect(wrapper.get('input[accept*=json]').attributes('disabled')).toBeDefined()
   await wrapper.get('.transcription-tile button').trigger('click')
   await wrapper.get('.import-footer .secondary').trigger('click')
@@ -1235,5 +1239,92 @@ test.each([
   // Assert
   expect(wrapper.get('[role=alert]').text()).toContain(limit)
   expect(trackedId()).toBeNull()
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_example_load_fails_then_retries_locally_and_never_uploads', async () => {
+  // Arrange
+  const wrapper = await mountAudio()
+  fetchMock.mockRejectedValue(new Error('Offline'))
+
+  // Act
+  await wrapper.get('[aria-controls="score-examples"]').trigger('click')
+  const row = wrapper.get('#score-examples button')
+  await row.trigger('click')
+  await flushPromises()
+
+  // Assert
+  expect(wrapper.get('#score-examples [role=alert]').text()).toContain('Try again')
+  const attempts = fetchMock.mock.calls.length
+  await row.trigger('click')
+  await flushPromises()
+  expect(fetchMock.mock.calls.length).toBeGreaterThan(attempts)
+  expect(fetchMock.mock.calls.every(([url]) => url.startsWith('/examples/'))).toBe(true)
+  expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeDefined()
+  expect(trackedId()).toBeNull()
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_user_file_replaces_pending_example_then_only_user_file_is_submitted', async () => {
+  // Arrange
+  const pending = Promise.withResolvers<Blob>()
+  fetchMock.mockReturnValue(pending.promise)
+  const wrapper = await mountAudio()
+  await wrapper.get('[aria-controls="score-examples"]').trigger('click')
+  await wrapper.get('#score-examples button').trigger('click')
+  const signal = fetchMock.mock.calls[0]![1].signal as AbortSignal
+
+  // Act
+  await chooseFile(wrapper, 'mine.wav')
+  pending.resolve(new Blob(['obsolete']))
+  await flushPromises()
+  fetchMock.mockResolvedValueOnce({ ready: true }).mockRejectedValueOnce({ statusCode: 409 })
+  await wrapper.get('[data-test=start-transcription]').trigger('click')
+  await flushPromises()
+
+  // Assert
+  expect(signal.aborted).toBe(true)
+  expect(wrapper.get('.filename').text()).toBe('mine.wav')
+  expect(fetchMock).toHaveBeenCalledWith('/api/audio-scores', expect.objectContaining({ body: expect.objectContaining({ name: 'mine.wav' }) }))
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_example_has_draft_then_reopens_local_changes_without_fetching_score', async () => {
+  // Arrange
+  await storeScore('example-greensleeves', 'Custom title')
+  await store.saveDraft('example-greensleeves', { tempo: 88 }, 0)
+  const wrapper = await mountAudio()
+  fetchMock.mockResolvedValueOnce(new Blob(['RIFF0000WAVEtest']))
+
+  // Act
+  await wrapper.get('.new-score').trigger('click')
+  await wrapper.get('[aria-controls="score-examples"]').trigger('click')
+  await wrapper.get('#score-examples button').trigger('click')
+  await flushPromises()
+  await wrapper.get('[data-test=start-transcription]').trigger('click')
+  await flushPromises()
+
+  // Assert
+  expect(wrapper.getComponent({ name: 'AudioScoreResult' }).props('scoreDraft')).toEqual({ tempo: 88 })
+  expect(wrapper.getComponent({ name: 'AudioScoreResult' }).props('data').title).toBe('Custom title')
+  expect(wrapper.get('footer a[href="/examples/credits.html"]').text()).toBe('Recording credits')
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/examples/greensleeves.wav'])
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_invalid_score_dropped_in_new_score_dialog_then_shows_shelf_error', async () => {
+  // Arrange
+  await storeScore()
+  const wrapper = await mountAudio()
+  await wrapper.get('.new-score').trigger('click')
+  const file = new File(['broken'], 'broken.json')
+
+  // Act
+  await wrapper.get('.drop-zone').trigger('drop', { dataTransfer: { files: [file] } })
+  await flushPromises()
+
+  // Assert
+  expect(uploadDialog(wrapper).open).toBe(false)
+  expect(wrapper.get('.score-shelf [role=alert]').text()).toContain('Couldn’t import')
   wrapper.unmount()
 })
