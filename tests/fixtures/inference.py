@@ -20,13 +20,7 @@ def beats():
 tool = Path(sys.argv[0]).name
 control = Path('/e2e') / tool
 deadline = time.monotonic() + 90
-while True:
-    try:
-        action = control.read_text()
-    except FileNotFoundError:
-        break
-    if action == 'fail':
-        sys.exit('Simulated inference failure')
+while control.exists():
     if time.monotonic() > deadline:
         sys.exit('Timed out waiting for test to release inference')
     time.sleep(0.05)

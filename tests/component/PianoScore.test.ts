@@ -53,7 +53,7 @@ test.each([
   { condition: 'fully_visible', top: 220, bottom: 470, shouldScroll: false },
   { condition: 'editing_same_line', top: 430, bottom: 680, editing: true, shouldScroll: false },
   { condition: 'editing_next_line', top: 430, bottom: 680, editing: true, nextBar: 4, shouldScroll: true },
-])('test_PianoScore_when_playback_row_is_$condition_then_scrolls_only_as_needed', async ({
+])('test_PianoScore_when_playback_row_changes_then_scrolls_only_as_needed ($condition)', async ({
   top, bottom, editing = false, nextBar = 1, shouldScroll,
 }) => {
   // Arrange: browser geometry is external to the component.
@@ -126,3 +126,38 @@ function buildMeasure(index: number): ScoreMeasure {
     ],
   }
 }
+
+test('test_PianoScore_when_editing_multiple_bars_then_shows_chord_and_pedal_hints_once_per_line', async () => {
+  // Arrange
+  const version = buildVersion(8)
+  const bars = version.measures.map((_, index) => ({
+    index, left: 0, treble: 50, bass: 150, step: 5, heads: [], positions: [{ beat: 1, x: 0 }, { beat: 5, x: 200 }],
+  }))
+
+  // Act
+  const wrapper = await mountSuspended(PianoScore, {
+    props: {
+      title: 'Hints', version, editingLyrics: true, draftLyrics: version.measures.map(() => []), showPlaybackPosition: false,
+      playbackPosition: { elapsedSeconds: 0, totalDurationSeconds: 16, progress: 0, measureIndex: 0, measureProgress: 0, beat: 1, activeEventIds: [] },
+    },
+    global: {
+      stubs: {
+        PianoScoreSystem: {
+          props: ['system'], setup: () => ({ bars }),
+          template: '<div><slot name="lyrics" :anchors="[]" :bars="bars.slice(system.startMeasureIndex, system.startMeasureIndex + system.measures.length)" /></div>',
+        },
+        ScoreLyricEditor: true,
+      },
+    },
+  })
+
+  // Assert
+  const lines = wrapper.findAll('.system-row')
+  expect(lines).toHaveLength(2)
+  for (const line of lines) {
+    expect(line.findAll('.chord-zone')).toHaveLength(4)
+    expect(line.findAll('.chord-zone span').map(label => label.text())).toEqual(['＋ Chord'])
+    expect(line.findAll('[aria-label="Add pedal"]').map(button => button.text())).toEqual(['Ped.'])
+  }
+  wrapper.unmount()
+})

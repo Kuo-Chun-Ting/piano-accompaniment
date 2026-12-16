@@ -20,10 +20,8 @@
 
 3. E2E test：
    - 使用 Playwright。
-   - 適用於跨元件、跨頁面、音訊上傳、API 串接與完整使用者流程。
-   - 從 `tests/fixtures/site.ts` 匯入 `test`，另開獨立瀏覽器環境時使用 `newPage`。轉譜流程走本機後端，用 `api.inference` 控制推論工具。純畫面測試可沿用固定樂譜資料。
-
-4. 修改 Unit / Component / E2E test 時，同步更新 `docs/test-inventory.html`。
+   - 只驗證需要真實瀏覽器或前後端串接的核心流程。Unit 或 Component 已涵蓋主要風險時，不再加 E2E。
+   - 從 `tests/fixtures/site.ts` 匯入 `test`，另開獨立瀏覽器環境時使用 `newPage`。轉譜流程走本機後端，用 `api.inference` 暫停或放行推論。從既有樂譜開始的測試用 `restoreJob` 載入固定資料。
 
 # 驗證方式
 

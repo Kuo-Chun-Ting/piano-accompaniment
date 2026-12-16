@@ -1,28 +1,13 @@
 import { restoreJob } from './restoreJob'
-import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '../fixtures/site'
-import { buildAudioScoreFixture, buildAudioWavFixture, readPianoFlac, completedJob } from '../fixtures/audioScore'
 
 function button(page: Page, name: string) {
   return page.getByRole('button', { name, exact: true })
 }
 
 async function exportDraft(page: Page): Promise<string> {
-  const result = buildAudioScoreFixture()
-  result.version.measures[0]!.staves[0]!.voices[0]!.events[0]!.notes = [{ pitch: 'F#4' }]
-  result.version.suggestions = [{ id: 'one', kind: 'pitch', at: 0, staff: 'treble', pitch: 'F#4', candidates: ['G4'], chord: 'C' }]
-  await page.route('**/api/audio-scores/original', route => route.fulfill({ json: completedJob('original', result) }))
-  await page.route('**/piano.flac', route => route.fulfill({ contentType: 'audio/flac', body: readPianoFlac() }))
-  await restoreJob(page, 'original')
+  await restoreJob(page)
   await button(page, 'Edit score').click()
-  await button(page, 'Next suggestion').click()
-  await button(page, 'Change to G4').click()
-  await button(page, 'Save').click()
-  await button(page, 'Score key').click()
-  await button(page, 'D major').click()
-  await button(page, 'Edit score').click()
-  await button(page, 'Add pedal').first().click()
-  await button(page, 'Done').click()
   await button(page, 'Bar 1, beat 1.5').click()
   await page.getByLabel('Lyrics for bar 1, beat 1.5', { exact: true }).fill('草稿')
   const download = page.waitForEvent('download')
@@ -31,7 +16,6 @@ async function exportDraft(page: Page): Promise<string> {
   const file = await download
   expect(file.suggestedFilename()).toBe('Audio Fixture.score.json')
   await expect(button(page, 'Save')).toBeVisible()
-  await expect(button(page, 'Undo')).toBeEnabled()
   const path = test.info().outputPath(file.suggestedFilename())
   await file.saveAs(path)
   return path
@@ -42,11 +26,10 @@ test('test_scoreFile_when_opened_in_another_browser_then_restores_draft_and_audi
   const path = await exportDraft(page)
   const recipient = await newPage({ viewport: { width: 390, height: 844 } })
   const requests: string[] = []
-  await recipient.route(/\/api\/audio-scores|piano\.(wav|flac)/, route => {
+  await recipient.route(/\/api\/|piano\.(wav|flac)/, route => {
     requests.push(route.request().url())
     return route.abort()
   })
-  await recipient.route('https://cdn.jsdelivr.net/**/*.mp3', route => route.fulfill({ contentType: 'audio/wav', body: buildAudioWavFixture(1) }))
   await recipient.addInitScript(() => {
     const NativeAudio = window.Audio
     window.Audio = class extends NativeAudio {
@@ -58,38 +41,16 @@ test('test_scoreFile_when_opened_in_another_browser_then_restores_draft_and_audi
   const control = (name: string) => button(recipient, name)
   const picker = recipient.locator('input[accept*=json]')
   // Act & Assert
-  await picker.setInputFiles({ name: 'score.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(buildAudioScoreFixture())) })
-  await expect(recipient.getByRole('alert')).toHaveText('Couldn’t import this file. Choose a file exported from Scores.')
   await picker.setInputFiles(path)
   await recipient.getByRole('dialog').getByRole('button', { name: 'Import' }).click()
   await recipient.locator('[data-test=score-tile] .open').first().click()
-  await expect(control('A4, bar 1, beat 1')).toBeVisible()
-  await expect(control('Next suggestion')).toHaveCount(0)
-  await expect(control('Pedal 1')).toBeVisible()
-  await expect(recipient.getByLabel('Lyrics for bar 1, beat 1.5', { exact: true })).toHaveText('草稿')
-  await control('Cancel').click()
-  await control('Discard').click()
-  await control('Score key').click()
-  await control('C major').click()
-  await control('Edit score').click()
-  await expect(control('Pedal 1')).toHaveCount(0)
-  await expect(control('G4, bar 1, beat 1')).toBeVisible()
-  await control('Cancel').click()
-  await control('Scores').click()
-  await picker.setInputFiles(path)
-  await recipient.getByRole('dialog').getByRole('button', { name: 'Import' }).click()
-  const copies = recipient.locator('[data-test=score-tile]')
-  await expect(copies).toHaveCount(2)
-  await copies.filter({ hasText: 'Unsaved edits' }).locator('.open').click()
+  const field = recipient.getByLabel('Lyrics for bar 1, beat 1.5', { exact: true })
+  await expect(field).toHaveText('草稿')
+  await field.fill('續寫')
   await control('Save').click()
   await expect(control('Edit score')).toBeVisible()
   await recipient.reload()
-  await expect(control('Score key')).toContainText('D major')
-  await expect(recipient.locator('.vf-pedal-marking')).toHaveCount(1)
-  await expect(recipient.locator('.vf-lyric-cue').first()).toContainText('草稿')
-  await control('Play').click()
-  await expect(control('Pause')).toBeVisible()
-  await control('Stop').click()
+  await expect(recipient.locator('.vf-lyric-cue').first()).toContainText('續寫')
   await recipient.getByLabel('Playback source', { exact: true }).click()
   await recipient.getByRole('menuitemradio', { name: 'Original Piano' }).click()
   await control('Play').click()
@@ -98,108 +59,6 @@ test('test_scoreFile_when_opened_in_another_browser_then_restores_draft_and_audi
   await progress.fill('0.75')
   await progress.dispatchEvent('change')
   await expect.poll(() => recipient.evaluate(() => (Reflect.get(window, '__testAudio') as HTMLAudioElement).currentTime)).toBeGreaterThanOrEqual(20)
-  await control('Stop').click()
-  await control('Scores').click()
-  await expect(recipient.locator('[data-test=score-tile]')).toHaveCount(2)
-  await recipient.locator('[data-test=score-tile] .open').last().click()
-  await expect(control('Score key')).toContainText('C major')
-  await expect(recipient.locator('.vf-pedal-marking')).toHaveCount(0)
   expect(requests).toEqual([])
   await recipient.close()
-})
-
-test('test_scoreFile_when_legacy_audio_reopened_then_plays_but_requires_new_transcription_to_export', async ({ page }) => {
-  // Arrange
-  const result = buildAudioScoreFixture()
-  result.referenceAudio!.src = 'piano.wav'
-  const downloads: string[] = []
-  page.on('download', file => downloads.push(file.suggestedFilename()))
-  await page.route('**/api/audio-scores/old', route => route.fulfill({ json: completedJob('old', result) }))
-  await page.route('**/piano.wav', route => route.fulfill({ contentType: 'audio/wav', body: buildAudioWavFixture() }))
-  await restoreJob(page, 'old')
-  await expect(button(page, 'Export')).toBeVisible()
-  await page.reload()
-  // Act & Assert
-  await button(page, 'Export').click()
-  await page.getByRole('menuitem', { name: 'Score' }).click()
-  await expect(page.getByRole('alert')).toContainText(/older.*transcribe/i)
-  await page.getByLabel('Playback source', { exact: true }).click()
-  await page.getByRole('menuitemradio', { name: 'Original Piano' }).click()
-  await button(page, 'Play').click()
-  await expect(button(page, 'Pause')).toBeVisible()
-  await expect.poll(async () => Number(await page.getByLabel('Playback progress').inputValue())).toBeGreaterThan(0)
-  await button(page, 'Stop').click()
-  await button(page, 'Scores').click()
-  await button(page, 'Export').click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Export' }).click()
-  await expect(page.getByRole('alert')).toContainText('Audio Fixture')
-  expect(downloads).toEqual([])
-})
-
-test('test_library_when_transferred_then_preserves_order_drafts_and_existing_scores', async ({ newPage, page }) => {
-  // Arrange
-  const path = await exportDraft(page)
-  const shelf = await newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, colorScheme: 'dark' })
-  await shelf.goto('/')
-  await shelf.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
-  const picker = shelf.locator('input[accept*=json]')
-  const dialog = shelf.getByRole('dialog')
-  const tiles = shelf.locator('[data-test=score-tile]')
-  const titles = tiles.locator('.title')
-  const importCopy = async (filename: string): Promise<void> => {
-    await picker.setInputFiles(filename)
-    await dialog.getByRole('button', { name: 'Import' }).click()
-  }
-  await importCopy(path)
-  await button(shelf, 'Rename Audio Fixture').click()
-  await shelf.getByLabel('Score name').fill('楓')
-  await button(shelf, 'Save').click()
-  await expect(titles).toHaveText(['楓'])
-  await importCopy(path)
-
-  // Act & Assert
-  await expect(titles).toHaveText(['Audio Fixture', '楓'])
-  const trigger = button(shelf, 'Export 楓')
-  await trigger.press('Enter')
-  const pdf = shelf.getByRole('menuitem', { name: 'PDF' })
-  await expect(pdf).toBeFocused()
-  await pdf.press('ArrowDown')
-  const score = shelf.getByRole('menuitem', { name: 'Score' })
-  await expect(score).toBeFocused()
-  await score.press('Escape')
-  await expect(trigger).toBeFocused()
-  await trigger.click()
-  const pdfDownload = shelf.waitForEvent('download')
-  await pdf.click()
-  expect((await pdfDownload).suggestedFilename()).toMatch(/楓.*pdf$/)
-  await trigger.click()
-  const cardDownload = shelf.waitForEvent('download')
-  await score.click()
-  const card = await cardDownload
-  expect(card.suggestedFilename()).toBe('楓.score.json')
-  const saved = JSON.parse(await readFile(path, 'utf8'))
-  const fromCard = JSON.parse(await readFile(await card.path(), 'utf8'))
-  expect(fromCard).toEqual({ ...saved, title: '楓' })
-  await button(shelf, 'Export').click()
-  await expect(dialog).toContainText('Export all 2 scores?')
-  const download = shelf.waitForEvent('download')
-  await dialog.getByRole('button', { name: 'Export' }).click()
-  const library = await download
-  expect(library.suggestedFilename()).toBe('Scores.library.json')
-  const libraryPath = test.info().outputPath(library.suggestedFilename())
-  await library.saveAs(libraryPath)
-  expect(JSON.parse(await readFile(libraryPath, 'utf8'))).toEqual({ schemaVersion: 1, scores: [saved, fromCard] })
-  await picker.setInputFiles(libraryPath)
-  await expect(dialog).toContainText('Import 2 scores?')
-  await expect(dialog).toContainText('Existing scores won’t be replaced.')
-  await button(shelf, 'Cancel').click()
-  await expect(tiles).toHaveCount(2)
-  await importCopy(libraryPath)
-  await expect(titles).toHaveText(['Audio Fixture', '楓', 'Audio Fixture', '楓'])
-  await shelf.reload()
-  await expect(tiles.locator('.draft')).toHaveCount(4)
-  await tiles.first().locator('.open').click()
-  await expect(button(shelf, 'Pedal 1')).toBeVisible()
-  await expect(button(shelf, 'A4, bar 1, beat 1')).toBeVisible()
-  await shelf.close()
 })

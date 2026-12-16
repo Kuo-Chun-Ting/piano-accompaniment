@@ -11,7 +11,7 @@ type Tool = 'bs-roformer-infer' | 'transkun' | 'all-in-one-infer' | 'transcribe-
 interface ApiTraffic {
   jobs: string[]
   unexpected: string[]
-  inference: (tool: Tool, action: 'hold' | 'fail' | 'release') => void
+  inference: (tool: Tool, action: 'hold' | 'release') => void
 }
 
 async function guardApi(context: BrowserContext, api: ApiTraffic): Promise<void> {

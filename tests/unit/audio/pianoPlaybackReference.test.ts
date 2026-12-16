@@ -1,6 +1,7 @@
 import { effectScope, ref } from 'vue'
 import { afterEach, expect, test, vi } from 'vitest'
 import { usePianoPlayback } from '../../../composables/usePianoPlayback'
+import { PIANO_SAMPLE_URLS } from '../../../shared/audio/pianoSamples'
 import type { ScoreVersion } from '../../../shared/arrangement/types'
 
 let audio: FakeAudio | null = null
@@ -164,5 +165,39 @@ test('test_usePianoPlayback_when_starting_pickup_then_plays_first_attack_and_pre
   // Assert
   expect(initialSeconds).toBeCloseTo(4.205, 5)
   expect(audio?.currentTime).toBeCloseTo(2.89)
+  scope.stop()
+})
+
+test('test_previewPitch_when_repeating_then_loads_only_requested_samples_and_reuses_them_in_playback', async () => {
+  // Arrange
+  installBrowserAudioStub()
+  const mock_start = vi.fn()
+  const mock_fetch = vi.fn(async (_url: string) => new Response(new ArrayBuffer(1)))
+  vi.stubGlobal('fetch', mock_fetch)
+  vi.stubGlobal('AudioContext', class {
+    currentTime = 0
+    async resume() {}
+    async close() {}
+    async decodeAudioData() { return {} }
+    createBufferSource() {
+      return { connect: (gain: unknown) => gain, addEventListener() {}, start: mock_start, stop() {} }
+    }
+    createGain() {
+      return { connect() {}, gain: { setValueAtTime() {}, linearRampToValueAtTime() {} } }
+    }
+  })
+  const scope = effectScope()
+  const playback = scope.run(() => usePianoPlayback())!
+
+  // Act
+  for (const pitch of ['D4', 'E4', 'D4']) await playback.previewPitch(pitch)
+  expect(mock_start).toHaveBeenCalledTimes(3)
+  const previewUrls = mock_fetch.mock.calls.map(([url]) => url)
+  await playback.togglePlayback(buildVersion(), 120)
+
+  // Assert
+  expect(previewUrls).toEqual([PIANO_SAMPLE_URLS.D4, PIANO_SAMPLE_URLS.E4])
+  expect(playback.status.value).toBe('playing')
+  for (const sample of previewUrls) expect(mock_fetch.mock.calls.filter(([url]) => url === sample)).toHaveLength(1)
   scope.stop()
 })

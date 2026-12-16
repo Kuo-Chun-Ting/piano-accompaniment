@@ -2,6 +2,10 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { nextTick, ref } from 'vue'
+import { pitchReviewCase } from '../fixtures/scoreReview'
+import { reviewTranscription } from '../../shared/audio-transcription/scoreReview'
+import { noteSpans } from '../../shared/score-editing/notes'
+import { applyNotation } from '../../shared/score-library/scoreDocument'
 import ArrangementGrid from '../../components/ArrangementGrid.vue'
 import type { ArrangementSet, ScoreMeasure, ScoreMetadata } from '../../shared/arrangement/types'
 
@@ -59,6 +63,7 @@ beforeEach(() => {
       measureProgress: 0,
     }),
     togglePlayback: mockTogglePlayback,
+    previewPitch: vi.fn(),
     seekPlayback: mockSeekPlayback,
     changePlaybackTempo: mockChangePlaybackTempo,
     setPlaybackMode: mockSetPlaybackMode,
@@ -256,25 +261,85 @@ function buildScoreMetadata(): ScoreMetadata {
   return { title: 'Fixture Song', tempo: 72 }
 }
 
-test('test_ArrangementGrid_when_lyrics_saved_then_editor_undo_and_pdf_use_same_lyrics', async () => {
-  const saveScore = vi.fn().mockResolvedValue(undefined)
+test('test_ArrangementGrid_when_undoing_move_then_restores_lyric_and_selection_without_refocusing_after_reflow', async () => {
+  // Arrange
+  const arrangements = buildArrangementSet()
+  const version = arrangements.versions[1]!
+  version.measures = Array.from({ length: 8 }, (_, index) => buildScoreMeasure(index + 1))
+  const original = version.measures.map((_, index) => index === 3 ? [{ startBeat: 4.5, text: '想' }] : [])
+  version.measures.forEach((measure, index) => { measure.lyrics = original[index]! })
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements, chart: buildScoreMetadata(), saveScore: vi.fn() },
+    global: {
+      stubs: {
+        PianoScoreSystem: {
+          name: 'PianoScoreSystem', props: ['system'],
+          template: '<div><slot name="lyrics" :anchors="[]" :bars="[]" /></div>',
+        },
+        ScoreLyricEditor: { name: 'ScoreLyricEditor', props: ['lyrics', 'focusRequest'], template: '<div />' },
+      },
+    },
+  })
+  await wrapper.get('[aria-label="Edit score"]').trigger('click')
+  const fields = () => wrapper.findAllComponents({ name: 'ScoreLyricEditor' })
+  const before = { measureIndex: 3, beat: 4.5, start: 0, end: 1 }
+  const after = { measureIndex: 4, beat: 1, start: 0, end: 1 }
+  const moved = original.slice()
+  moved[3] = []
+  moved[4] = [{ startBeat: 1, text: '想' }]
+
+  // Act & Assert
+  fields()[0]!.vm.$emit('change', moved)
+  fields()[0]!.vm.$emit('moveFocus', { before, after })
+  await nextTick()
+  expect(fields()[1]!.props('lyrics')[4]).toEqual(moved[4])
+  await wrapper.get('[aria-label="Undo"]').trigger('click')
+  const first = fields()[0]!
+  expect(first.props('lyrics')).toEqual(original)
+  const request = first.props('focusRequest')
+  expect(request).toEqual(before)
+  first.vm.$emit('focusApplied', request)
+  await wrapper.vm.$nextTick()
+  expect(first.props('focusRequest')).toBeNull()
+
+  const long = original.slice()
+  long[0] = [{ startBeat: 4.5, text: 'We could leave the lights on tonight' }]
+  first.vm.$emit('change', long)
+  first.vm.$emit('layoutCommit')
+  await nextTick()
+  const lineStarts = () => wrapper.findAllComponents({ name: 'PianoScoreSystem' }).map(row => row.props('system').startMeasureIndex)
+  expect(lineStarts()).toEqual([0, 1, 5])
+  expect(fields().every(field => field.props('focusRequest') === null)).toBe(true)
+  await wrapper.get('[aria-label="Undo"]').trigger('click')
+  expect(fields()[0]!.props('lyrics')).toEqual(original)
+  expect(lineStarts()).toEqual([0, 4])
+  wrapper.unmount()
+})
+
+test('test_ArrangementGrid_when_lyrics_save_fails_then_keeps_draft_for_retry_and_pdf', async () => {
+  // Arrange
+  const saveScore = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue(undefined)
   const wrapper = await mountSuspended(ArrangementGrid, {
     props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore },
-    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version','editingLyrics','draftLyrics'], template: '<div />' } } },
+    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['draftLyrics'], template: '<div />' } } },
   })
-  const sheet = wrapper.getComponent({name: 'PianoScore'})
+  const sheet = wrapper.getComponent({ name: 'PianoScore' })
   await wrapper.get('[aria-label="Edit score"]').trigger('click')
-  const edited = sheet.props('draftLyrics').map(() => [{startBeat: 1.5, text: '陪你'}])
+  const edited = [[{ startBeat: 1.5, text: '陪你' }], []]
+
+  // Act & Assert
   sheet.vm.$emit('changeLyrics', edited)
   await nextTick()
-  await wrapper.get('[aria-label="Undo"]').trigger('click')
-  expect(sheet.props('draftLyrics')).not.toEqual(edited)
-  await wrapper.get('[aria-label="Redo"]').trigger('click')
   await wrapper.get('[aria-label="Save"]').trigger('click')
-  expect(saveScore).toHaveBeenCalledWith({ lyrics: edited })
+  await nextTick()
+  expect(wrapper.get('[role=alert]').text()).toContain('Could not save')
+  expect(sheet.props('draftLyrics')).toEqual(edited)
+  await wrapper.get('[aria-label="Save"]').trigger('click')
+  expect(saveScore).toHaveBeenNthCalledWith(2, { lyrics: edited })
   await wrapper.get('[aria-label="Export score as PDF"]').trigger('click')
   await vi.waitFor(() => expect(exportPdf).toHaveBeenCalled())
   expect(exportPdf.mock.calls[0][0].version.measures[0].lyrics).toEqual(edited[0])
+  wrapper.unmount()
 })
 
 test('opening the lyrics editor previews the current playback bar on each visit', async () => {
@@ -461,7 +526,7 @@ async function mountReading(status = 'idle') {
   return mountSuspended(ArrangementGrid, {
     props: { active: true, arrangements: buildArrangementSet(), chart: buildScoreMetadata(), saveScore: vi.fn() },
     slots: { navigation: '<button class="back">Scores</button>' },
-    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version'], template: '<div />' } } },
+    global: { stubs: { PianoScore: { name: 'PianoScore', props: ['version'], template: '<div class="score-sheet"><div class="system-row"/><div class="system-row"/></div>' } } },
     attachTo: document.body,
   })
 }
@@ -746,5 +811,215 @@ test('test_ArrangementGrid_when_imported_score_has_only_easy_level_then_displays
   // Assert
   expect(wrapper.getComponent({ name: 'PianoScore' }).props('version').level).toBe('easy')
   expect(wrapper.find('[aria-label=Export]').exists()).toBe(true)
+  wrapper.unmount()
+})
+
+test('test_ArrangementGrid_when_reading_by_touch_then_tap_stays_and_swipe_turns_one_page', async () => {
+  // Arrange
+  const wrapper = await mountReading()
+  const stage = wrapper.get('.score-stage').element
+  Object.defineProperties(stage, { clientWidth: { value: 600 }, clientHeight: { value: 400 } })
+  const sheet = wrapper.get('.score-sheet')
+  Object.defineProperties(sheet.element, { offsetWidth: { value: 600 }, offsetHeight: { value: 700 } })
+  sheet.findAll('.system-row').forEach(({ element }, index) => {
+    Object.defineProperties(element, { offsetTop: { value: index * 350 }, offsetHeight: { value: 300 } })
+  })
+  const touch = (type: string, clientX: number) =>
+    window.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', isPrimary: true, clientX }))
+  await wrapper.get('[aria-label="Reading mode"]').trigger('click')
+  await nextTick()
+
+  // Act & Assert
+  vi.useFakeTimers()
+  try {
+    touch('pointerdown', 500)
+    touch('pointerup', 500)
+    await vi.runOnlyPendingTimersAsync()
+    expect(wrapper.get('.reading-page').text()).toBe('1 / 2')
+    touch('pointerdown', 500)
+    touch('pointerup', 50)
+    await vi.runOnlyPendingTimersAsync()
+    expect(wrapper.get('.reading-page').text()).toBe('2 / 2')
+  } finally {
+    wrapper.unmount()
+    vi.useRealTimers()
+  }
+})
+
+async function mountEditorGrid(arrangements = buildArrangementSet(), transposeOffset = 0) {
+  const saveScore = vi.fn().mockResolvedValue(undefined)
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { active: true, arrangements, chart: buildScoreMetadata(), saveScore, transposeOffset },
+    global: { stubs: { PianoScoreSystem: true, teleport: true } },
+  })
+  const click = (label: string) => wrapper.get(`[aria-label="${label}"]`).trigger('click')
+  const sheet = wrapper.getComponent({ name: 'PianoScore' })
+  const editor = () => wrapper.getComponent({ name: 'ScoreEditPanel' }).props('editor')
+  async function discard() {
+    await wrapper.findAll('.score-actions button').find(button => button.text() === 'Cancel')!.trigger('click')
+    await wrapper.get('dialog[open] .discard').trigger('click')
+  }
+  await click('Edit score')
+  return { wrapper, sheet, editor, click, discard, saveScore }
+}
+
+test('test_ArrangementGrid_when_invalid_chord_or_blank_title_then_blocks_save_until_corrected', async () => {
+  // Arrange
+  const { wrapper, editor, click, saveScore } = await mountEditorGrid()
+
+  // Act & Assert
+  editor().select({ kind: 'chord', at: 0 })
+  await nextTick()
+  const chord = wrapper.get('[aria-label="Chord name"]')
+  await chord.setValue('!?')
+  await click('Save')
+  expect(wrapper.get('[role=alert]').text()).toContain('Enter a chord')
+  expect(saveScore).not.toHaveBeenCalled()
+  await chord.setValue('Bb/D')
+  await wrapper.get('.done').trigger('click')
+  await wrapper.get('.edit-heading').trigger('click')
+  const title = wrapper.get('.editor input:not([type])')
+  await title.setValue('  ')
+  const tempo = wrapper.get('.editor input[type=number]')
+  await tempo.setValue('110')
+  await tempo.trigger('keydown', { key: 'Enter' })
+  await click('Save')
+  expect(wrapper.get('[role=alert]').text()).toContain('Enter a title')
+  expect(saveScore).not.toHaveBeenCalled()
+  await title.setValue('New title')
+  await click('Save')
+  expect(saveScore).toHaveBeenCalledOnce()
+  expect(saveScore.mock.calls[0]![0]).toMatchObject({
+    title: 'New title', tempo: 110, bars: { 0: { chords: [{ startBeat: 1, symbol: 'Bb/D' }] } },
+  })
+  wrapper.unmount()
+})
+
+test('test_ArrangementGrid_when_editing_transposed_note_then_saves_original_key_hand_and_finger', async () => {
+  // Arrange
+  const arrangements = buildArrangementSet()
+  const original = arrangements.versions[1]!
+  original.keySignature = 'D'
+  original.measures[0]!.staves[0]!.voices[0]!.events[0]!.notes = [{ pitch: 'D4' }]
+  const { wrapper, editor, click, saveScore } = await mountEditorGrid(arrangements, -2)
+  const note = editor().findNote({ staff: 'treble', pitch: 'C4', at: 0 })
+
+  // Act
+  editor().select({ kind: 'note', at: 0, note, group: false })
+  await nextTick()
+  await click('Raise note')
+  await click('Finger 2')
+  await click('Left hand')
+  await click('Save')
+
+  // Assert
+  const saved = applyNotation(original, saveScore.mock.calls[0]![0])
+  expect(noteSpans(saved)).toMatchObject([{ pitch: 'E4', staff: 'bass', finger: 2 }])
+  wrapper.unmount()
+})
+
+test('test_ArrangementGrid_when_pin_toggled_then_keeps_selection_current_and_resets_pin_on_exit', async () => {
+  // Arrange
+  const arrangements = buildArrangementSet()
+  for (const bar of arrangements.versions[1]!.measures) {
+    bar.staves[0]!.voices[0]!.events[0]!.notes = [{ pitch: bar.index === 1 ? 'C4' : 'D4' }]
+  }
+  const { wrapper, editor, click } = await mountEditorGrid(arrangements)
+  const pin = () => wrapper.get('[aria-label="Pin panel"]').attributes('aria-pressed')
+  async function select(at: number, pitch: string) {
+    const note = editor().findNote({ staff: 'treble', pitch, at })
+    editor().select({ kind: 'note', at, note, group: false })
+    await nextTick()
+  }
+
+  // Act & Assert
+  await select(0, 'C4')
+  await click('Pin panel')
+  await select(4, 'D4')
+  expect(pin()).toBe('true')
+  expect(wrapper.get('.editor strong').text()).toBe('D4')
+  await click('Pin panel')
+  await select(0, 'C4')
+  expect(pin()).toBe('false')
+  expect(wrapper.get('.editor strong').text()).toBe('C4')
+  await click('Pin panel')
+  await click('Save')
+  await click('Edit score')
+  await select(4, 'D4')
+  expect(pin()).toBe('false')
+  wrapper.unmount()
+})
+
+test('test_ArrangementGrid_when_reviewing_suggestions_then_only_saves_explicit_decisions_after_undo', async () => {
+  // Arrange
+  const { version, input, timeline, energy } = pitchReviewCase()
+  const reviewed = reviewTranscription(version, input, timeline, energy, [])
+  const arrangements = buildArrangementSet()
+  arrangements.versions[1] = reviewed
+  const { wrapper, sheet, click, saveScore } = await mountEditorGrid(arrangements, 2)
+  const decide = (action: string) => wrapper.findAll('.suggestion button').find(button => button.text() === action)!.trigger('click')
+  const pitches = () => noteSpans(sheet.props('version')).map(note => note.pitch)
+  const original = pitches()
+
+  // Act & Assert
+  await click('Next suggestion')
+  await decide('Skip')
+  await click('Preview A4')
+  expect(mockUsePianoPlayback().previewPitch).toHaveBeenLastCalledWith('A4')
+  expect(pitches()).toEqual(original)
+  expect(sheet.props('version').suggestions).toHaveLength(2)
+  await decide('Change to A4')
+  expect(pitches()[1]).toBe('A4')
+  await click('Undo')
+  expect(pitches()).toEqual(original)
+  await click('Redo')
+  await click('Next suggestion')
+  await decide('Delay pedal')
+  expect(sheet.props('version').pedalIntervals).not.toEqual(reviewed.pedalIntervals)
+  await click('Undo')
+  expect(sheet.props('version').pedalIntervals).toEqual(reviewed.pedalIntervals)
+  await click('Next suggestion')
+  await decide('Keep')
+  await click('Save')
+  const edits = saveScore.mock.calls[0]![0]
+  expect(edits.reviewed).toEqual(reviewed.suggestions!.map(issue => issue.id))
+  const saved = applyNotation(reviewed, edits)
+  expect(noteSpans(saved).map(note => note.pitch)).toEqual(['F#4', 'G4', 'A4'])
+  expect(saved.pedalIntervals).toEqual(reviewed.pedalIntervals)
+  wrapper.unmount()
+})
+
+test('test_ArrangementGrid_when_discarding_review_then_restores_notes_pedal_tempo_and_suggestions', async () => {
+  // Arrange
+  const arrangements = buildArrangementSet()
+  const version = arrangements.versions[1]!
+  version.measures[0]!.staves[0]!.voices[0]!.events[0]!.notes = [{ pitch: 'C4' }]
+  version.suggestions = [{ kind: 'pitch', id: 'pitch', at: 0, staff: 'treble', pitch: 'C4', chord: 'D', candidates: ['C#4'] }]
+  version.pedalIntervals = [{ startBeatOffset: 0, endBeatOffset: 3 }]
+  const { wrapper, sheet, editor, click, discard, saveScore } = await mountEditorGrid(arrangements)
+  const practice = wrapper.get<HTMLInputElement>('[aria-label="Playback BPM"]')
+  await practice.setValue('80')
+
+  // Act
+  await click('Next suggestion')
+  await wrapper.findAll('.suggestion button').find(button => button.text() === 'Keep')!.trigger('click')
+  expect(wrapper.find('[aria-label="Next suggestion"]').exists()).toBe(false)
+  editor().addNote('treble', 0, 'E4')
+  await nextTick()
+  sheet.vm.$emit('editScore', { tempo: 110, pedalIntervals: [{ startBeatOffset: 1, endBeatOffset: 3 }] })
+  await nextTick()
+  expect(sheet.props('tempo')).toBe(110)
+  expect(noteSpans(sheet.props('version'))).toHaveLength(2)
+  expect(sheet.props('version').pedalIntervals[0].startBeatOffset).toBe(1)
+  await discard()
+
+  // Assert
+  expect(sheet.props('tempo')).toBe(72)
+  expect(practice.element.value).toBe('80')
+  expect(noteSpans(sheet.props('version'))).toEqual(noteSpans(version))
+  expect(sheet.props('version').pedalIntervals).toEqual(version.pedalIntervals)
+  await click('Edit score')
+  expect(wrapper.get('[aria-label="Review suggestions"]').text()).toBe('1')
+  expect(saveScore).not.toHaveBeenCalled()
   wrapper.unmount()
 })

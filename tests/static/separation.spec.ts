@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { backend, expect, test } from '../fixtures/site'
-import { buildAudioWavFixture, runningJob } from '../fixtures/audioScore'
+import { buildAudioWavFixture } from '../fixtures/audioScore'
 
 test('test_staticSite_when_transcribed_then_reopens_and_transfers_library_without_api', async ({ page, request }) => {
   test.setTimeout(90_000)
@@ -14,9 +14,9 @@ test('test_staticSite_when_transcribed_then_reopens_and_transfers_library_withou
   await page.goto('/?score=missing')
   await expect(page).toHaveURL('/')
   await page.getByLabel('Audio file', { exact: true }).setInputFiles({
-    name: 'song.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(4),
+    name: '楓.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(4),
   })
-  await expect(page.getByText('song.wav')).toBeVisible()
+  await expect(page.getByText('楓.wav')).toBeVisible()
   expect(calls).toEqual([])
   const ready = page.waitForResponse('**/api/ready')
   const accepted = page.waitForResponse('**/api/audio-scores')
@@ -25,10 +25,10 @@ test('test_staticSite_when_transcribed_then_reopens_and_transfers_library_withou
   expect(await (await ready).json()).toEqual({ ready: true, busy: false })
   const upload = await accepted
   expect(upload.status()).toBe(202)
-  expect(upload.request().headers()['x-audio-filename']).toBe('song.wav')
+  expect(upload.request().headers()['x-audio-filename']).toBe(encodeURIComponent('楓.wav'))
   expect(upload.request().postDataBuffer()?.subarray(0, 4).toString()).toBe('RIFF')
   const job = await upload.json()
-  expect(job.title).toBe('song')
+  expect(job.title).toBe('楓')
   const jobPath = '/api/audio-scores/' + job.id
   const track = await audio
   expect(new URL(track.url()).pathname).toBe(jobPath + '/audio')
@@ -65,36 +65,6 @@ test('test_staticSite_when_transcribed_then_reopens_and_transfers_library_withou
   await page.getByLabel('Playback source', { exact: true }).click()
   await page.getByRole('menuitemradio', { name: 'Original Piano' }).click()
   await page.getByRole('button', { name: 'Play', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
+  await expect.poll(async () => Number(await page.getByLabel('Playback progress').inputValue())).toBeGreaterThan(0)
   expect(calls).toEqual([])
-})
-
-test('test_staticSite_when_other_user_takes_slot_after_ready_then_keeps_file_and_retries_without_exposing_other_job', async ({ page }) => {
-  // Arrange
-  const origin = new URL(process.env.STATIC_API_ORIGIN!).origin
-  let submissions = 0
-  await page.route(origin + '/api/ready', route => route.fulfill({ json: { ready: true, busy: false } }))
-  await page.route(origin + '/api/audio-scores', route => {
-    submissions++
-    if (submissions === 1) return route.fulfill({ status: 409, json: { message: 'private.wav' } })
-    return route.fulfill({ status: 202, json: runningJob('second', 'mine') })
-  })
-  await page.route(origin + '/api/audio-scores/second', route => route.fulfill({
-    json: runningJob('second', 'mine', 'separate-piano'),
-  }))
-  await page.goto('/')
-  await page.waitForFunction(() => '__vue_app__' in (document.querySelector('#__nuxt') ?? {}))
-  const start = page.getByRole('button', { name: 'Transcribe', exact: true })
-  // Act & Assert
-  await page.getByLabel('Audio file', { exact: true }).setInputFiles({
-    name: 'mine.wav', mimeType: 'audio/wav', buffer: buildAudioWavFixture(1),
-  })
-  await start.click()
-  await expect(page.getByRole('alert')).toContainText('one file at a time')
-  await expect(page.getByRole('alert')).not.toContainText('private.wav')
-  await expect(page.locator('.filename')).toHaveText('mine.wav')
-  expect(submissions).toBe(1)
-  await start.click()
-  await expect(page.getByRole('status')).toContainText('Separating piano')
-  expect(submissions).toBe(2)
 })

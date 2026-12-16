@@ -6,7 +6,7 @@ import AudioScoreWorkspace from '../../components/AudioScoreWorkspace.vue'
 import { MemoryScoreDocumentStore } from '../../shared/score-library/memoryScoreDocumentStore'
 import { createScoreDocument } from '../../shared/score-library/scoreDocument'
 import { renderScoreThumbnail } from '../../shared/ui/scoreThumbnail'
-import { buildAudioScoreFixture, readPianoFlac } from '../fixtures/audioScore'
+import { buildAudioScoreFixture, buildAudioWavFixture, readPianoFlac } from '../fixtures/audioScore'
 
 function trackJob(id: string, acceptedAt = Date.now()): void {
   localStorage.setItem('audio-score-job', JSON.stringify({ id, acceptedAt }))
@@ -171,20 +171,47 @@ test('test_AudioScoreWorkspace_when_busy_then_blocks_replacement_and_removal', a
   wrapper.unmount()
 })
 
-test('test_AudioScoreWorkspace_when_upload_fails_then_shows_error_and_allows_retry', async () => {
+test('test_AudioScoreWorkspace_when_wav_exceeds_limit_then_rejects_before_connecting', async () => {
   // Arrange
-  fetchMock.mockResolvedValueOnce({ ready: true }).mockRejectedValue({ statusCode: 409 })
+  const wrapper = await mountAudio()
+  const file = new File([new Uint8Array(buildAudioWavFixture(61))], 'long.wav')
+
+  // Act
+  await wrapper.get('.drop-zone').trigger('drop', { dataTransfer: { files: [file] } })
+  await flushPromises()
+
+  // Assert
+  expect(wrapper.get('[role=alert]').text()).toContain('60 seconds')
+  expect(fetchMock).not.toHaveBeenCalled()
+  wrapper.unmount()
+})
+
+test.each(['before', 'during'])('test_AudioScoreWorkspace_when_busy_%s_upload_then_keeps_own_file_for_manual_retry', async phase => {
+  // Arrange
   const wrapper = await mountAudio()
   await chooseFile(wrapper, '楓.wav')
-  // Act
-  await wrapper.get('[data-test=start-transcription]').trigger('click')
+  const start = () => wrapper.get('[data-test=start-transcription]').trigger('click')
+  const uploads = () => fetchMock.mock.calls.filter(([, options]) => options.method === 'POST')
+  if (phase === 'before') fetchMock.mockResolvedValueOnce({ ready: true, busy: true })
+  else fetchMock.mockResolvedValueOnce({ ready: true }).mockRejectedValueOnce({ statusCode: 409, data: { message: 'private.wav' } })
+
+  // Act & Assert
+  await start()
   await flushPromises()
-  // Assert
   expect(wrapper.get('[role=alert]').text()).toContain('one file at a time')
-  expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeUndefined()
-  expect(fetchMock).toHaveBeenCalledWith('/api/audio-scores', expect.objectContaining({
-    method: 'POST', headers: { 'Content-Type': 'audio/wav', 'X-Audio-Filename': encodeURIComponent('楓.wav') },
-  }))
+  expect(wrapper.text()).not.toContain('private.wav')
+  expect(wrapper.get('.file-info').text()).toContain('楓.wav')
+  const attempts = phase === 'before' ? 0 : 1
+  expect(uploads()).toHaveLength(attempts)
+  fetchMock.mockResolvedValueOnce({ ready: true }).mockResolvedValue({ id: 'new', title: '楓', status: 'running', stage: 'starting' })
+  await start()
+  await flushPromises()
+  expect(uploads()).toHaveLength(attempts + 1)
+  expect(uploads().at(-1)).toEqual(['/api/audio-scores', expect.objectContaining({
+    headers: { 'Content-Type': 'audio/wav', 'X-Audio-Filename': encodeURIComponent('楓.wav') },
+    body: expect.objectContaining({ name: '楓.wav' }),
+  })])
+  expect(trackedId()).toBe('new')
   wrapper.unmount()
 })
 
@@ -813,7 +840,10 @@ test('test_AudioScoreWorkspace_when_score_edited_then_saves_lyrics_draft_and_key
   result.vm.$emit('transpose', 2)
   await flushPromises()
   const draft = (await store.get('score-1'))!.document.draft
-  await result.props('saveScore')({ lyrics })
+  await result.props('saveScore')({ lyrics, title: 'Revised title' })
+  await wrapper.get('.back').trigger('click')
+  await flushPromises()
+  expect(wrapper.get('.tile .title').text()).toBe('Revised title')
 
   // Assert
   expect(draft).toEqual({ lyrics })
@@ -1056,6 +1086,13 @@ test('test_AudioScoreWorkspace_when_retry_cancelled_then_ignores_late_result_and
     '/api/ready', '/api/ready', '/api/audio-scores', '/api/audio-scores/new',
   ])
   expect(trackedId()).toBe('new')
+  const uploads = fetchMock.mock.calls.filter(([, options]) => options.method === 'POST')
+  expect(uploads[1]![1].body).toBe(uploads[0]![1].body)
+  fetchMock.mockResolvedValue({ ...failed, id: 'new', status: 'cancelled' })
+  await wrapper.get('.import-footer .secondary').trigger('click')
+  await flushPromises()
+  expect(fetchMock).toHaveBeenCalledWith('/api/audio-scores/new', { method: 'DELETE' })
+  expect(trackedId()).toBeNull()
   wrapper.unmount()
 })
 
@@ -1326,5 +1363,61 @@ test('test_AudioScoreWorkspace_when_invalid_score_dropped_in_new_score_dialog_th
   // Assert
   expect(uploadDialog(wrapper).open).toBe(false)
   expect(wrapper.get('.score-shelf [role=alert]').text()).toContain('Couldn’t import')
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_example_score_missing_then_retries_and_fetches_again_after_deletion', async () => {
+  // Arrange
+  const preview = new Blob(['RIFF0000WAVEtest'])
+  const score = buildImportFile()
+  fetchMock.mockResolvedValueOnce(preview).mockRejectedValueOnce({ statusCode: 404 })
+    .mockResolvedValueOnce(score).mockResolvedValueOnce(preview).mockResolvedValueOnce(score)
+  async function selectExample() {
+    const wrapper = await mountAudio()
+    await wrapper.get('[aria-controls="score-examples"]').trigger('click')
+    await wrapper.get('#score-examples button').trigger('click')
+    await flushPromises()
+    return wrapper
+  }
+
+  // Act & Assert
+  const first = await selectExample()
+  await first.get('[data-test=start-transcription]').trigger('click')
+  await flushPromises()
+  expect(first.get('[role=alert]').text()).toContain('Could not open this example')
+  await first.get('[data-test=start-transcription]').trigger('click')
+  await vi.waitFor(() => expect(first.find('.result-stub').exists()).toBe(true))
+  first.unmount()
+  await store.remove('example-greensleeves')
+  window.history.replaceState(null, '', '/')
+  const second = await selectExample()
+  await second.get('[data-test=start-transcription]').trigger('click')
+  await vi.waitFor(() => expect(second.find('.result-stub').exists()).toBe(true))
+  const json = '/examples/greensleeves.score.json'
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    '/examples/greensleeves.wav', json, json, '/examples/greensleeves.wav', json,
+  ])
+  second.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_legacy_wav_opened_then_provides_original_and_explains_blocked_export', async () => {
+  // Arrange
+  const document = createScoreDocument({ id: 'old', title: 'Old', now: new Date() })
+  const source = buildAudioScoreFixture()
+  source.referenceAudio!.src = 'piano.wav'
+  const audio = new Blob([new Uint8Array(buildAudioWavFixture(1))], { type: 'audio/wav' })
+  await store.create({ document, source, audio })
+  const mock_download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  const wrapper = await mountAudio()
+
+  // Act & Assert
+  wrapper.getComponent({ name: 'ScoreShelf' }).vm.$emit('exportCard', 'old', 'score')
+  await flushPromises()
+  expect(wrapper.get('[role=alert]').text()).toContain('Transcribe again to export')
+  expect(mock_download).not.toHaveBeenCalled()
+  await wrapper.get('.tile .open').trigger('click')
+  await flushPromises()
+  expect(URL.createObjectURL).toHaveBeenCalledWith(audio)
+  expect(wrapper.getComponent({ name: 'AudioScoreResult' }).props('data').referenceAudio.src).toBe('blob:audio')
   wrapper.unmount()
 })

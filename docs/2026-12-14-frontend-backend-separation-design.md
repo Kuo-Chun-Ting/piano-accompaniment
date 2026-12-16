@@ -119,8 +119,8 @@ flowchart TB
 ### 驗收
 
 - **首頁與書架**　在副本數為零且沒有待恢復工作時，開空書架、失效書籤、預覽 WAV、重開已存譜、改譜、播放、匯出 PDF、匯入匯出單首和整個書架。確認瀏覽器沒有向轉譜服務送請求，Azure 副本仍為零。分開記錄首頁可操作時間、服務就緒時間及轉譜處理時間。
-- **恢復工作**　同分頁有工作 B，開啟已刪除的書籤 A，只能查 B。現有[書架](../tests/e2e/score-library.spec.ts)、[匯入匯出](../tests/e2e/score-file.spec.ts)、閱讀、間距、編輯與歌詞測試靠 `?score=` 載入模擬工作。改用[PDF 測試](../tests/e2e/score-pdf.spec.ts)的分頁工作 ID 做法，或先建立本機譜。保留真實書籤重開案例。
-- **搬移書架**　沿用[匯入匯出 E2E](../tests/e2e/score-file.spec.ts) 的單曲、整批與舊 WAV 案例，另用新舊兩個網址驗證。先確認新站能持久保存資料，再搬移舊譜。兩首各小於 40 MiB、合計超過 40 MiB 的書架應可搬移。混入一首舊 WAV 時要能指出曲名，舊站資料仍在，其餘曲目可逐首搬移。
-- **自動測試**　先用 Vitest 寫失敗測試，涵蓋網址組合、等待時收起與取消、遲到的回應、重試、恢復、下載失敗不刪檔。更新 [AudioScoreWorkspace 測試](../tests/component/AudioScoreWorkspace.test.ts)、[上傳 E2E](../tests/e2e/audio-studio.spec.ts) 和[測試清單](test-inventory.html)。既有只模擬工作端點的案例需一併處理就緒請求。
+- **恢復工作**　同分頁有工作 B，開啟已刪除的書籤 A，只能查 B。[固定樂譜測試](../tests/e2e/restoreJob.ts)以工作編號載入轉譜結果，[書架搬移測試](../tests/static/separation.spec.ts)以書籤重開本機譜。
+- **搬移書架**　[單曲](../tests/e2e/score-file.spec.ts)與[整架](../tests/static/separation.spec.ts)搬移由 E2E 驗證。[元件測試](../tests/component/AudioScoreWorkspace.test.ts)檢查舊 WAV 的匯出限制。另用新舊兩個網址驗證。先確認新站能持久保存資料，再搬移舊譜。兩首各小於 40 MiB、合計超過 40 MiB 的書架應可搬移。混入一首舊 WAV 時要能指出曲名，舊站資料仍在，其餘曲目可逐首搬移。
+- **自動測試**　先用 Vitest 寫失敗測試，涵蓋網址組合、等待時收起與取消、遲到的回應、重試、恢復、下載失敗不刪檔。更新 [AudioScoreWorkspace 測試](../tests/component/AudioScoreWorkspace.test.ts)、[上傳 E2E](../tests/e2e/audio-studio.spec.ts) 和[測試清單](test-inventory.html)。
 - **跨來源測試**　依[E2E 設計](2026-12-16-e2e-design.md)，本機與 CI 共用 `npm run test:e2e`。從靜態站（3500）上傳到本機正式容器（3400），只替換四個 AI 推論工具。驗證工作查詢、排譜、FLAC 下載、存好後刪除工作及阻斷 API 後重開。
 - **正式環境**　從零副本開始，用可供測試的一分鐘 WAV 驗證等待、上傳、取消和完整轉譜。確認預檢通過、前端可讀取成功與錯誤回應，再用未允許的來源確認跨域限制。核對新舊書架移轉及前端回復後的資料。同步更新 [開發與部署文件](development.md)。

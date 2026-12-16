@@ -33,7 +33,7 @@ npm run test:e2e -- tests/e2e/audio-studio.spec.ts
 
 Both commands build the static site (3500) and the production API image (3400). To reuse an image built from the same backend code, run `npm run test:e2e -- --image <tag>`. Port 3200 stays available.
 
-Import `test` from `tests/fixtures/site.ts` and use `newPage` for isolated browsers. Playwright checks the API origin and forwards requests to the local container. The upload flow runs the production CLI and FFmpeg. The script mounts replacements for four inference commands in the test container only. Use `api.inference` to hold, release or fail an inference step. The script skips model downloads. Check Azure ingress separately after deployment.
+Import `test` from `tests/fixtures/site.ts` and use `newPage` for isolated browsers. Playwright checks the API origin and forwards requests to the local container. The upload flow runs the production CLI and FFmpeg. The script mounts replacements for four inference commands in the test container only. Use `api.inference` to hold or release an inference step. For flows that start with a completed score, use `restoreJob` from `tests/e2e/restoreJob.ts`. The script skips model downloads. Check Azure ingress separately after deployment.
 
 On Azure, open the new site with zero backend replicas and no pending job. Verify the shelf, a missing bookmark and WAV preview make no API requests. **Transcribe** checks `GET /api/ready` before sending audio. Test cancellation while waiting, then transcribe a one-minute test WAV, play Original Piano and download the PDF. Record startup and transcription times separately. Reload the saved score without a running backend.
 
