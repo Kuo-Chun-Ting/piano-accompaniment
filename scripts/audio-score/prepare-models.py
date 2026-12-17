@@ -28,6 +28,7 @@ class ModelManifest(TypedDict):
 
 
 def prepare_models(directory: Path, manifest: ModelManifest) -> None:
+    started = time.perf_counter()
     directory.mkdir(parents=True, exist_ok=True)
     # Only one process may publish models and cache references into this volume.
     with (directory / '.setup.lock').open('w') as lock:
@@ -36,12 +37,13 @@ def prepare_models(directory: Path, manifest: ModelManifest) -> None:
             ensure_file(directory, asset)
         for reference in manifest['references']:
             publish_reference(directory, reference)
+    log_timing('models-ready', started)
     print('Models ready.', flush=True)
 
 
 def ensure_file(directory: Path, asset: ModelFile) -> None:
     destination = resolve_destination(directory, asset['path'])
-    if destination.is_file() and hash_file(destination) == asset['sha256']:
+    if destination.is_file() and verify_file(destination, asset):
         return
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_name(destination.name + '.part')
@@ -49,8 +51,10 @@ def ensure_file(directory: Path, asset: ModelFile) -> None:
     temporary.unlink(missing_ok=True)
     print(f"Downloading {asset['path']}...", flush=True)
     try:
+        started = time.perf_counter()
         download_file(asset['url'], temporary)
-        if hash_file(temporary) != asset['sha256']:
+        log_timing('model-download', started, asset['path'])
+        if not verify_file(temporary, asset):
             raise ValueError(f"SHA256 mismatch: {asset['path']}")
         temporary.replace(destination)
     finally:
@@ -82,9 +86,19 @@ def stream_download(url: str, destination: Path) -> None:
                 next_report += 64 * 1024 * 1024
 
 
-def hash_file(path: Path) -> str:
+def verify_file(path: Path, asset: ModelFile) -> bool:
+    started = time.perf_counter()
     with path.open('rb') as source:
-        return hashlib.file_digest(source, 'sha256').hexdigest()
+        digest = hashlib.file_digest(source, 'sha256').hexdigest()
+    log_timing('model-verify', started, asset['path'])
+    return digest == asset['sha256']
+
+
+def log_timing(stage: str, started: float, file: str | None = None) -> None:
+    record = {'stage': stage, 'durationSeconds': round(time.perf_counter() - started, 6)}
+    if file is not None:
+        record['file'] = file
+    print(json.dumps(record), flush=True)
 
 
 def resolve_destination(directory: Path, relative_path: str) -> Path:

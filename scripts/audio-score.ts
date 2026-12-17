@@ -110,6 +110,7 @@ export async function runAudioScoreCli(args = process.argv.slice(2)): Promise<vo
   }
 
   console.log('\n→ build-score')
+  const scoreStartedAt = performance.now()
   await assertFile(paths.pianoAudio, 'Piano audio')
   const notesFile = parseMidiNotes(await readJson(paths.notes))
   const pitchEnergy = parsePitchEnergyFile(await readJson(paths.pitchEnergy))
@@ -169,6 +170,7 @@ export async function runAudioScoreCli(args = process.argv.slice(2)): Promise<vo
   }
 
   await writeJson(paths.score, scoreData)
+  stages.push(stageTiming('build-score', scoreStartedAt))
   await writeJson(paths.report, {
     input: options.inputPath,
     outputDirectory: options.outputDirectory,
@@ -227,10 +229,7 @@ async function runCommand(command: PipelineCommand): Promise<StageResult> {
     })
   })
 
-  return {
-    stage: command.stage,
-    durationSeconds: roundSeconds((performance.now() - startedAt) / 1000),
-  }
+  return stageTiming(command.stage, startedAt)
 }
 
 async function readJson(path: string): Promise<unknown> {
@@ -312,8 +311,8 @@ async function assertDirectory(path: string, label: string): Promise<void> {
   }
 }
 
-function roundSeconds(value: number): number {
-  return Math.round(value * 100) / 100
+function stageTiming(stage: string, startedAt: number): StageResult {
+  return { stage, durationSeconds: Math.round(performance.now() - startedAt) / 1000 }
 }
 
 if (process.argv[1]

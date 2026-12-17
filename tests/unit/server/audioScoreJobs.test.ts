@@ -20,6 +20,7 @@ const score = {
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await Promise.all(directories.splice(0).map(path => rm(path, { recursive: true, force: true })))
 })
 
@@ -48,6 +49,44 @@ test('test_submit_when_valid_wav_then_reports_progress_and_serves_validated_resu
   expect(await jobs.audioPath(job.id)).toContain(job.id)
 })
 
+test('test_submit_when_score_ready_then_logs_only_short_job_code_and_stage_timings', async () => {
+  // Arrange
+  const stages = [
+    { stage: 'separate-piano', durationSeconds: 12.5 },
+    { stage: 'build-score', durationSeconds: 0.04 },
+  ]
+  const jobs = await createJobs(async ({ outputDirectory }) => {
+    await writeOutputs(outputDirectory)
+    await writeFile(join(outputDirectory, 'report.json'), JSON.stringify({ input: 'private.wav', stages }))
+  })
+  const mock_log = vi.spyOn(console, 'info').mockImplementation(() => {})
+
+  // Act
+  const { id } = await jobs.submit('private.wav', [wav])
+  await vi.waitFor(() => expect(jobs.get(id).status).toBe('succeeded'))
+
+  // Assert
+  expect(mock_log).toHaveBeenCalledTimes(1)
+  expect(JSON.parse(mock_log.mock.calls[0]![0])).toEqual({ job: id.slice(0, 8), stages })
+})
+
+test('test_submit_when_timing_report_is_unreadable_then_still_serves_score', async () => {
+  // Arrange
+  const jobs = await createJobs(async ({ outputDirectory }) => {
+    await writeOutputs(outputDirectory)
+    await writeFile(join(outputDirectory, 'report.json'), '{')
+  })
+  const mock_warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+  // Act
+  const { id } = await jobs.submit('private.wav', [wav])
+  await vi.waitFor(() => expect(jobs.get(id).status).toBe('succeeded'))
+
+  // Assert
+  expect(jobs.get(id).result?.title).toBe('private')
+  expect(mock_warning).toHaveBeenCalledWith('[audio-score] timings unavailable', id.slice(0, 8))
+})
+
 test.each(['../escape.wav', 'x.mp3', '.wav', 'a\\b.wav'])('test_submit_when_filename_is_%s_then_rejects_before_running', async (name) => {
   // Arrange
   const worker = vi.fn()
@@ -69,14 +108,17 @@ test.each([Buffer.from('not a wav'), Buffer.alloc(40)])('test_submit_when_invali
 
 test('test_submit_when_worker_fails_then_exposes_safe_error_and_allows_retry', async () => {
   // Arrange
+  const mock_error = vi.spyOn(console, 'error').mockImplementation(() => {})
   const jobs = await createJobs(async () => { throw new Error('/private/model/path') })
   // Act
   const job = await jobs.submit('x.wav', [wav])
   await vi.waitFor(() => expect(jobs.get(job.id).status).toBe('failed'))
   // Assert
   expect(jobs.get(job.id).error).not.toContain('/private')
+  expect(mock_error).toHaveBeenCalledWith('[audio-score]', job.id.slice(0, 8), 'starting', 'Error')
   await expect(jobs.audioPath(job.id)).rejects.toMatchObject({ statusCode: 409 })
-  await expect(jobs.submit('x.wav', [wav])).resolves.toHaveProperty('id')
+  const retry = await jobs.submit('x.wav', [wav])
+  await vi.waitFor(() => expect(jobs.get(retry.id).status).toBe('failed'))
 })
 
 const stub_runningWorker: AudioScoreWorker = ({ signal, onStage }) => new Promise<void>(resolve => {

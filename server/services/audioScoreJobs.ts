@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createError } from 'h3'
+import { z } from 'zod'
 import { PIANO_AUDIO_FILE } from '../../shared/audio/referenceAudio'
 import { AUDIO_DURATION_ERROR, UploadDurationError, WAV_HEADER_BYTES, uploadWavError } from '../../shared/audio-transcription/uploadWav'
 import { AUDIO_BUSY_MESSAGE, AUDIO_SIZE_ERROR, isJobActive, MAX_AUDIO_UPLOAD_BYTES, type AudioScoreJob } from '../../shared/audio-transcription/job'
@@ -51,11 +52,14 @@ export function createAudioScoreJobs(options: JobOptions) {
         onStage: stage => { job.state.stage = stage },
       })
       if (job.controller.signal.aborted) return
-      job.state.result = await readResult(job)
+      const result = await readResult(job)
+      await logStageTimings(job)
+      if (job.controller.signal.aborted) return
+      job.state.result = result
       job.state.status = 'succeeded'
     } catch (error) {
       if (!job.controller.signal.aborted) {
-        console.error('[audio-score]', job.state.id, error)
+        console.error('[audio-score]', job.state.id.slice(0, 8), job.state.stage, error instanceof Error ? error.name : 'Error')
         job.state.status = 'failed'
         job.state.error = error instanceof UploadDurationError ? AUDIO_DURATION_ERROR
           : job.state.stage === 'normalize-audio' ? 'Could not read this WAV. Choose another file.'
@@ -200,6 +204,22 @@ async function saveUpload(source: Iterable<Uint8Array> | AsyncIterable<Uint8Arra
       data: { code: problem === AUDIO_DURATION_ERROR ? 'WAV_TOO_LONG' : 'INVALID_WAV' },
     })
   } finally { await file.close() }
+}
+
+const timingReport = z.object({
+  stages: z.array(z.object({ stage: z.string(), durationSeconds: z.number().nonnegative() })).min(1),
+})
+
+async function logStageTimings(job: JobRecord): Promise<void> {
+  const code = job.state.id.slice(0, 8)
+  try {
+    const report = await readFile(join(job.outputDirectory, 'report.json'), 'utf8')
+    const { stages } = timingReport.parse(JSON.parse(report))
+    console.info(JSON.stringify({ job: code, stages }))
+  } catch {
+    // A missing report must not prevent the browser from saving a valid score.
+    console.warn('[audio-score] timings unavailable', code)
+  }
 }
 
 async function readResult(job: JobRecord) {

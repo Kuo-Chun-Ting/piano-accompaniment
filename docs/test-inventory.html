@@ -1823,6 +1823,22 @@
             <dt>Assert</dt><dd>各工作目錄獨立，回報進度，只提供驗證通過的結果，同時只處理一份錄音。</dd>
           </dl>
         </article>
+        <article data-test="test_submit_when_score_ready_then_logs_only_short_job_code_and_stage_timings">
+          <h2>轉譜完成時的計時紀錄</h2>
+          <dl>
+            <dt>Arrange</dt><dd>轉譜報告含原始檔名、鋼琴分離與樂譜生成耗時。</dd>
+            <dt>Act</dt><dd>上傳 WAV，等候轉譜成功。</dd>
+            <dt>Assert</dt><dd>主控台只輸出一筆紀錄，包含工作編號前 8 碼和各階段秒數。</dd>
+          </dl>
+        </article>
+        <article data-test="test_submit_when_timing_report_is_unreadable_then_still_serves_score">
+          <h2>計時報告損壞</h2>
+          <dl>
+            <dt>Arrange</dt><dd>樂譜和音軌完整，計時報告無法解析。</dd>
+            <dt>Act</dt><dd>上傳 WAV，等候轉譜完成。</dd>
+            <dt>Assert</dt><dd>主控台以工作短碼提示缺少計時資料，使用者仍可取得樂譜。</dd>
+          </dl>
+        </article>
         <article data-count="4" data-test="test_submit_when_filename_is_%s_then_rejects_before_running">
           <h2>拒絕無效檔名</h2>
           <dl>
@@ -1844,7 +1860,7 @@
           <dl>
             <dt>Arrange</dt><dd>轉譜程序失敗。</dd>
             <dt>Act</dt><dd>查詢工作結果並嘗試重新提交。</dd>
-            <dt>Assert</dt><dd>回報可公開的錯誤，允許重試。</dd>
+            <dt>Assert</dt><dd>回報可公開的錯誤並允許重試。主控台只記工作短碼、失敗階段和錯誤類別。</dd>
           </dl>
         </article>
         <article data-test="test_cancel_when_processing_then_aborts_worker_without_publishing_partial_score">
@@ -2058,7 +2074,7 @@
           <dl>
             <dt>Arrange</dt><dd>模型目錄為空，來源檔案可用。</dd>
             <dt>Act</dt><dd>啟動轉譜服務。</dd>
-            <dt>Assert</dt><dd>先下載並驗證權重，再啟動命令並啟用離線推論。</dd>
+            <dt>Assert</dt><dd>分別記錄下載、驗證和模型準備總耗時，再以離線模式啟動命令。</dd>
           </dl>
         </article>
         <article data-test="test_prepareModels_when_cache_is_valid_then_restarts_without_downloading">
@@ -2066,7 +2082,7 @@
           <dl>
             <dt>Arrange</dt><dd>已有驗證通過的模型快取，原始來源已移除。</dd>
             <dt>Act</dt><dd>啟動轉譜服務。</dd>
-            <dt>Assert</dt><dd>直接使用快取，不重新下載。</dd>
+            <dt>Assert</dt><dd>沿用快取，只記錄驗證和模型準備總耗時，沒有下載紀錄。</dd>
           </dl>
         </article>
         <article data-test="test_prepareModels_when_cached_file_is_corrupt_then_replaces_it">

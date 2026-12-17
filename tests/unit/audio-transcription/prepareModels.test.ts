@@ -22,12 +22,17 @@ test('test_prepareModels_when_cache_is_missing_then_downloads_before_starting_co
   const marker = join(fixture.directory, 'started')
 
   // Act
-  await runSetup(fixture, ['python3', '-c',
+  const result = await runSetup(fixture, ['python3', '-c',
     `import os; from pathlib import Path; assert os.environ['HF_HUB_OFFLINE'] == '1'; assert Path(${JSON.stringify(join(fixture.models, 'weights/model.bin'))}).read_text() == 'model parameters'; Path(${JSON.stringify(marker)}).touch()`])
 
   // Assert
   expect(await readFile(join(fixture.models, 'weights/model.bin'), 'utf8')).toBe('model parameters')
   expect(await readFile(marker, 'utf8')).toBe('')
+  expect(modelTimings(result.stdout)).toEqual([
+    { stage: 'model-download', file: 'weights/model.bin', durationSeconds: expect.any(Number) },
+    { stage: 'model-verify', file: 'weights/model.bin', durationSeconds: expect.any(Number) },
+    { stage: 'models-ready', durationSeconds: expect.any(Number) },
+  ])
 })
 
 test('test_prepareModels_when_cache_is_valid_then_restarts_without_downloading', async () => {
@@ -42,7 +47,12 @@ test('test_prepareModels_when_cache_is_valid_then_restarts_without_downloading',
   // Assert
   expect(result.stdout).toContain('Models ready')
   expect(result.stdout).not.toContain('Downloading')
+  expect(modelTimings(result.stdout).map(entry => entry.stage)).toEqual(['model-verify', 'models-ready'])
 })
+
+function modelTimings(stdout: string): { stage: string, file?: string, durationSeconds: number }[] {
+  return stdout.split('\n').filter(line => line.startsWith('{')).map(line => JSON.parse(line))
+}
 
 test('test_prepareModels_when_cached_file_is_corrupt_then_replaces_it', async () => {
   // Arrange
@@ -147,7 +157,7 @@ function hash(value: string): string {
   return createHash('sha256').update(value).digest('hex')
 }
 
-function runSetup(fixture: Fixture, command: string[] = []): ReturnType<typeof execFileAsync> {
+function runSetup(fixture: Fixture, command: string[] = []): Promise<{ stdout: string, stderr: string }> {
   return execFileAsync('python3', [script, '--models-dir', fixture.models,
     '--manifest', fixture.manifest, '--', ...command])
 }
