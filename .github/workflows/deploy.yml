@@ -143,19 +143,20 @@ jobs:
           id=$(az containerapp show --resource-group "$RESOURCE_GROUP" --name "$CONTAINER_APP" --query id -o tsv)
           app="https://management.azure.com${id:?Missing Container App ID}"
           version="api-version=2025-07-01"
+          cooldown_seconds=300
           # Update image and cooldown in one revision. Merge Patch replaces the containers
           # array, so keep the existing environment, probes, mounts and other settings.
           patch=$(mktemp)
           trap 'rm -f "$patch"' EXIT
           az rest --url "$app?$version" --query properties.template.containers -o json |
-            jq -e --arg image "$IMAGE" '
+            jq -e --arg image "$IMAGE" --argjson cooldown "$cooldown_seconds" '
               if length != 1 then error("Expected a single application container") else
                 .[0].image = $image |
                 .[0].resources.cpu = 4 |
                 .[0].resources.memory = "8Gi" |
                 del(.[0].resources.ephemeralStorage) |
                 {properties: {template: {containers: ., scale: {
-                  minReplicas: 0, maxReplicas: 1, cooldownPeriod: 1200
+                  minReplicas: 0, maxReplicas: 1, cooldownPeriod: $cooldown
                 }}}}
               end' > "$patch"
           az rest --method patch --url "$app?$version" --body "@$patch" --output none
@@ -181,12 +182,12 @@ jobs:
                     exit 1
                   fi
                   # Azure can omit cooldownPeriod from the revision response.
-                  if ! jq -e '.template.scale.cooldownPeriod == 1200' <<< "$state" >/dev/null; then
-                    echo "::error::Expected a 1200s cooldown on $CONTAINER_APP"
+                  if ! jq -e --argjson cooldown "$cooldown_seconds" '.template.scale.cooldownPeriod == $cooldown' <<< "$state" >/dev/null; then
+                    echo "::error::Expected a ${cooldown_seconds}s cooldown on $CONTAINER_APP"
                     jq '.template.scale | {cooldownPeriod}' <<< "$state"
                     exit 1
                   fi
-                  echo "Ready: $latest ($IMAGE), 0–1 replicas, 1200s cooldown" >> "$GITHUB_STEP_SUMMARY"
+                  echo "Ready: $latest ($IMAGE), 0–1 replicas, ${cooldown_seconds}s cooldown" >> "$GITHUB_STEP_SUMMARY"
                   exit 0
                 fi
               fi
