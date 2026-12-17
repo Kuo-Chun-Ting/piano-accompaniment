@@ -28,7 +28,7 @@ const emit = defineEmits<{
 }>()
 const picker = ref<HTMLInputElement>()
 const transferDialog = ref<HTMLDialogElement>()
-const fileLocked = computed(() => Boolean(props.locked || props.progress || props.transcription))
+const fileLocked = computed(() => Boolean(props.locked || props.progress))
 
 watch(() => props.confirmation, value => {
   if (value) transferDialog.value?.showModal()

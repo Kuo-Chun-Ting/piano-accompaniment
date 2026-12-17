@@ -79,21 +79,35 @@ test('test_submit_when_worker_fails_then_exposes_safe_error_and_allows_retry', a
   await expect(jobs.submit('x.wav', [wav])).resolves.toHaveProperty('id')
 })
 
-test('test_remove_when_processing_then_aborts_worker_without_publishing_partial_score', async () => {
+const stub_runningWorker: AudioScoreWorker = ({ signal, onStage }) => new Promise<void>(resolve => {
+  onStage('separate-piano')
+  signal.addEventListener('abort', () => resolve(), { once: true })
+})
+
+test('test_cancel_when_processing_then_aborts_worker_without_publishing_partial_score', async () => {
   // Arrange
-  const worker: AudioScoreWorker = ({ signal, onStage }) => new Promise((resolve) => {
-    onStage('separate-piano')
-    signal.addEventListener('abort', () => resolve(), { once: true })
-  })
-  const jobs = await createJobs(worker)
-  const job = await jobs.submit('x.wav', [wav])
-  expect(jobs.get(job.id).stage).toBe('separate-piano')
-  await expect(jobs.submit('another.wav', [wav])).rejects.toMatchObject({ statusCode: 409 })
+  const jobs = await createJobs(stub_runningWorker)
+  const { id } = await jobs.submit('song.wav', [wav])
   // Act
-  await jobs.remove(job.id)
+  await jobs.cancel(id)
   // Assert
-  await vi.waitFor(() => expect(jobs.get(job.id).status).toBe('cancelled'))
-  expect(jobs.get(job.id).result).toBeUndefined()
+  await vi.waitFor(() => expect(jobs.get(id).status).toBe('cancelled'))
+  expect(jobs.get(id).stage).toBe('separate-piano')
+  expect(jobs.get(id).result).toBeUndefined()
+})
+
+test('test_remove_when_running_then_rejects_cleanup_without_cancelling', async () => {
+  // Arrange
+  const jobs = await createJobs(stub_runningWorker)
+  const { id } = await jobs.submit('song.wav', [wav])
+  try {
+    // Act & Assert
+    await expect(jobs.remove(id)).rejects.toMatchObject({ statusCode: 409 })
+    expect(jobs.get(id).status).toBe('running')
+    await expect(jobs.submit('another.wav', [wav])).rejects.toMatchObject({ statusCode: 409 })
+  } finally {
+    await jobs.cancel(id)
+  }
 })
 
 test('test_remove_when_job_finished_then_deletes_job_and_its_files', async () => {
@@ -149,16 +163,17 @@ test('test_removeExpired_when_long_job_ended_within_an_hour_then_keeps_it', asyn
 
 test('test_removeExpired_when_job_still_running_then_keeps_it', async () => {
   // Arrange
-  const jobs = await createJobs(({ signal }) => new Promise((resolve) => {
-    signal.addEventListener('abort', () => resolve(), { once: true })
-  }))
+  const jobs = await createJobs(stub_runningWorker)
   const { id } = await jobs.submit('song.wav', [wav])
-  await utimes(join(directories.at(-1)!, id), twoHoursAgo(), twoHoursAgo())
-  // Act
-  await jobs.removeExpired(new Date())
-  // Assert
-  expect(jobs.get(id).status).toBe('running')
-  await jobs.remove(id)
+  try {
+    await utimes(join(directories.at(-1)!, id), twoHoursAgo(), twoHoursAgo())
+    // Act
+    await jobs.removeExpired(new Date())
+    // Assert
+    expect(jobs.get(id).status).toBe('running')
+  } finally {
+    await jobs.cancel(id)
+  }
 })
 
 test('test_removeExpired_when_folder_left_by_restart_is_over_an_hour_old_then_deletes_it', async () => {

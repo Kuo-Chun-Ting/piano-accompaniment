@@ -61,8 +61,8 @@ export const test = base.extend<{ api: ApiTraffic, newPage: Browser['newPage'] }
       const pending = []
       for (const id of api.jobs) {
         const url = backend + '/api/audio-scores/' + id
-        const response = await request.delete(url)
-        if (response.status() === 202) pending.push(url)
+        const response = await request.post(url + '/cancel')
+        if (response.ok()) pending.push(url)
         else expect(response.status()).toBe(404)
       }
       if (process.env.E2E_CONTROL_DIR) {

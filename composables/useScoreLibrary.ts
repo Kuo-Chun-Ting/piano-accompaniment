@@ -1,4 +1,5 @@
 import { analyzeScore, transposeVersion } from '~/shared/arrangement/transpose'
+import { isMissingJobError } from '~/shared/audio-transcription/jobErrors'
 import type { AudioScoreJob } from '~/shared/audio-transcription/job'
 import {
   applyScoreEdits, createScoreDocument, mergeEdits, ScoreStorageError, toScoreData, toScoreStorageError,
@@ -76,23 +77,43 @@ export function useScoreLibrary() {
     if (!await open(id)) throw new Error('Could not open the example')
   }
 
-  async function createFromJob(job: SucceededJob, audio: Blob | undefined): Promise<void> {
+  // Keep a failed save retryable without downloading the same piano track twice.
+  const downloads = new WeakMap<SucceededJob, Blob>()
+
+  async function createFromJob(job: SucceededJob): Promise<void> {
     const store = await useScoreDocumentStore()
+    if (await store.get(job.id)) return refresh()
+    let audio: Blob | undefined
+    try {
+      audio = await downloadJobAudio(job)
+    } catch (cause) {
+      // Another tab can save the score and remove the server copy mid-download.
+      if (await store.get(job.id)) return refresh()
+      if (isMissingJobError(cause)) throw cause
+      throw new ScoreStorageError('Could not download the piano audio. Please retry.')
+    }
+
     const document = createScoreDocument({ id: job.id, title: job.result.title, now: new Date() })
     try {
       await store.create({ document, source: job.result, audio })
     } catch (cause) {
       throw toScoreStorageError(cause)
     }
+    downloads.delete(job)
     void navigator.storage?.persist?.()
     scores.value = await store.list()
     void redrawThumbnail(document.id)
     void deleteServerJob(job.id)
   }
 
-  async function downloadAudio(data: ScoreData): Promise<Blob | undefined> {
-    if (!data.referenceAudio) return undefined
-    return await $fetch<Blob>(apiUrl(data.referenceAudio.src), { responseType: 'blob' })
+  async function downloadJobAudio(job: SucceededJob): Promise<Blob | undefined> {
+    const { referenceAudio } = job.result
+    if (!referenceAudio) return
+    const cached = downloads.get(job)
+    if (cached) return cached
+    const audio = await $fetch<Blob>(apiUrl(referenceAudio.src), { responseType: 'blob' })
+    downloads.set(job, audio)
+    return audio
   }
 
   /** The browser now holds everything the score needs, so the server copy is no longer used. */
@@ -217,7 +238,7 @@ export function useScoreLibrary() {
   onBeforeUnmount(releaseAudio)
 
   return {
-    scores, opened, persistent, refresh, open, openExample, close, remove, rename, downloadAudio, createFromJob,
+    scores, opened, persistent, refresh, open, openExample, close, remove, rename, createFromJob,
     importScores, exportScore, exportCard, exportLibrary, saveScore, saveDraft, saveTransposeOffset,
   }
 

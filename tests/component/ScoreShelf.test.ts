@@ -12,7 +12,7 @@ function buildSummary(id: string, change: Partial<ScoreDocumentSummary> = {}): S
 }
 
 async function mountShelf(scores: ScoreDocumentSummary[], persistent = true, transcription?: { title: string, label: string }) {
-  return mountSuspended(ScoreShelf, { props: { scores, persistent, now, transcription } })
+  return mountSuspended(ScoreShelf, { props: { scores, persistent, now, transcription, locked: Boolean(transcription) } })
 }
 
 test('test_ScoreShelf_when_scores_listed_then_shows_titles_times_and_unsaved_edits', async () => {

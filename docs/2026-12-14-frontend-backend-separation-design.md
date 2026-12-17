@@ -37,7 +37,7 @@ flowchart TB
 
 分開部署後，開首頁、編輯已存的譜、播放本機音軌、匯入匯出單首或整個書架、匯出 PDF 和試聽 WAV 都不需要啟動轉譜服務。**開始新轉譜時，按下 Transcribe 才喚醒服務，等服務就緒再上傳。** 等待時可以取消，也可以收起視窗繼續看其他譜。
 
-重整時，只有本分頁仍追蹤轉譜工作才查後端。現有程式也會拿找不到的樂譜書籤查後端，遇到 404 可能清掉另一筆工作 ID。第一階段將書籤和工作恢復分開處理。
+重整時，樂譜書籤只查本機書架。轉譜工作另從同一網站的共用紀錄恢復，找不到書籤不影響轉譜。
 
 12 月 14 日在 Azure 確認副本數為零後，首頁首次回應花了 154.36 秒，緊接著再開只花 0.32 秒。第一次光是拉取映像就用了 91 秒，準備模型又用了約 56 秒。這是一次實測。分開部署讓首頁不用等這兩步，第一次轉譜仍可能要等幾分鐘。這次不改模型、辨識流程或容器規格，也不承諾離線使用，鋼琴音色仍從外部 CDN 載入。
 
@@ -73,11 +73,13 @@ flowchart TB
 ### 開始轉譜
 
 1. 選檔、拖放、WAV 試聽和樂譜 JSON 匯入維持本機處理。按下 `Transcribe` 或 `Retry` 後，沿用檔案檢查，先送一次 `GET /api/ready`，不含檔名或音訊。新增的路由回應 `200 {"ready":true}` 並設 `Cache-Control: no-store`。此時模型已準備好，是否有空位仍由上傳時判斷。
-2. 等待是本分頁的前端狀態，納入 `busy` 和 `locked`。沿用 `role="status"` 顯示「Starting transcription service…」，按 × 只收起，書架上的工作卡顯示相同狀態。沿用[書架](../components/ScoreShelf.vue)的鎖定規則，暫停 New Score、Import 和拖放，仍可開啟已存的譜。送出 WAV 才開始顯示既有的[五階段進度](../shared/audio-transcription/job.ts)。跨分頁同步另列在 [todo](../todo.md)。
-   - 面板從 `00:00` 顯示已等待的分秒，收起再開仍接續計時。等滿 1 秒後，第一行顯示「The server may take 2–3 minutes to wake up.」，第二行說明「It sleeps when inactive to stay on Azure’s free tier.」。開始上傳或結束等待時移除計時和提示，重試從零開始。
+2. 同一瀏覽器、同一網站的分頁共用[轉譜進度](../shared/audio-transcription/trackedJob.ts)。等待時顯示「Starting transcription service…」，按 × 只收起。上傳後顯示[五階段進度](../shared/audio-transcription/job.ts)。各頁暫停新增、匯入和拖放，仍可開啟已存的譜。其他頁已選的 WAV 不會被替換或自動送出。
+   - 送出頁的面板從 `00:00` 顯示已等待的分秒，收起再開仍接續計時。等滿 1 秒後，第一行顯示「The server may take 2–3 minutes to wake up.」，第二行說明「It sleeps when inactive to stay on Azure’s free tier.」。開始上傳或結束等待時移除計時和提示，重試從零開始。
    - 等待時按 `Cancel` 中止請求並保留選檔。即使重試時還留有上次的 ID，也不送 DELETE。離頁也中止等待。遲到的回應不能觸發上傳。
 3. 單次等待上限 210 秒，低於 [Azure 入口的 240 秒逾時](https://learn.microsoft.com/en-us/azure/container-apps/ingress-overview)。關閉自動重試。逾時、離線、跨來源失敗或回應格式不符時，解除鎖定，提示「Couldn't connect to the transcription service. Please try again.」，保留檔案供手動重試。取消只停止本次操作，已喚醒的副本會依閒置規則關閉。
 4. 確認這次等待仍有效才切換為上傳。只送一次 WAV，收到 202 後用這次回傳的工作 ID 輪詢。上傳途中不自動重送，避免斷線後重複建立工作。已存在的工作用 `Reconnect` 重查進度，不重新上傳。
+
+[送出前](../shared/audio-transcription/trackedJob.ts)用 Web Locks 防止重複上傳，未取得送出權的分頁不排隊。取得工作編號後，各頁在紀錄變更或回到前景時重讀進度與書架。缺少 Web Locks 時從取得編號後才同步，無法共用書架時維持單頁操作。
 
 ### 跨網域請求
 
@@ -87,9 +89,10 @@ flowchart TB
 | --- | --- |
 | `GET /api/ready`（新增） | 只在開始新轉譜或手動重試前呼叫。恢復已接受的工作時直接查工作 ID。 |
 | `POST /api/audio-scores` | 原始 WAV，沿用 100 MiB 上限和編碼後的檔名。顯示伺服器傳回的格式、大小或忙碌錯誤。 |
-| `GET /api/audio-scores/{id}` | 執行時每秒查一次。重整時 `?score=` 只查本機，查無樂譜就移除該參數。另從 `sessionStorage` 讀取本分頁的工作 ID，有待恢復的工作就查該 ID。已開譜時在背景恢復。404 只清掉同一筆追蹤。 |
+| `GET /api/audio-scores/{id}` | 各頁從 `localStorage` 讀取工作編號，執行時每秒查一次。已開譜時在背景恢復。查詢回 404 或音軌下載失敗時，先確認其他頁是否已存好同一份譜。 |
 | `GET /api/audio-scores/{id}/audio` | [下載音軌](../composables/useScoreLibrary.ts)時才把後端網址加到相對路徑，整份下載 16 位元 FLAC。保留儲存的 `source`，重開譜時從本機 Blob 播放。 |
-| `DELETE /api/audio-scores/{id}` | 取消執行中的工作後繼續查詢終態。成功的工作須等譜和音訊都寫入書架後才清理。下載或寫入失敗時不刪伺服器副本，保留本分頁的工作 ID，重整後可重新取得尚未過期的結果，不自動重傳 WAV。清理失敗不回滾已存的譜。 |
+| `POST /api/audio-scores/{id}/cancel` | 只中止執行中的工作，回傳目前狀態。仍在執行就繼續查詢，已成功就照常存譜。 |
+| `DELETE /api/audio-scores/{id}` | 只清理已結束的工作，上傳或執行中回 409。網站等譜和音訊都寫入書架才清理。下載或存檔失敗可重試，清理失敗不影響已存的譜。 |
 
 在 [Container Apps 的 CORS 設定](https://learn.microsoft.com/en-us/azure/container-apps/cors) 只允許正式靜態網站的確切來源。允許 GET、POST、DELETE，處理 OPTIONS 預檢，允許 `Content-Type` 和 `X-Audio-Filename`。新站整份下載音軌，不另外為 HEAD 或 Range 配置跨域權限。保留[既有音訊端點](../server/api/audio-scores/%5Bid%5D/audio.ts)的同源行為。預覽站不連正式後端。CORS 只控制瀏覽器跨來源讀取，公開 API 仍需另行處理[展示存取限制](../todo.md)。
 
@@ -97,7 +100,7 @@ flowchart TB
 
 [IndexedDB 依網站來源隔離](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API)。同一台電腦開啟新網址也會看到新的書架。網址內的 ID 無法搬移已存的譜，伺服器上的暫存檔可能早已刪除。
 
-保留舊網址，不自動跳轉或清空資料。新舊站共用轉譜服務，各自保存書架與本分頁的工作 ID。正在轉譜的使用者先在舊站完成並存檔。
+保留舊網址，不自動跳轉或清空資料。新舊站共用轉譜服務，各自保存書架與工作編號。正在轉譜的使用者先在舊站完成並存檔。
 
 1. 在原瀏覽器開舊站，按 **Scores** 旁的 **Export** 下載整個書架 `Scores.library.json`。只搬一首時，在曲名旁或樂譜頁選 **Export → Score**，下載 `*.score.json`。
 2. 在新站按 **Import** 或把檔案拖到書架。網站依內容辨識格式，逐首驗證並解碼。確認後一次寫入所有副本，保留原有樂譜和同名曲目。取消、驗證失敗或寫入失敗時不留下部分副本。
@@ -119,7 +122,7 @@ flowchart TB
 ### 驗收
 
 - **首頁與書架**　在副本數為零且沒有待恢復工作時，開空書架、失效書籤、預覽 WAV、重開已存譜、改譜、播放、匯出 PDF、匯入匯出單首和整個書架。確認瀏覽器沒有向轉譜服務送請求，Azure 副本仍為零。分開記錄首頁可操作時間、服務就緒時間及轉譜處理時間。
-- **恢復工作**　同分頁有工作 B，開啟已刪除的書籤 A，只能查 B。[固定樂譜測試](../tests/e2e/restoreJob.ts)以工作編號載入轉譜結果，[書架搬移測試](../tests/static/separation.spec.ts)以書籤重開本機譜。
+- **恢復工作**　同一網站有工作 B，開啟已刪除的書籤 A，只能查 B。[固定樂譜測試](../tests/e2e/restoreJob.ts)以工作編號載入轉譜結果，[書架搬移測試](../tests/static/separation.spec.ts)以書籤重開本機譜。
 - **搬移書架**　[單曲](../tests/e2e/score-file.spec.ts)與[整架](../tests/static/separation.spec.ts)搬移由 E2E 驗證。[元件測試](../tests/component/AudioScoreWorkspace.test.ts)檢查舊 WAV 的匯出限制。另用新舊兩個網址驗證。先確認新站能持久保存資料，再搬移舊譜。兩首各小於 40 MiB、合計超過 40 MiB 的書架應可搬移。混入一首舊 WAV 時要能指出曲名，舊站資料仍在，其餘曲目可逐首搬移。
 - **自動測試**　先用 Vitest 寫失敗測試，涵蓋網址組合、等待時收起與取消、遲到的回應、重試、恢復、下載失敗不刪檔。更新 [AudioScoreWorkspace 測試](../tests/component/AudioScoreWorkspace.test.ts)、[上傳 E2E](../tests/e2e/audio-studio.spec.ts) 和[測試清單](test-inventory.html)。
 - **跨來源測試**　依[E2E 設計](2026-12-16-e2e-design.md)，本機與 CI 共用 `npm run test:e2e`。從靜態站（3500）上傳到本機正式容器（3400），只替換四個 AI 推論工具。驗證工作查詢、排譜、FLAC 下載、存好後刪除工作及阻斷 API 後重開。

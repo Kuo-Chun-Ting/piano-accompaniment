@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises'
 import { createError } from 'h3'
 import { PIANO_AUDIO_FILE } from '../../shared/audio/referenceAudio'
 import { AUDIO_DURATION_ERROR, UploadDurationError, WAV_HEADER_BYTES, uploadWavError } from '../../shared/audio-transcription/uploadWav'
-import { AUDIO_BUSY_MESSAGE, AUDIO_SIZE_ERROR, MAX_AUDIO_UPLOAD_BYTES, type AudioScoreJob } from '../../shared/audio-transcription/job'
+import { AUDIO_BUSY_MESSAGE, AUDIO_SIZE_ERROR, isJobActive, MAX_AUDIO_UPLOAD_BYTES, type AudioScoreJob } from '../../shared/audio-transcription/job'
 import { parseScoreData } from '../../shared/schemas/scoreData'
 
 export type AudioScoreWorker = (options: {
@@ -104,13 +104,16 @@ export function createAudioScoreJobs(options: JobOptions) {
     }
   }
 
-  /** Cancels a running job, which stays so the page can read `cancelled`; deletes a finished one. */
+  async function cancel(id: string): Promise<AudioScoreJob> {
+    const job = await findJob(id)
+    if (job.state.status === 'running') job.controller.abort('cancelled')
+    return { ...job.state }
+  }
+
   async function remove(id: string): Promise<void> {
     const job = await findJob(id)
-    if (job.state.status === 'uploading') return
-    if (job.state.status === 'running') {
-      job.controller.abort('cancelled')
-      return
+    if (isJobActive(job.state)) {
+      throw createError({ statusCode: 409, message: 'Transcription is still in progress.' })
     }
     records.delete(id)
     await rm(job.directory, { recursive: true, force: true })
@@ -155,6 +158,7 @@ export function createAudioScoreJobs(options: JobOptions) {
   return {
     get busy() { return activeId !== null },
     submit,
+    cancel,
     load: async (id: string): Promise<AudioScoreJob> => ({ ...(await findJob(id)).state }),
     get: (id: string): AudioScoreJob => ({ ...record(id).state }),
     remove,

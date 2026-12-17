@@ -130,11 +130,11 @@
     <section class="level" data-name="E2E">
       <section class="scope" data-name="音訊上傳與轉譜" data-file="tests/e2e/audio-studio.spec.ts">
         <article data-test="test_audio_studio_when_tab_replaced_then_resumes_accepted_job_without_reupload">
-          <h2>重開分頁後繼續原本的轉譜</h2>
+          <h2>不同分頁接續同一筆轉譜</h2>
           <dl>
-            <dt>Arrange</dt><dd>已上傳 resume.wav，畫面顯示「Separating piano…」。</dd>
-            <dt>Act</dt><dd>關閉分頁，用同一個瀏覽器另開分頁回到首頁。</dd>
-            <dt>Assert</dt><dd>新分頁顯示同一筆轉譜進度。完成後自動開啟《resume》，並清除瀏覽器記錄的工作編號。後端只受理一次上傳。</dd>
+            <dt>Arrange</dt><dd>同一個瀏覽器已開啟兩個書架。</dd>
+            <dt>Act</dt><dd>在第一頁上傳 resume.wav，分離鋼琴時關閉第一頁，再開第三頁。</dd>
+            <dt>Assert</dt><dd>第二頁自動顯示進度並停用 New Score，完成後只多一首譜且可再上傳。第三頁接回進度並開啟《resume》。工作編號已清除，後端只受理一次上傳。</dd>
           </dl>
         </article>
       </section>
@@ -230,11 +230,19 @@
     <section class="level" data-name="Integration">
       <section class="scope" data-name="轉譜 API" data-file="tests/unit/server/audioScoreApi.test.ts">
         <article data-test="test_audioScoreApi_when_wav_uploaded_then_polls_result_and_serves_seekable_audio">
-          <h2>上傳、查詢與分段讀取音訊</h2>
+          <h2>分段讀取轉譜音軌</h2>
           <dl>
-            <dt>Arrange</dt><dd>轉譜服務已就緒，備有 WAV 和一個不存在的工作編號。</dd>
-            <dt>Act</dt><dd>上傳 WAV，查詢工作後請求 FLAC 的指定位元組區間，再查未知工作。</dd>
-            <dt>Assert</dt><dd>上傳回傳 202。完成後可取得樂譜，音訊回傳 206、audio/flac 與指定區間的內容。未知工作回傳 404。</dd>
+            <dt>Arrange</dt><dd>備妥《楓》的 WAV。</dd>
+            <dt>Act</dt><dd>上傳後查詢進度，完成後讀取第 1000 至 1999 位元組，另查詢不存在的音軌。</dd>
+            <dt>Assert</dt><dd>上傳回傳 202。完成後可取得指定的 FLAC 片段和正確範圍，未知工作回傳 404。</dd>
+          </dl>
+        </article>
+        <article data-test="test_cancel_when_job_already_succeeded_then_preserves_score_and_audio">
+          <h2>完成後才收到取消請求</h2>
+          <dl>
+            <dt>Arrange</dt><dd>《楓》已轉譜完成。</dd>
+            <dt>Act</dt><dd>送出取消請求，再下載完整音軌。</dd>
+            <dt>Assert</dt><dd>回應仍包含《楓》的完成結果，下載的音軌與原檔完全一致。</dd>
           </dl>
         </article>
         <article data-test="test_ready_when_service_started_then_returns_uncached_readiness_without_creating_job">
@@ -408,11 +416,11 @@
           </dl>
         </article>
         <article data-test="test_AudioScoreWorkspace_when_existing_job_restored_then_displays_processing_and_can_cancel">
-          <h2>重開進行中的工作</h2>
+          <h2>取消接回的轉譜</h2>
           <dl>
             <dt>Arrange</dt><dd>瀏覽器記錄了一筆進行中的工作。</dd>
-            <dt>Act</dt><dd>重新開啟轉譜畫面。</dd>
-            <dt>Assert</dt><dd>顯示處理狀態並允許取消。</dd>
+            <dt>Act</dt><dd>重開網站後按 Cancel，伺服器回報仍在執行。</dd>
+            <dt>Assert</dt><dd>以 POST 送出取消請求，顯示「Cancelling」等待伺服器確認。</dd>
           </dl>
         </article>
         <article data-test="test_AudioScoreWorkspace_when_poll_connection_fails_then_keeps_active_job_recoverable">
@@ -450,9 +458,9 @@
         <article data-test="test_AudioScoreWorkspace_when_transcribing_then_keeps_preview_enabled_and_cancel_acknowledged">
           <h2>轉譜中試聽與取消</h2>
           <dl>
-            <dt>Arrange</dt><dd>伺服器正在轉譜。</dd>
-            <dt>Act</dt><dd>試聽音檔，再取消工作。</dd>
-            <dt>Assert</dt><dd>試聽可用，顯示取消狀態並停止動畫。</dd>
+            <dt>Arrange</dt><dd>本頁已選好《楓》。</dd>
+            <dt>Act</dt><dd>開始轉譜，按下 Cancel，等伺服器確認取消。</dd>
+            <dt>Assert</dt><dd>轉譜時可試聽。等待取消時按鈕停用、動畫停止，確認後可重新送出。</dd>
           </dl>
         </article>
         <article data-test="test_AudioScoreWorkspace_when_restoring_pending_job_then_shows_processing_feedback">
@@ -464,11 +472,19 @@
           </dl>
         </article>
         <article data-test="test_AudioScoreWorkspace_when_cancel_accepted_but_worker_running_then_waits_for_terminal_status">
-          <h2>等待取消完成</h2>
+          <h2>取消後只查進度</h2>
           <dl>
-            <dt>Arrange</dt><dd>伺服器已接受取消要求，程序仍在執行。</dd>
-            <dt>Act</dt><dd>查詢工作進度。</dd>
-            <dt>Assert</dt><dd>等待工作進入最終狀態。</dd>
+            <dt>Arrange</dt><dd>轉譜正在進行，伺服器收到取消請求後仍需時間停止。</dd>
+            <dt>Act</dt><dd>按下 Cancel，等下一次進度查詢回報已取消。</dd>
+            <dt>Assert</dt><dd>只送一次取消請求。等待時停用 Cancel，確認取消後移除進度提示。</dd>
+          </dl>
+        </article>
+        <article data-test="test_AudioScoreWorkspace_when_cancel_request_fails_then_reports_cancel_error_and_keeps_tracking">
+          <h2>取消請求失敗</h2>
+          <dl>
+            <dt>Arrange</dt><dd>本頁正在追蹤一筆轉譜工作。</dd>
+            <dt>Act</dt><dd>按下 Cancel 時連線中斷。</dd>
+            <dt>Assert</dt><dd>顯示取消失敗訊息和 Reconnect，保留原工作編號。</dd>
           </dl>
         </article>
         <article data-test="test_AudioScoreWorkspace_when_file_removed_then_returns_to_empty_without_submitting">
@@ -608,11 +624,11 @@
           </dl>
         </article>
         <article data-test="test_AudioScoreWorkspace_when_upload_fails_after_minimizing_then_shows_failed_card_with_error">
-          <h2>收起後顯示上傳錯誤</h2>
+          <h2>收起視窗後上傳失敗</h2>
           <dl>
             <dt>Arrange</dt><dd>已收起上傳視窗。</dd>
-            <dt>Act</dt><dd>讓上傳失敗，再點書架上的卡片。</dd>
-            <dt>Assert</dt><dd>顯示失敗卡片，重開可見錯誤。</dd>
+            <dt>Act</dt><dd>讓上傳失敗，再點書架上的失敗卡片。</dd>
+            <dt>Assert</dt><dd>New Score 恢復使用，點卡片可查看錯誤。</dd>
           </dl>
         </article>
         <article data-count="2" data-test="test_AudioScoreWorkspace_when_minimized_job_succeeds_with_%i_stored_scores_then_saves_score_without_opening_it">
@@ -711,12 +727,12 @@
             <dt>Assert</dt><dd>跳過 API 查詢。</dd>
           </dl>
         </article>
-        <article data-count="2" data-test="test_AudioScoreWorkspace_when_another_tab_saves_during_%s_then_recovers_local_score_without_clearing_new_job">
+        <article data-count="3" data-test="test_AudioScoreWorkspace_when_another_tab_saves_during_%s_then_recovers_local_score_without_clearing_new_job">
           <h2>另一分頁先存好樂譜</h2>
           <dl>
-            <dt>Arrange</dt><dd>另一分頁已存好樂譜。</dd>
-            <dt>Act</dt><dd>目前分頁查詢工作或下載音軌時收到 404。</dd>
-            <dt>Assert</dt><dd>重查本機書架，不清除新工作編號。</dd>
+            <dt>Arrange</dt><dd>本頁正在查進度或下載音軌，另一頁已存好譜並開始下一首。</dd>
+            <dt>Act</dt><dd>進度查詢回傳 404，或音軌下載遇到 404 或斷線。</dd>
+            <dt>Assert</dt><dd>書架顯示已存的譜，不報錯，也不清除新工作編號。</dd>
           </dl>
         </article>
         <article data-test="test_AudioScoreWorkspace_when_save_fails_then_retries_storage_without_transcribing_again">
@@ -845,6 +861,80 @@
             <dt>Arrange</dt><dd>已存的樂譜含舊版 WAV 音軌。</dd>
             <dt>Act</dt><dd>嘗試匯出樂譜，再開啟原譜。</dd>
             <dt>Assert</dt><dd>說明需重新轉譜才能匯出，不下載檔案。編輯器仍可取得原曲音軌。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="跨分頁同步" data-file="tests/component/AudioScoreWorkspaceSync.test.ts">
+        <article data-test="test_AudioScoreWorkspace_when_peer_starts_then_shows_wait_and_upload_without_waking_server">
+          <h2>同步等待與上傳進度</h2>
+          <dl>
+            <dt>Arrange</dt><dd>本頁已開啟書架。</dd>
+            <dt>Act</dt><dd>另一頁等待服務啟動，接著上傳 WAV。</dd>
+            <dt>Assert</dt><dd>本頁依序顯示兩個階段，暫停新增，全程不呼叫後端。</dd>
+          </dl>
+        </article>
+        <article data-test="test_AudioScoreWorkspace_when_peer_abandons_upload_then_restores_file_picker">
+          <h2>另一頁中止上傳</h2>
+          <dl>
+            <dt>Arrange</dt><dd>本頁正在顯示另一頁的上傳進度。</dd>
+            <dt>Act</dt><dd>另一頁在伺服器受理前清除上傳紀錄。</dd>
+            <dt>Assert</dt><dd>進度卡消失，本頁恢復選檔，不呼叫後端。</dd>
+          </dl>
+        </article>
+        <article data-test="test_AudioScoreWorkspace_when_peer_transcribes_then_keeps_unsubmitted_selection_separate">
+          <h2>保留本頁選好的 WAV</h2>
+          <dl>
+            <dt>Arrange</dt><dd>本頁已選好 mine.wav，尚未送出。</dd>
+            <dt>Act</dt><dd>另一頁開始轉譜並存好樂譜。</dd>
+            <dt>Assert</dt><dd>處理時顯示另一首的進度並停用 Transcribe，完成後可自行送出原檔。</dd>
+          </dl>
+        </article>
+        <article data-test="test_AudioScoreWorkspace_when_peer_switches_jobs_then_ignores_late_status_and_polls_new_job_once">
+          <h2>上一次查詢的回應晚到</h2>
+          <dl>
+            <dt>Arrange</dt><dd>本頁還在等上一首的查詢結果。</dd>
+            <dt>Act</dt><dd>另一頁開始下一首。本頁再次收到頁面顯示通知後，上一首才回報失敗。</dd>
+            <dt>Assert</dt><dd>本頁保留新工作的編號和進度，不重複發出查詢。</dd>
+          </dl>
+        </article>
+        <article data-test="test_AudioScoreWorkspace_when_page_restored_after_peer_save_then_replaces_progress_with_score">
+          <h2>恢復分頁後顯示已完成的樂譜</h2>
+          <dl>
+            <dt>Arrange</dt><dd>本頁正在追蹤轉譜。另一頁已存好《楓》並清除工作編號。</dd>
+            <dt>Act</dt><dd>瀏覽器恢復本頁。</dd>
+            <dt>Assert</dt><dd>書架顯示《楓》，進度卡消失。</dd>
+          </dl>
+        </article>
+        <article data-test="test_AudioScoreWorkspace_when_tab_returns_after_peer_adds_example_then_refreshes_shelf_without_api">
+          <h2>切回書架就能看到新範例</h2>
+          <dl>
+            <dt>Arrange</dt><dd>本頁在背景時，另一頁已將《Unify》存入共用書架。</dd>
+            <dt>Act</dt><dd>切回本頁，不重新整理。</dd>
+            <dt>Assert</dt><dd>書架顯示《Unify》，不呼叫轉譜 API。</dd>
+          </dl>
+        </article>
+        <article data-test="test_AudioScoreWorkspace_when_peer_detects_failure_first_then_submitter_can_retry_own_wav">
+          <h2>其他分頁先收到轉譜失敗</h2>
+          <dl>
+            <dt>Arrange</dt><dd>本頁已送出 mine.wav。</dd>
+            <dt>Act</dt><dd>另一頁先得知失敗並清除工作編號。</dd>
+            <dt>Assert</dt><dd>本頁查到失敗原因，保留 mine.wav 和 Retry 按鈕。</dd>
+          </dl>
+        </article>
+        <article data-test="test_AudioScoreWorkspace_when_shelf_is_memory_only_then_does_not_claim_other_tabs_job">
+          <h2>無法共用書架時維持單頁操作</h2>
+          <dl>
+            <dt>Arrange</dt><dd>本頁只能把樂譜存在記憶體。</dd>
+            <dt>Act</dt><dd>另一頁開始轉譜。</dd>
+            <dt>Assert</dt><dd>本頁不查詢或清除另一頁的工作。</dd>
+          </dl>
+        </article>
+        <article data-test="test_AudioScoreWorkspace_when_final_lookup_overlaps_next_upload_then_ignores_old_failure">
+          <h2>上次失敗的回應晚於新上傳</h2>
+          <dl>
+            <dt>Arrange</dt><dd>本頁正在查詢上一筆工作的最終狀態。</dd>
+            <dt>Act</dt><dd>另一頁開始上傳下一首，上一首才回報失敗。</dd>
+            <dt>Assert</dt><dd>書架繼續顯示新檔的上傳進度，不顯示上一首的錯誤。</dd>
           </dl>
         </article>
       </section>
@@ -1698,6 +1788,32 @@
           </dl>
         </article>
       </section>
+      <section class="scope" data-name="跨分頁追蹤轉譜" data-file="tests/unit/audio-transcription/trackedJob.test.ts">
+        <article data-test="test_submitTracked_when_two_tabs_submit_then_only_lock_holder_can_upload">
+          <h2>兩個分頁同時送出</h2>
+          <dl>
+            <dt>Arrange</dt><dd>第一頁正上傳 a.wav。</dd>
+            <dt>Act</dt><dd>第二頁在上傳途中和取得工作編號後各嘗試送出 b.wav。</dd>
+            <dt>Assert</dt><dd>只有 a.wav 送出。共用紀錄從上傳進度換成第一筆工作編號。</dd>
+          </dl>
+        </article>
+        <article data-count="2" data-test="test_subscribeTracking_when_submitter_closes_with_acceptance_%s_then_only_removes_abandoned_attempt">
+          <h2>送出頁中途關閉</h2>
+          <dl>
+            <dt>Arrange</dt><dd>本頁開始追蹤另一頁尚未受理的上傳。</dd>
+            <dt>Act</dt><dd>送出頁在取得工作編號之前或之後關閉。</dd>
+            <dt>Assert</dt><dd>訂閱時不通知，送出頁釋放鎖後通知一次。只移除未受理的暫存，保留已取得的工作編號。</dd>
+          </dl>
+        </article>
+        <article data-test="test_submitTracked_when_storage_blocked_then_still_submits_in_current_tab">
+          <h2>瀏覽器禁止寫入追蹤紀錄</h2>
+          <dl>
+            <dt>Arrange</dt><dd>瀏覽器拒絕寫入本機儲存空間。</dd>
+            <dt>Act</dt><dd>在本頁送出 WAV。</dd>
+            <dt>Assert</dt><dd>仍送出一次，不留下共用紀錄。</dd>
+          </dl>
+        </article>
+      </section>
       <section class="scope" data-name="轉譜工作管理" data-file="tests/unit/server/audioScoreJobs.test.ts">
         <article data-test="test_submit_when_valid_wav_then_reports_progress_and_serves_validated_result">
           <h2>有效音訊的轉譜與驗證</h2>
@@ -1731,12 +1847,20 @@
             <dt>Assert</dt><dd>回報可公開的錯誤，允許重試。</dd>
           </dl>
         </article>
-        <article data-test="test_remove_when_processing_then_aborts_worker_without_publishing_partial_score">
-          <h2>中止進行中的工作</h2>
+        <article data-test="test_cancel_when_processing_then_aborts_worker_without_publishing_partial_score">
+          <h2>取消執行中的轉譜</h2>
           <dl>
-            <dt>Arrange</dt><dd>工作正在轉譜。</dd>
-            <dt>Act</dt><dd>刪除工作。</dd>
-            <dt>Assert</dt><dd>中止程序，不提供未完成的樂譜。</dd>
+            <dt>Arrange</dt><dd>工作正在分離鋼琴音軌。</dd>
+            <dt>Act</dt><dd>要求取消工作。</dd>
+            <dt>Assert</dt><dd>中止程序並回報已取消，不提供未完成的樂譜。</dd>
+          </dl>
+        </article>
+        <article data-test="test_remove_when_running_then_rejects_cleanup_without_cancelling">
+          <h2>拒絕清理尚未完成的工作</h2>
+          <dl>
+            <dt>Arrange</dt><dd>工作仍在執行。</dd>
+            <dt>Act</dt><dd>要求刪除工作，再嘗試送出另一首。</dd>
+            <dt>Assert</dt><dd>兩次請求都回傳 409，原工作繼續執行。</dd>
           </dl>
         </article>
         <article data-test="test_remove_when_job_finished_then_deletes_job_and_its_files">

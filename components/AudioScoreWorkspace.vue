@@ -2,18 +2,18 @@
 import ScoreExamples from './ScoreExamples.vue'
 import ProductIcon from './ProductIcon.vue'
 import StudioSurface from './StudioSurface.vue'
-import { forgetJob, trackedJobId } from '~/shared/audio-transcription/trackedJob'
 import { AUDIO_SCORE_PHASES, audioScorePhase, audioScoreStageLabel } from '~/shared/audio-transcription/job'
+import { isMissingJobError } from '~/shared/audio-transcription/jobErrors'
 import { ScoreStorageError } from '~/shared/score-library/scoreDocument'
 import { isExampleId, type ExamplePreview } from '~/shared/score-library/scoreExamples'
 import { formatElapsedTime } from '~/shared/ui/elapsedTime'
 import { readScoreIdFromUrl, writeScoreIdToUrl } from '~/shared/ui/scoreUrl'
 const emit = defineEmits<{ busy: [value: boolean]; result: [value: boolean] }>()
+const library = useScoreLibrary()
 const {
   file, job, error, busy, starting, uploading, reconnecting, cancelling, selectFile, start, cancel, reset, reconnect,
-  checking, handleMissingJob, restore, restoreNotice, complete,
-} = useAudioScoreWorkspace(checkLocalScore)
-const library = useScoreLibrary()
+  checking, peerUpload, followingPeer, handleMissingJob, connect, restoreNotice, complete,
+} = useAudioScoreWorkspace(library, finishUpload)
 const { scores, opened, persistent } = library
 /** With the shelf shown, the upload card opens in a dialog over it; otherwise it fills the page. */
 const uploadHost = ref<HTMLDialogElement | HTMLDivElement | null>(null)
@@ -23,21 +23,23 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const example = shallowRef<ExamplePreview>()
 const openingExample = ref(false)
 const previewFile = computed(() => example.value?.file ?? file.value)
-const filename = computed(() => previewFile.value?.name || (job.value?.title ? `${job.value.title}.wav` : ''))
+const hasSeparatePreview = computed(() => followingPeer.value && Boolean(previewFile.value))
+const filename = computed(() => previewFile.value?.name || peerUpload.value?.fileName || (job.value?.title ? `${job.value.title}.wav` : ''))
 const filenameParts = computed(() => {
   const characters = Array.from(filename.value)
   return { start: characters.slice(0, -8).join(''), tail: characters.slice(-8).join('') }
 })
 const finishedJob = computed(() => job.value?.status === 'succeeded' && job.value.result ? { ...job.value, result: job.value.result } : null)
 /** A finished job still counts as in progress until its score and audio are stored in this browser. */
-const saving = ref(false)
+const savingId = ref<string>()
+const saving = computed(() => Boolean(savingId.value && savingId.value === job.value?.id))
 const { confirmation, progress, error: transferError, prepareImport, prepareExport, confirm, exportCard } = useScoreTransfers(library)
 const importing = computed(() => progress.value === 'Import')
 const locked = computed(() => busy.value || reconnecting.value || saving.value)
-const fileLocked = computed(() => locked.value || importing.value || openingExample.value)
-const showExamples = computed(() => !file.value && !job.value && !checking.value && !progress.value && !confirmation.value)
+const fileLocked = computed(() => locked.value || Boolean(finishedJob.value) || importing.value || openingExample.value)
+const showExamples = computed(() => !peerUpload.value && !file.value && !job.value && !checking.value && !progress.value && !confirmation.value)
 const needsFile = computed(() => Boolean(job.value && !file.value && !locked.value && !finishedJob.value))
-const stage = computed(() => uploading.value ? 'uploading' : job.value?.stage ?? '')
+const stage = computed(() => uploading.value ? 'uploading' : peerUpload.value?.stage ?? job.value?.stage ?? '')
 const phase = computed(() => audioScorePhase(stage.value))
 const advancing = computed(() => locked.value && !cancelling.value && !reconnecting.value)
 const waitSeconds = ref(0)
@@ -51,7 +53,7 @@ watch(starting, (waiting, _, onCleanup) => {
   onCleanup(() => clearInterval(timer))
 })
 const statusText = computed(() => {
-  if (starting.value) return 'Starting transcription service…'
+  if (starting.value || peerUpload.value?.stage === 'starting') return 'Starting transcription service…'
   if (saving.value) return 'Saving…'
   return cancelling.value ? 'Cancelling…' : reconnecting.value ? 'Connection lost' : audioScoreStageLabel(stage.value)
 })
@@ -60,7 +62,9 @@ const transcription = computed(() => {
   const unsaved = Boolean(finishedJob.value && error.value)
   const uploadFailed = Boolean(file.value && !job.value && error.value)
   if (!locked.value && job.value?.status !== 'failed' && !unsaved && !uploadFailed) return undefined
-  return { title: job.value?.title || file.value?.name || '', label: locked.value ? statusText.value : 'Failed' }
+  const localTitle = followingPeer.value ? '' : file.value?.name
+  const title = peerUpload.value?.fileName || job.value?.title || localTitle || ''
+  return { title, label: locked.value ? statusText.value : 'Failed' }
 })
 /** The shelf shows whenever it has something on it: stored scores or a minimized job. */
 const showShelf = computed(() => scores.value.length > 0 || Boolean(transcription.value && !uploadOpen.value))
@@ -68,16 +72,15 @@ const showShelf = computed(() => scores.value.length > 0 || Boolean(transcriptio
 const closable = computed(() => showShelf.value || locked.value)
 watch(() => busy.value || importing.value, value => emit('busy', value), { immediate: true })
 watch(opened, value => emit('result', Boolean(value)), { immediate: true })
-async function checkLocalScore(id: string): Promise<boolean> {
-  await library.refresh()
-  const saved = scores.value.some(score => score.id === id)
-  if (saved) uploadOpen.value = false
-  return saved
+
+function finishUpload(savedId?: string): void {
+  if (previewFile.value) return
+  const show = uploadOpen.value && !opened.value
+  uploadOpen.value = false
+  if (savedId && show) void library.open(savedId)
 }
 
-let downloadedAudio: Blob | undefined
 watch(finishedJob, finished => {
-  downloadedAudio = undefined
   if (finished) void saveFinished()
 })
 
@@ -85,25 +88,16 @@ async function saveFinished(): Promise<void> {
   const finished = finishedJob.value
   if (!finished || saving.value) return
   error.value = ''
-  saving.value = true
+  savingId.value = finished.id
   try {
-    try {
-      downloadedAudio ??= await library.downloadAudio(finished.result)
-    } catch (cause) {
-      if ((cause as { statusCode?: number })?.statusCode === 404) await handleMissingJob(finished.id)
-      else error.value = 'Could not download the piano audio. Please retry.'
-      return
-    }
-    await library.createFromJob(finished, downloadedAudio)
-    // Decided once saved: a minimized job only joins the shelf, so it does not interrupt another score.
-    const show = uploadOpen.value && !opened.value
-    complete()
-    uploadOpen.value = false
-    if (show) await library.open(finished.id)
+    await library.createFromJob(finished)
+    complete(finished.id)
   } catch (cause) {
+    if (job.value?.id !== finished.id) return
+    if (isMissingJobError(cause)) return handleMissingJob(finished.id)
     error.value = cause instanceof ScoreStorageError ? cause.message : 'Could not save the score in this browser.'
   } finally {
-    saving.value = false
+    if (savingId.value === finished.id) savingId.value = undefined
   }
 }
 
@@ -116,19 +110,10 @@ watch([uploadHost, uploadOpen], ([host, open]) => {
 onMounted(async () => {
   await library.refresh()
   const shown = readScoreIdFromUrl()
-  let tracked = trackedJobId()
-  if (tracked && scores.value.some(score => score.id === tracked)) {
-    forgetJob(tracked)
-    tracked = null
-  }
-  // Keep a bookmarked score open while recovering an unfinished upload.
-  if (shown && await library.open(shown)) {
-    if (tracked && tracked !== shown) restore(tracked)
-    return
-  }
-  if (shown) writeScoreIdToUrl()
-  if (tracked) restore(tracked)
-  uploadOpen.value = Boolean(tracked) || restoreNotice()
+  const bookmarked = shown && await library.open(shown)
+  if (shown && !bookmarked) writeScoreIdToUrl()
+  const tracked = connect()
+  if (!bookmarked) uploadOpen.value = tracked || restoreNotice()
 })
 
 function closeScore(): void {
@@ -166,15 +151,16 @@ async function transcribe(): Promise<void> {
 async function openUpload(value?: File): Promise<void> {
   if (progress.value || openingExample.value) return
   transferError.value = ''
+  if (!value && !locked.value && error.value) removeFile()
   uploadOpen.value = true
-  if (!locked.value && value) {
+  if (!fileLocked.value && value) {
     await selectFile(value)
     if (file.value) example.value = undefined
   }
 }
 
 function importFile(value: File): void {
-  if (!locked.value && !transcription.value) void prepareImport(value)
+  if (!locked.value && !finishedJob.value) void prepareImport(value)
 }
 
 async function confirmTransfer(): Promise<void> {
@@ -248,7 +234,7 @@ function onDragLeave(event: DragEvent): void {
     </template>
     <template v-else>
       <ScoreShelf v-if="showShelf || (!transcription && !filename)" :scores="scores" :persistent="persistent" :transcription="transcription"
-        :locked="locked" :progress="progress" :confirmation="confirmation" :transfer-error="transferError"
+        :locked="locked || Boolean(finishedJob)" :progress="progress" :confirmation="confirmation" :transfer-error="transferError"
         @import-file="importFile" @export-library="prepareExport" @export-card="exportCard"
         @clear-error="transferError = ''" @cancel-transfer="confirmation = undefined" @confirm-transfer="confirmTransfer"
         @open="transferError = ''; library.open($event)" @remove="library.remove" @rename="library.rename"
@@ -273,18 +259,22 @@ function onDragLeave(event: DragEvent): void {
           <ScoreExamples v-if="showExamples" v-show="!example" @select="selectExample" />
           <footer class="import-footer">
             <div class="progress-slot">
-              <ol v-if="locked && !starting" class="phase-progress" :class="{ advancing }" aria-label="Transcription stages">
+              <ol v-if="locked && !starting && !hasSeparatePreview && peerUpload?.stage !== 'starting'" class="phase-progress" :class="{ advancing }" aria-label="Transcription stages">
                 <li v-for="(label, index) in AUDIO_SCORE_PHASES" :key="label"
                   :class="{ complete: index < phase, current: index === phase }"
                   :aria-label="label" :aria-current="index === phase ? 'step' : undefined" />
               </ol>
             </div>
             <div class="actions">
-              <template v-if="locked">
+              <template v-if="hasSeparatePreview && locked && !reconnecting">
+                <p role="status" class="stage">{{ transcription?.title }} · {{ statusText }}</p>
+                <button class="primary" disabled data-test="start-transcription">Transcribe</button>
+              </template>
+              <template v-else-if="locked">
                 <p role="status" aria-live="polite" class="stage">{{ statusText }}</p>
                 <span v-if="starting" role="timer" aria-label="Time waiting for transcription service" class="wait-time">{{ formatElapsedTime(waitSeconds) }}</span>
                 <button v-if="reconnecting && !cancelling" class="secondary" @click="reconnect">Reconnect</button>
-                <button v-if="!uploading && !saving" class="secondary" :disabled="cancelling" @click="cancel">Cancel</button>
+                <button v-if="!peerUpload && !uploading && !saving" class="secondary" :disabled="cancelling" @click="cancel">Cancel</button>
               </template>
               <button v-else-if="finishedJob" class="primary" data-test="retry-save" @click="saveFinished">Retry</button>
               <button v-else-if="needsFile" class="primary" data-test="start-transcription" @click="fileInput?.click()">Choose file again</button>
@@ -359,7 +349,7 @@ label:has(input:focus-visible), button:focus-visible { outline: 2px solid var(--
 .primary:not(:disabled):active { transform: scale(.98); }
 .primary:disabled { background: var(--fill); color: var(--label-3); }
 button:disabled, input:disabled, .disabled .file-picker { cursor: default; }
-.stage { color: var(--label-2); font-size: 13px; line-height: 1.4; margin: 0 auto 0 0; }
+.stage { overflow-wrap: anywhere; color: var(--label-2); font-size: 13px; line-height: 1.4; margin: 0 auto 0 0; }
 .wait-time { color: var(--label-2); font-size: 13px; font-variant-numeric: tabular-nums; }
 .wait-hint { color: var(--label-2); font-size: 12px; line-height: 1.5; margin: 4px 0 0; text-wrap: pretty; }
 .wait-hint strong { display: block; font-weight: 600; }
@@ -368,6 +358,7 @@ button:disabled, input:disabled, .disabled .file-picker { cursor: default; }
 .phase-progress .complete { background: var(--accent); }
 .phase-progress .current { background: var(--accent); opacity: .5; }
 .phase-progress.advancing .current { animation: pulse 1.8s ease-in-out infinite; }
+.stage + .primary { width: auto; }
 .file-notice { color: var(--label-2); font-size: 12px; line-height: 1.5; text-align: center; margin: 12px 0 0; }
 .error { color: var(--danger); line-height: 1.5; font-size: 13px; margin: 12px 0 0; }
 .back { display: inline-flex; align-items: center; gap: 2px; min-height: 36px; padding: 0 14px 0 8px; border-radius: 18px; background: var(--glass-bg); box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-rim), 0 1px 3px #0000001a, 0 2px 8px #0000000f; color: var(--accent); font-size: 14px; }

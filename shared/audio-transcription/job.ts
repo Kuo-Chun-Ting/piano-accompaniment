@@ -14,6 +14,10 @@ export interface AudioScoreJob {
   result?: ScoreData
 }
 
+export function isJobActive(job: AudioScoreJob | null): boolean {
+  return job?.status === 'running' || job?.status === 'uploading'
+}
+
 export const AUDIO_SCORE_PHASES = [
   'Uploading audio…', 'Separating piano…', 'Recognizing notes…',
   'Recognizing lyrics…', 'Creating score…',
