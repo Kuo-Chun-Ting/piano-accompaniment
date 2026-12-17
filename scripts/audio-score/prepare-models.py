@@ -4,11 +4,9 @@ import hashlib
 import json
 import os
 import ssl
-import subprocess
 import sys
 import time
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import TypedDict
 from urllib.request import urlopen
 
@@ -29,128 +27,18 @@ class ModelManifest(TypedDict):
     references: list[CacheReference]
 
 
-def main() -> None:
-    args = parse_arguments()
-    try:
-        started = time.perf_counter()
-        contents = args.manifest.read_bytes()
-        manifest: ModelManifest = json.loads(contents)
-        version = hashlib.sha256(contents).hexdigest()
-        if args.check:
-            check_mounted_models(args.store, version, manifest)
-        else:
-            deploy_models(args, version, manifest)
-        log_timing('models-ready', started)
-        print('Models ready.', flush=True)
-    except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.CalledProcessError) as error:
-        sys.exit(f'Model setup failed: {error}')
-    command = args.command[1:] if args.command[:1] == ['--'] else args.command
-    if command:
-        os.environ['HF_HUB_OFFLINE'] = '1'
-        os.execvp(command[0], command)
-
-
-def parse_arguments() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description='Deploy models or check a read-only model store.')
-    destination = parser.add_mutually_exclusive_group(required=True)
-    destination.add_argument('--store', type=Path, help='Versioned store for Docker and Azure Files')
-    destination.add_argument('--models-dir', type=Path, help='Direct installation for a native Python runtime')
-    parser.add_argument('--manifest', type=Path, default=Path(__file__).with_name('models.json'))
-    parser.add_argument('--azure', nargs=2, metavar=('ACCOUNT', 'SHARE'))
-    parser.add_argument('--check', action='store_true', help='Only check an existing version and start the service')
-    parser.add_argument('command', nargs=argparse.REMAINDER)
-    args = parser.parse_args()
-    if args.check and (not args.store or args.azure):
-        parser.error('--check requires --store and cannot upload models')
-    if args.azure and not args.store:
-        parser.error('--azure requires --store')
-    if args.command and not args.check:
-        parser.error('Only --check can start a service')
-    return args
-
-
-def deploy_models(args: argparse.Namespace, version: str, manifest: ModelManifest) -> None:
-    store: Path = args.store or args.models_dir
-    store.mkdir(parents=True, exist_ok=True)
-    lock_name = '.deploy.lock' if args.store else '.setup.lock'
-    with (store / lock_name).open('w') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        if args.models_dir:
-            prepare_models(store, manifest)
-            return
-        directory = resolve_destination(store, version)
-        prepare_models(directory, manifest)
-        index = store / f'{version}.json'
-        sizes = {asset['path']: (directory / asset['path']).stat().st_size for asset in manifest['files']}
-        temporary = index.with_suffix('.json.part')
-        temporary.write_text(json.dumps({'version': version, 'sizes': sizes}))
-        temporary.replace(index)
-        if args.azure:
-            publish_azure(directory, index, manifest, *args.azure)
-
-
 def prepare_models(directory: Path, manifest: ModelManifest) -> None:
-    directory.mkdir(parents=True, exist_ok=True)
-    for asset in manifest['files']:
-        ensure_file(directory, asset)
-    for reference in manifest['references']:
-        publish_reference(directory, reference)
-
-
-def publish_azure(directory: Path, index: Path, manifest: ModelManifest, account: str, share: str) -> None:
-    def az(operation: str, *args: str) -> str:
-        command = ['az', 'storage', 'file', operation, '--account-name', account, '--only-show-errors']
-        return subprocess.run([*command, *args], check=True, text=True, stdout=subprocess.PIPE).stdout.strip()
-
-    expected = {directory / entry['path'] for entry in [*manifest['files'], *manifest['references']]}
-    for path in directory.rglob('*'):
-        if path.is_symlink() or (not path.is_dir() and path not in expected):
-            raise ValueError(f'Unexpected file in model release: {path}')
-    target = ['--share-name', share, '--path', index.name]
-    exists = az('exists', *target, '--query', 'exists', '-o', 'tsv').lower()
-    if exists not in ('true', 'false'):
-        raise RuntimeError('Cannot determine Azure Files release status')
-    quiet = ['--no-progress', '-o', 'none']
-    if exists == 'false':
-        az('upload-batch', '--source', str(directory), '--destination', share,
-           '--destination-path', directory.name, *quiet)
-    # Read the uploaded bytes back before making the version available to containers.
-    with TemporaryDirectory() as destination:
-        az('download-batch', '--source', share, '--destination', destination,
-           '--pattern', f'{directory.name}*', *quiet)
-        verify_upload(Path(destination) / directory.name, manifest)
-        remote_index = Path(destination) / index.name
-        if remote_index.is_file() and remote_index.read_bytes() == index.read_bytes():
-            return
-    az('upload', *target, '--source', str(index), *quiet)
-
-
-def verify_upload(directory: Path, manifest: ModelManifest) -> None:
-    for asset in manifest['files']:
-        if not verify_file(directory / asset['path'], asset):
-            raise ValueError(f"SHA256 mismatch: {asset['path']}")
-    check_references(directory, manifest)
-
-
-def check_mounted_models(store: Path, version: str, manifest: ModelManifest) -> None:
     started = time.perf_counter()
-    directory = store / version
-    index = json.loads((store / f'{version}.json').read_text())
-    if index['version'] != version:
-        raise ValueError('Mounted model version does not match the manifest')
-    for asset in manifest['files']:
-        path = resolve_destination(directory, asset['path'])
-        if not path.is_file() or path.stat().st_size != index['sizes'][asset['path']]:
-            raise ValueError(f"Missing or incorrectly sized model: {asset['path']}")
-    check_references(directory, manifest)
-    log_timing('model-check', started)
-
-
-def check_references(directory: Path, manifest: ModelManifest) -> None:
-    for reference in manifest['references']:
-        path = resolve_destination(directory, reference['path'])
-        if path.read_text() != reference['revision']:
-            raise ValueError(f"Wrong model revision: {reference['path']}")
+    directory.mkdir(parents=True, exist_ok=True)
+    # Only one process may publish models and cache references into this volume.
+    with (directory / '.setup.lock').open('w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for asset in manifest['files']:
+            ensure_file(directory, asset)
+        for reference in manifest['references']:
+            publish_reference(directory, reference)
+    log_timing('models-ready', started)
+    print('Models ready.', flush=True)
 
 
 def ensure_file(directory: Path, asset: ModelFile) -> None:
@@ -227,6 +115,25 @@ def publish_reference(directory: Path, reference: CacheReference) -> None:
     temporary = destination.with_name(destination.name + '.part')
     temporary.write_text(reference['revision'])
     temporary.replace(destination)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description='Prepare verified transcription models.')
+    parser.add_argument('--models-dir', type=Path, required=True)
+    parser.add_argument('--manifest', type=Path, default=Path(__file__).with_name('models.json'))
+    parser.add_argument('command', nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    try:
+        manifest: ModelManifest = json.loads(args.manifest.read_text())
+        prepare_models(args.models_dir, manifest)
+    except (OSError, ValueError, RuntimeError, KeyError) as error:
+        print(f'Model setup failed: {error}', file=sys.stderr, flush=True)
+        sys.exit(1)
+    command = args.command[1:] if args.command[:1] == ['--'] else args.command
+    if command:
+        # Prevent inference packages from silently replacing the pinned snapshots.
+        os.environ['HF_HUB_OFFLINE'] = '1'
+        os.execvp(command[0], command)
 
 
 if __name__ == '__main__':

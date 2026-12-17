@@ -12,8 +12,7 @@ Before enabling deployment for the first time:
 3. Grant the deployment identity permission to update this app and read its revisions. Configure its GitHub federated credential for the `main` branch of this repo. Set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` in [Actions secrets](https://github.com/Kuo-Chun-Ting/piano-accompaniment/settings/secrets/actions). [Azure OIDC setup](https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect)
 4. Create an Azure Static Web App on the Free plan. Choose **Other** as the deployment source to keep the existing workflow. Copy **Manage deployment token** into the repository's `AZURE_STATIC_WEB_APPS_API_TOKEN` Actions secret.
 5. In the Container App, open **Networking → CORS**. Allow only the static site's HTTPS origin, methods GET, POST and DELETE, and headers `Content-Type` and `X-Audio-Filename`. Check OPTIONS preflight from the new site. CORS does not authenticate callers.
-6. [Prepare the Azure Files share](#read-only-azure-files-models) before deploying the API.
-7. Check that `CONTAINER_APP_ORIGIN` in [deploy.yml](../.github/workflows/deploy.yml) matches the Container App's HTTPS origin, without a path. If the hostname changes, update this value and rebuild the site.
+6. Check that `CONTAINER_APP_ORIGIN` in [deploy.yml](../.github/workflows/deploy.yml) matches the Container App's HTTPS origin, without a path. If the hostname changes, update this value and rebuild the site.
 
 The test job runs type checking and unit and component tests. The publish job builds the API image and static site once. Only the static build and E2E step receives `STATIC_API_ORIGIN` from `CONTAINER_APP_ORIGIN`. After E2E passes, the job pushes the tested image and uploads `.output/static/public` as the `static-site` artifact.
 
@@ -23,30 +22,7 @@ The workflow updates the image and [scaling settings](https://learn.microsoft.co
 
 After deployment, check the Actions summary for the new image and cooldown. Start a transcription, wait until the upload is accepted, then switch away from Safari. Compare the last HTTP request and the replica count in Azure Monitor without polling the app. Test reopening the tab and opening a new tab separately. Repeat the settings check after the next deployment. The cooldown does not guarantee that a job or its files will survive.
 
-### Read-only Azure Files models
-
-The production demo uses `DefaultResourceGroup-EA` in East Asia. Apply these settings once.
-
-| Resource | Configuration |
-|---|---|
-| Storage account `pianoaccompaniment` | StorageV2, Azure Files, HDD, pay-as-you-go, Standard LRS. Blob tier Hot. Public endpoint open to all networks with authentication required. Anonymous blob access off. Secure transfer required, TLS 1.2 minimum, Microsoft-managed encryption keys. |
-| [Classic file share](https://learn.microsoft.com/en-us/azure/storage/files/create-classic-file-share) `piano-models` | SMB, Transaction optimized, encryption in transit required, Azure Backup off. Soft delete retention is seven days for shares, blobs and blob containers. |
-| Container Apps environment `managedEnvironment-DefaultResource-9822` | Enable the system-assigned identity under **Settings → Identity**. On the storage account, enable [Managed Identity for SMB](https://learn.microsoft.com/en-us/azure/storage/files/files-managed-identities) under **Settings → Configuration** and allow Kerberos. |
-| Storage account IAM | Grant the environment identity **Storage File Data SMB MI Admin** on the account. This preview feature requires administrative access to all SMB shares in the account. The role grants no Blob data access. |
-| Environment → Settings → Volume mounts | [Add an SMB share](https://learn.microsoft.com/en-us/azure/container-apps/storage-mounts) with name and share name `piano-models`, account `pianoaccompaniment`, authentication **Managed identity**, identity **System assigned**, access **Read only**. This limits writes through the mount. The environment identity retains its broader role. |
-| GitHub Actions | Grant the existing deployment identity **Reader** on the single environment resource `storages/piano-models` for `Microsoft.App/managedEnvironments/storages/read`. No storage key is needed in GitHub or the mount. |
-
-Before the first deployment and after changing the manifest, run one publisher at a time from the project root. Sign in with Azure CLI on a trusted machine. The [publisher](../scripts/audio-score/prepare-models.py#L100) uses the CLI's default key authentication. Shared Key access is enabled and the publisher needs permission to list account keys. These keys grant full access to account data, including any future blobs. Keep credentials outside Git.
-
-```bash
-npm run models:deploy -- --azure pianoaccompaniment piano-models
-```
-
-The command prepares [local models](#models), uploads the version, downloads it into a temporary directory for SHA-256 verification and publishes the index last. Allow about 2.42 GB of extra disk space and network transfer for verification. Reruns verify published files without overwriting them. An interrupted first upload can be retried with the same command.
-
-Push the matching code to `main`. The workflow checks `ReadOnly` and mounts the share at `/runtime/model-store` with the image update. Verify the new revision, the mount path and the startup logs (`model-check`, `models-ready`, `Listening on`). Keep previous model versions until their revisions are retired.
-
-To roll back a model change, redeploy the matching image and manifest. To resume downloading on startup, rebuild with a writable model directory and the download entrypoint. Keep the [Demucs cache symlink](../Dockerfile#L47-L49). Remove the workflow's binding check and remove the model mount and volume from the app in the same revision as the image change. Verify transcription before retiring experiment-only resources. Preserve the shared storage account.
+The [Azure Files experiment](reports/2026-12-17-azure-model-storage-benchmark.md) used a read-only SMB share. Deployment now removes the `piano-models` mount and volume when updating the image. New replicas prepare their own models on startup. Demucs reuses the verified checkpoint via `/home/app/.cache/demucs-infer`.
 
 ### Run E2E locally
 
@@ -59,7 +35,7 @@ npm run test:e2e -- tests/e2e/audio-studio.spec.ts
 
 Both commands build the static site (3500) and the production API image (3400). To reuse an image built from the same backend code, run `npm run test:e2e -- --image <tag>`. Port 3200 stays available.
 
-Import `test` from `tests/fixtures/site.ts` and use `newPage` for isolated browsers. Playwright checks the API origin and forwards requests to the local container. The upload flow runs the production CLI and FFmpeg. The script mounts replacements for four inference commands in the test container only. Use `api.inference` to hold or release an inference step. For flows that start with a completed score, use `restoreJob` from `tests/e2e/restoreJob.ts`. The image starts through its normal model check using a read-only directory of placeholder files and a matching index. Check Azure ingress separately after deployment.
+Import `test` from `tests/fixtures/site.ts` and use `newPage` for isolated browsers. Playwright checks the API origin and forwards requests to the local container. The upload flow runs the production CLI and FFmpeg. The script mounts replacements for four inference commands in the test container only. Use `api.inference` to hold or release an inference step. For flows that start with a completed score, use `restoreJob` from `tests/e2e/restoreJob.ts`. The script skips model downloads. Check Azure ingress separately after deployment.
 
 On Azure, open the new site with zero backend replicas and no pending job. Verify the shelf, a missing bookmark and WAV preview make no API requests. **Transcribe** checks `GET /api/ready` before sending audio. Test cancellation while waiting, then transcribe a one-minute test WAV, play Original Piano and download the PDF. Record startup and transcription times separately. Reload the saved score without a running backend.
 
@@ -94,17 +70,25 @@ After changing [the shared score definition](../shared/schemas/scoreData.ts), ru
 
 ## Models
 
-Run `npm run models:deploy` with Python 3.11+ on macOS or Linux before the first Docker start and after changing [models.json](../scripts/audio-score/models.json). The command verifies cached files, downloads missing or corrupt files and checks SHA-256 before publishing the version index. TransKun ships its own weights. Upstream model licenses still apply.
+Docker downloads missing models into the `audio-score-models` volume before starting Nuxt. No host model directory or API key is needed. `AUDIO_SCORE_MODELS_DIR` is no longer used by Compose; existing host model files are left untouched.
 
-The local store is `.audio-score-models/` (ignored by Git and Docker builds). [Production](#read-only-azure-files-models) uses Azure Files. Both mount the store read-only. The image selects a directory by the SHA-256 of the manifest and exposes it at `/runtime/models`. Demucs uses the same checkpoint through its cache symlink. Startup checks the index version, sizes and snapshot references, then sets `HF_HUB_OFFLINE=1`. Missing or inconsistent files prevent startup. Run the deployment command again before rebuilding the image.
+[models.json](../scripts/audio-score/models.json) pins download URLs and SHA256 hashes for BS-RoFormer, All-In-One (including its Demucs dependency), and Whisper. TransKun includes its weights in the installed package. The downloads use the same upstream sources as the inference packages; their licenses still apply.
+
+[prepare-models.py](../scripts/audio-score/prepare-models.py) verifies existing files, replaces corrupt files, and publishes downloads only after checksum validation. It prepares Hugging Face snapshot directories and pins `refs/main` after all files pass. The server starts with `HF_HUB_OFFLINE=1` so inference uses these snapshots without updating them. A failed download prevents startup and is reported in the container logs.
+
+For local development, use the same setup script with your local runtime's model directory. On macOS:
+
+```bash
+python3 scripts/audio-score/prepare-models.py \
+  --models-dir "$HOME/Library/Application Support/Piano Accompaniment/audio-score/models" \
+  -- npm run dev -- --port 3200
+```
+
+On Linux, use `~/.local/share/piano-accompaniment/audio-score/models`. Python dependencies and ffmpeg must be installed first for local development; Docker installs them during its build.
 
 ## Local Python Runtime
 
-Install ffmpeg and make it available on PATH. Create a Python virtual environment named `venv` at the location below and install [requirements.txt](../scripts/audio-score/requirements.txt) in it. For development outside Docker, prepare the runtime’s adjacent `models/` folder once. On Linux use `~/.local/share/piano-accompaniment/audio-score/models`. On macOS run the following command.
-
-```bash
-python3 scripts/audio-score/prepare-models.py --models-dir "$HOME/Library/Application Support/Piano Accompaniment/audio-score/models"
-```
+Install ffmpeg and make it available on PATH. Create a Python virtual environment named `venv` at the location below and install [requirements.txt](../scripts/audio-score/requirements.txt) in it. The setup script above prepares the adjacent `models/` folder.
 
 - macOS: `~/Library/Application Support/Piano Accompaniment/audio-score/`
 - Linux: `~/.local/share/piano-accompaniment/audio-score/`
@@ -149,7 +133,7 @@ docker compose logs -f web
 
 Web uploads must be WAV files of at most 25,000,000 bytes and 60 seconds. The picker and API check the header when possible. The worker checks decoded audio before separation and rejects excess duration. Local CLI runs and score imports have no web upload limit.
 
-The server stores uploads, results, and logs in `.data/audio-scores/<job-id>/`. Docker stores this directory in the `audio-score-data` volume. **`docker compose down -v` deletes the data volume.** The separate `.audio-score-models/` directory survives.
+The server stores uploads, results, and logs in `.data/audio-scores/<job-id>/`. Docker stores this directory in the `audio-score-data` volume and models in `audio-score-models`. Stopping or rebuilding the container keeps both volumes. **`docker compose down -v` deletes both the data and downloaded models.**
 
 Bookmarks resolve only in the current browser's library. After the server accepts an upload, the browser keeps its job ID and acceptance time in `localStorage`. On return to the same origin within 90 minutes, it checks the shelf first and requests only the missing job. A failed or cancelled job leaves a reselect prompt in the current tab without further requests. The browser requests cleanup only after saving the score and audio locally. A failed download or write leaves the job available for recovery until it expires or the replica stops.
 

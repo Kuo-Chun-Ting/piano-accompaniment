@@ -6,13 +6,9 @@ services:
       - "127.0.0.1:${PORT:-3200}:3200"
     volumes:
       - audio-score-data:/app/.data
-      - type: bind
-        source: ./.audio-score-models
-        target: /runtime/model-store
-        read_only: true
-        bind:
-          create_host_path: false
+      - audio-score-models:/runtime/models
     restart: unless-stopped
 
 volumes:
   audio-score-data:
+  audio-score-models:

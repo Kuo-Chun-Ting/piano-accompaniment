@@ -2069,35 +2069,19 @@
         </article>
       </section>
       <section class="scope" data-name="模型準備" data-file="tests/unit/audio-transcription/prepareModels.test.ts">
-        <article data-test="test_prepareModels_when_mount_is_verified_then_starts_without_writing_or_hashing_weights">
-          <h2>唯讀掛載啟動</h2>
-          <dl>
-            <dt>Arrange</dt><dd>建立已驗證的模型索引，移除下載來源。</dd>
-            <dt>Act</dt><dd>以唯讀模式啟動。</dd>
-            <dt>Assert</dt><dd>目錄內容不變，只記錄檢查與就緒時間，離線執行命令。</dd>
-          </dl>
-        </article>
-        <article data-count="7" data-test="test_prepareModels_when_mount_is_invalid_then_rejects_before_startup (%s)">
-          <h2>拒絕不完整或版本不符的掛載</h2>
-          <dl>
-            <dt>Arrange</dt><dd>模擬掛載目錄、索引或檔案遺失，以及大小、快照、版本或清單不符。</dd>
-            <dt>Act</dt><dd>以唯讀模式啟動。</dd>
-            <dt>Assert</dt><dd>回報準備失敗，不啟動後端。</dd>
-          </dl>
-        </article>
-        <article data-test="test_prepareModels_when_cache_is_missing_then_downloads_and_verifies_weights">
+        <article data-test="test_prepareModels_when_cache_is_missing_then_downloads_before_starting_command">
           <h2>首次下載並驗證模型</h2>
           <dl>
             <dt>Arrange</dt><dd>模型目錄為空，來源檔案可用。</dd>
-            <dt>Act</dt><dd>執行模型準備程序。</dd>
-            <dt>Assert</dt><dd>檔案內容正確，分別記錄下載、驗證和模型準備總耗時。</dd>
+            <dt>Act</dt><dd>啟動轉譜服務。</dd>
+            <dt>Assert</dt><dd>分別記錄下載、驗證和模型準備總耗時，再以離線模式啟動命令。</dd>
           </dl>
         </article>
-        <article data-test="test_prepareModels_when_cache_is_valid_then_verifies_without_downloading">
+        <article data-test="test_prepareModels_when_cache_is_valid_then_restarts_without_downloading">
           <h2>重用已驗證的模型</h2>
           <dl>
             <dt>Arrange</dt><dd>已有驗證通過的模型快取，原始來源已移除。</dd>
-            <dt>Act</dt><dd>執行模型準備程序。</dd>
+            <dt>Act</dt><dd>啟動轉譜服務。</dd>
             <dt>Assert</dt><dd>沿用快取，只記錄驗證和模型準備總耗時，沒有下載紀錄。</dd>
           </dl>
         </article>
@@ -2109,12 +2093,12 @@
             <dt>Assert</dt><dd>用驗證通過的來源檔案替換損壞的權重。</dd>
           </dl>
         </article>
-        <article data-test="test_prepareModels_when_download_checksum_is_wrong_then_fails_without_publishing">
-          <h2>下載不完整時停止發布</h2>
+        <article data-test="test_prepareModels_when_download_checksum_is_wrong_then_fails_without_starting_command">
+          <h2>下載不完整時停止啟動</h2>
           <dl>
             <dt>Arrange</dt><dd>來源檔案不完整。</dd>
-            <dt>Act</dt><dd>部署模型。</dd>
-            <dt>Assert</dt><dd>移除不完整檔案，不發布索引。</dd>
+            <dt>Act</dt><dd>嘗試啟動服務。</dd>
+            <dt>Assert</dt><dd>準備失敗，移除不完整檔案且不執行啟動命令。</dd>
           </dl>
         </article>
         <article data-test="test_prepareModels_when_download_is_unavailable_then_fails_and_can_retry">
@@ -2147,46 +2131,6 @@
             <dt>Arrange</dt><dd>快取已有可用的版本紀錄。</dd>
             <dt>Act</dt><dd>下載無法通過驗證的新快照。</dd>
             <dt>Assert</dt><dd>原有的版本紀錄保持不變。</dd>
-          </dl>
-        </article>
-        <article data-test="test_deployModels_when_new_version_fails_then_previous_release_stays_usable">
-          <h2>更新失敗保留舊版</h2>
-          <dl>
-            <dt>Arrange</dt><dd>已發布舊版，新清單指定不同的校驗碼。</dd>
-            <dt>Act</dt><dd>部署未通過驗證的新版。</dd>
-            <dt>Assert</dt><dd>保留舊模型，不發布新版索引。</dd>
-          </dl>
-        </article>
-        <article data-test="test_deployModels_when_azure_upload_is_verified_then_publishes_index_once">
-          <h2>Azure 模型發布與重跑</h2>
-          <dl>
-            <dt>Arrange</dt><dd>準備模型來源與 Azure CLI 替身。</dd>
-            <dt>Act</dt><dd>連續部署相同版本兩次。</dd>
-            <dt>Assert</dt><dd>兩次皆回讀驗證，模型與索引只上傳一次。</dd>
-          </dl>
-        </article>
-        <article data-test="test_deployModels_when_azure_contents_differ_then_withholds_index_until_retry">
-          <h2>Azure 模型回讀不符</h2>
-          <dl>
-            <dt>Arrange</dt><dd>模擬 Azure 收到長度相同但內容錯誤的檔案。</dd>
-            <dt>Act</dt><dd>部署失敗後修復傳輸再試。</dd>
-            <dt>Assert</dt><dd>首次未發布索引，重試驗證成功後才發布。</dd>
-          </dl>
-        </article>
-        <article data-test="test_deployModels_when_azure_index_was_interrupted_then_repairs_after_verification">
-          <h2>中斷的索引上傳</h2>
-          <dl>
-            <dt>Arrange</dt><dd>遠端模型已完整，索引只寫入部分內容。</dd>
-            <dt>Act</dt><dd>重新執行部署。</dd>
-            <dt>Assert</dt><dd>驗證後補齊索引。</dd>
-          </dl>
-        </article>
-        <article data-test="test_deployModels_when_directory_has_unlisted_files_then_does_not_upload_them">
-          <h2>限制上傳範圍</h2>
-          <dl>
-            <dt>Arrange</dt><dd>模型版本目錄含清單以外的檔案。</dd>
-            <dt>Act</dt><dd>執行 Azure 部署。</dd>
-            <dt>Assert</dt><dd>回報非預期檔案，不上傳。</dd>
           </dl>
         </article>
       </section>

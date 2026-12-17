@@ -144,16 +144,7 @@ jobs:
           app="https://management.azure.com${id:?Missing Container App ID}"
           version="api-version=2025-07-01"
           cooldown_seconds=300
-          # Access mode belongs to the environment storage binding, not the revision.
-          environment=$(az rest --url "$app?$version" --query 'properties.environmentId || properties.managedEnvironmentId' -o tsv)
-          storage="https://management.azure.com${environment:?Missing environment ID}/storages/piano-models"
-          mode=$(az rest --url "$storage?$version" --query properties.azureFile.accessMode -o tsv)
-          if [[ "$mode" != ReadOnly ]]; then
-            echo "::error::Register piano-models as a read-only Azure Files share before deployment."
-            exit 1
-          fi
-
-          # Merge Patch replaces arrays. Keep unrelated mounts and volumes.
+          # Remove the experimental model share with the image update. Keep unrelated mounts and volumes.
           patch=$(mktemp)
           trap 'rm -f "$patch"' EXIT
           az rest --url "$app?$version" --query properties.template -o json |
@@ -163,10 +154,8 @@ jobs:
                 .containers[0].resources.cpu = 4 |
                 .containers[0].resources.memory = "8Gi" |
                 del(.containers[0].resources.ephemeralStorage) |
-                .containers[0].volumeMounts |= ((. // [] | map(select(.volumeName != "piano-models"))) +
-                  [{volumeName: "piano-models", mountPath: "/runtime/model-store"}]) |
-                .volumes |= ((. // [] | map(select(.name != "piano-models"))) +
-                  [{name: "piano-models", storageType: "AzureFile", storageName: "piano-models"}]) |
+                .containers[0].volumeMounts |= (. // [] | map(select(.volumeName != "piano-models"))) |
+                .volumes |= (. // [] | map(select(.name != "piano-models"))) |
                 {properties: {template: {containers, volumes, scale: {
                   minReplicas: 0, maxReplicas: 1, cooldownPeriod: $cooldown
                 }}}}

@@ -3,7 +3,7 @@
 #   npm run test:e2e                         build a local image, then test it
 #   npm run test:e2e -- --image <name>       test an image that is already built
 # Any other arguments go to Playwright, e.g. a spec path or -g <title>.
-# The real entrypoint checks read-only fixtures. Only inference tools are replaced.
+# The container skips model download (prepare-models.py): only the inference tools are replaced.
 set -euo pipefail
 
 image=""
@@ -48,32 +48,25 @@ trap 'exit 130' INT TERM
 export E2E_CONTROL_DIR="$sandbox/control"
 mkdir "$E2E_CONTROL_DIR"
 chmod 755 "$sandbox" "$E2E_CONTROL_DIR"
-node --input-type=module - "$sandbox/models" <<'NODE'
-import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-const store = process.argv[2]
-const contents = readFileSync('scripts/audio-score/models.json')
-const version = createHash('sha256').update(contents).digest('hex')
-const { files, references } = JSON.parse(contents)
-for (const { path, revision } of [...files, ...references]) {
-  const destination = join(store, version, path)
-  mkdirSync(dirname(destination), { recursive: true })
-  writeFileSync(destination, revision ?? '')
+node --import tsx --input-type=module - "$sandbox/models" <<'NODE'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { getRequiredModelArtifacts } from './shared/audio-transcription/runtime.ts'
+for (const { path, kind } of getRequiredModelArtifacts(process.argv[2])) {
+  mkdirSync(kind === 'file' ? dirname(path) : path, { recursive: true })
+  if (kind === 'file') writeFileSync(path, '')
 }
-const sizes = Object.fromEntries(files.map(({ path }) => [path, 0]))
-writeFileSync(join(store, version + '.json'), JSON.stringify({ version, sizes }))
 NODE
 
 stub="$PWD/tests/fixtures/inference.py"
 container=$(docker create --publish "127.0.0.1:3400:3200" \
-  -v "$sandbox/models:/runtime/model-store:ro" \
+  -v "$sandbox/models:/runtime/models:ro" \
   -v "$E2E_CONTROL_DIR:/e2e:ro" \
   -v "$stub:/runtime/venv/bin/bs-roformer-infer:ro" \
   -v "$stub:/runtime/venv/bin/transkun:ro" \
   -v "$stub:/runtime/venv/bin/all-in-one-infer:ro" \
   -v "$stub:/app/scripts/audio-score/transcribe-lyrics.py:ro" \
-  "$image")
+  --entrypoint node "$image" .output/server/index.mjs)
 docker start "$container" > /dev/null
 
 url="http://127.0.0.1:3400"
