@@ -4,13 +4,14 @@ Turn a WAV recording into a piano accompaniment score. Preview the audio, play t
 
 ## Quick Start (Docker)
 
-Install and start Docker with Docker Compose, then run:
+Install Docker Compose, Node.js with npm, and Python 3.11+ on macOS or Linux. Start Docker, then run:
 
 ```bash
+npm run models:deploy
 docker compose up --build -d
 ```
 
-The first start downloads and verifies the models before the website opens. Follow progress with `docker compose logs -f web`. Models are kept in a Docker volume and reused on later starts.
+Run `npm run models:deploy` once and whenever [models.json](scripts/audio-score/models.json) changes. It downloads and verifies about 2.42 GB under `.audio-score-models/`. Docker mounts that directory read-only. See [model deployment](docs/development.md#models) for Azure Files and updates.
 
 Open [http://localhost:3200/](http://localhost:3200/), choose a WAV file, then select **Transcribe**. Copy `.env.example` to `.env` only if you need a different port.
 

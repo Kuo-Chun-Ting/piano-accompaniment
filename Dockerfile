@@ -39,8 +39,10 @@ ENV VIRTUAL_ENV=/runtime/venv \
 WORKDIR /app
 COPY --from=app-build --chown=app:app /app/.output ./.output
 COPY --from=app-build --chown=app:app /app/scripts/audio-score ./scripts/audio-score
-RUN mkdir -p /app/.data /runtime/models \
-    && chown -R app:app /app/.data /runtime/models
+RUN mkdir -p /app/.data /runtime/model-store \
+    && chown app:app /app/.data \
+    && version="$(sha256sum scripts/audio-score/models.json | cut -d' ' -f1)" \
+    && ln -s "/runtime/model-store/$version" /runtime/models
 USER app
 # Demucs looks in its own cache even when TORCH_HOME is set.
 RUN mkdir -p /home/app/.cache \
@@ -50,5 +52,5 @@ RUN mkdir -p /home/app/.cache \
 EXPOSE 3200
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10m \
     CMD node -e "fetch('http://127.0.0.1:3200/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
-ENTRYPOINT ["python", "scripts/audio-score/prepare-models.py", "--models-dir", "/runtime/models", "--"]
+ENTRYPOINT ["python", "scripts/audio-score/prepare-models.py", "--store", "/runtime/model-store", "--check", "--"]
 CMD ["node", ".output/server/index.mjs"]
