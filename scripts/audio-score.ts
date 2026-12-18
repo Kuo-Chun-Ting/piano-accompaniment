@@ -4,6 +4,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { basename, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { performance } from 'node:perf_hooks'
+import { prepareWhisperCache, withWhisperCache } from './whisperCache'
 import { UploadDurationError, validateNormalizedUpload } from '../shared/audio-transcription/uploadWav'
 import { parseAudioScoreArgs } from '../shared/audio-transcription/cli'
 import { reviewTranscription } from '../shared/audio-transcription/scoreReview'
@@ -102,7 +103,10 @@ export async function runAudioScoreCli(args = process.argv.slice(2)): Promise<vo
     caFile,
   })
 
-  for (const command of pipeline) {
+  const prepareWhisper = process.env.CONTAINER_APP_NAME
+    ? (signal: AbortSignal) => prepareWhisperCache(projectDirectory, options.pythonExecutable, options.modelsDirectory, signal)
+    : undefined
+  for await (const command of withWhisperCache(pipeline, prepareWhisper)) {
     stages.push(await runCommand(command))
     if (options.upload && command.stage === 'normalize-audio') {
       validateNormalizedUpload(await readFile(paths.normalizedAudio))

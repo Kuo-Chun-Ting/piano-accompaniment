@@ -36,7 +36,7 @@ The production demo uses `DefaultResourceGroup-EA` in East Asia. Apply these set
 | Environment → Settings → Volume mounts | [Add an SMB share](https://learn.microsoft.com/en-us/azure/container-apps/storage-mounts) with name and share name `piano-models`, account `pianoaccompaniment`, authentication **Managed identity**, identity **System assigned**, access **Read only**. This limits writes through the mount. The environment identity retains its broader role. |
 | GitHub Actions | Grant the existing deployment identity **Reader** on the single environment resource `storages/piano-models` for `Microsoft.App/managedEnvironments/storages/read`. No storage key is needed in GitHub or the mount. |
 
-Before the first deployment and after changing the manifest, run one publisher at a time from the project root. Sign in with Azure CLI on a trusted machine. The [publisher](../scripts/audio-score/prepare-models.py#L100) uses the CLI's default key authentication. Shared Key access is enabled and the publisher needs permission to list account keys. These keys grant full access to account data, including any future blobs. Keep credentials outside Git.
+Before the first deployment and after changing the manifest, run one publisher at a time from the project root. Sign in with Azure CLI on a trusted machine. The [publisher](../scripts/audio-score/prepare-models.py#L152) uses the CLI's default key authentication. Shared Key access is enabled and the publisher needs permission to list account keys. These keys grant full access to account data, including any future blobs. Keep credentials outside Git.
 
 ```bash
 npm run models:deploy -- --azure pianoaccompaniment piano-models
@@ -45,6 +45,10 @@ npm run models:deploy -- --azure pianoaccompaniment piano-models
 The command prepares [local models](#models), uploads the version, downloads it into a temporary directory for SHA-256 verification and publishes the index last. Allow about 2.42 GB of extra disk space and network transfer for verification. Reruns verify published files without overwriting them. An interrupted first upload can be retried with the same command.
 
 Push the matching code to `main`. The workflow checks `ReadOnly` and mounts the share at `/runtime/model-store` with the image update. Verify the new revision, the mount path and the startup logs (`model-check`, `models-ready`, `Listening on`). Keep previous model versions until their revisions are retired.
+
+Azure Container Apps sets [`CONTAINER_APP_NAME`](https://learn.microsoft.com/en-us/azure/container-apps/environment-variables#built-in-environment-variables). When present, the worker starts preparing Whisper in `/tmp/piano-whisper` alongside piano separation. Allow about 1.62 GB of temporary space. After copying from the read-only mount, the worker verifies SHA-256 checksums and the snapshot reference before renaming the staging directory. Later jobs check only that the required files exist and the snapshot reference matches. Missing files or a mismatched reference trigger a fresh copy. Local Docker and native runs keep using the original model paths.
+
+Only lyric recognition waits for the cache. If an earlier transcription stage fails, the worker stops the background copy. If cache preparation fails or exceeds 120 seconds, lyric recognition uses the mounted model for that job. Check the job’s `pipeline.log` for `whisper-copy` or a cache warning. Copy time overlaps other stages and should not be added to the total.
 
 To roll back a model change, redeploy the matching image and manifest. To resume downloading on startup, rebuild with a writable model directory and the download entrypoint. Keep the [Demucs cache symlink](../Dockerfile#L47-L49). Remove the workflow's binding check and remove the model mount and volume from the app in the same revision as the image change. Verify transcription before retiring experiment-only resources. Preserve the shared storage account.
 

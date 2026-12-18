@@ -249,6 +249,82 @@ test('test_deployModels_when_directory_has_unlisted_files_then_does_not_upload_t
   await expect(readFile(join(fixture.directory, 'share', 'calls'))).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
+test('test_cacheWhisper_when_uncached_then_copies_only_verified_whisper_and_reuses_it_offline', async () => {
+  // Arrange
+  const { source, cache, prepare } = await createWhisperFixture()
+
+  // Act
+  const first = await prepare()
+  await rm(source, { recursive: true })
+  const next = await prepare()
+
+  // Assert
+  expect(modelTimings(first.stdout).map(entry => entry.stage)).toContain('model-verify')
+  expect(modelTimings(next.stdout).map(entry => entry.stage)).toEqual(['models-ready'])
+  expect(await readFile(join(cache, 'whisper/model.bin'), 'utf8')).toBe('weights')
+  expect(await readFile(join(cache, 'whisper/refs/main'), 'utf8')).toBe('revision')
+  expect(await readdir(cache)).not.toContain('other')
+})
+
+test('test_cacheWhisper_when_interrupted_then_discards_partial_files_before_retry', async () => {
+  // Arrange
+  const { cache, prepare } = await createWhisperFixture()
+  const partial = join(cache, '.staging/whisper')
+  await mkdir(partial, { recursive: true })
+  await writeFile(join(partial, 'stale.bin'), 'partial')
+
+  // Act
+  await prepare()
+
+  // Assert
+  expect(await readdir(join(cache, 'whisper'))).toEqual(['model.bin', 'refs'])
+  expect(await readFile(join(cache, 'whisper/model.bin'), 'utf8')).toBe('weights')
+})
+
+test.each(['missing file', 'wrong revision'])('test_cacheWhisper_when_cache_is_invalid_then_replaces_it (%s)', async (reason) => {
+  // Arrange
+  const { cache, prepare } = await createWhisperFixture()
+  await prepare()
+  if (reason === 'missing file') await rm(join(cache, 'whisper/model.bin'))
+  else await writeFile(join(cache, 'whisper/refs/main'), 'previous')
+
+  // Act
+  await prepare()
+
+  // Assert
+  expect(await readFile(join(cache, 'whisper/model.bin'), 'utf8')).toBe('weights')
+  expect(await readFile(join(cache, 'whisper/refs/main'), 'utf8')).toBe('revision')
+})
+
+test('test_cacheWhisper_when_copy_fails_verification_then_never_publishes_and_allows_retry', async () => {
+  // Arrange
+  const { source, cache, prepare } = await createWhisperFixture()
+  const weights = join(source, 'whisper/model.bin')
+  await writeFile(weights, 'changed')
+
+  // Act & Assert
+  await expect(prepare()).rejects.toMatchObject({ stderr: expect.stringContaining('SHA256 mismatch') })
+  await expect(readFile(join(cache, 'whisper/model.bin'))).rejects.toMatchObject({ code: 'ENOENT' })
+  await writeFile(weights, 'weights')
+  await prepare()
+  expect(await readFile(join(cache, 'whisper/model.bin'), 'utf8')).toBe('weights')
+})
+
+async function createWhisperFixture() {
+  const { directory, models: source, manifest } = await createFixture()
+  const cache = join(directory, 'cache')
+  await mkdir(join(source, 'whisper/refs'), { recursive: true })
+  await writeFile(join(source, 'whisper/model.bin'), 'weights')
+  await writeFile(join(source, 'whisper/refs/main'), 'revision')
+  await writeFile(join(source, 'other'), 'piano')
+  await writeFile(manifest, JSON.stringify({
+    files: [{ path: 'whisper/model.bin', sha256: hash('weights') }, { path: 'other', sha256: hash('piano') }],
+    references: [{ path: 'whisper/refs/main', revision: 'revision' }],
+  }))
+  const prepare = () => execFileAsync('python3', [script, '--cache-whisper', source, cache, '--manifest', manifest])
+  return { source, cache, prepare }
+}
+
 async function createMountedFixture(): Promise<Fixture> {
   const fixture = await createFixture()
   const manifest = JSON.parse(await readFile(fixture.manifest, 'utf8'))

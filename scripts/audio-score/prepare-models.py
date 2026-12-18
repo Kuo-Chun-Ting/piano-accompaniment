@@ -3,6 +3,7 @@ import fcntl
 import hashlib
 import json
 import os
+import shutil
 import ssl
 import subprocess
 import sys
@@ -36,7 +37,9 @@ def main() -> None:
         contents = args.manifest.read_bytes()
         manifest: ModelManifest = json.loads(contents)
         version = hashlib.sha256(contents).hexdigest()
-        if args.check:
+        if args.cache_whisper:
+            cache_whisper(*args.cache_whisper, manifest)
+        elif args.check:
             check_mounted_models(args.store, version, manifest)
         else:
             deploy_models(args, version, manifest)
@@ -55,6 +58,8 @@ def parse_arguments() -> argparse.Namespace:
     destination = parser.add_mutually_exclusive_group(required=True)
     destination.add_argument('--store', type=Path, help='Versioned store for Docker and Azure Files')
     destination.add_argument('--models-dir', type=Path, help='Direct installation for a native Python runtime')
+    destination.add_argument('--cache-whisper', type=Path, nargs=2, metavar=('SOURCE', 'CACHE'),
+                             help='Cache Whisper from a mounted model release in a private container directory')
     parser.add_argument('--manifest', type=Path, default=Path(__file__).with_name('models.json'))
     parser.add_argument('--azure', nargs=2, metavar=('ACCOUNT', 'SHARE'))
     parser.add_argument('--check', action='store_true', help='Only check an existing version and start the service')
@@ -67,6 +72,53 @@ def parse_arguments() -> argparse.Namespace:
     if args.command and not args.check:
         parser.error('Only --check can start a service')
     return args
+
+
+def cache_whisper(source: Path, cache: Path, manifest: ModelManifest) -> None:
+    whisper: ModelManifest = {
+        'files': [asset for asset in manifest['files'] if asset['path'].startswith('whisper/')],
+        'references': [ref for ref in manifest['references'] if ref['path'].startswith('whisper/')],
+    }
+    if not whisper['files'] or not whisper['references'] or source.resolve() == cache.resolve():
+        raise ValueError('Invalid Whisper cache configuration')
+    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (cache / '.lock').open('w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if (cache / 'whisper').is_dir():
+            if whisper_cache_ready(cache, whisper):
+                return
+            shutil.rmtree(cache / 'whisper')
+        copy_whisper(source, cache, whisper)
+
+
+def whisper_cache_ready(cache: Path, whisper: ModelManifest) -> bool:
+    # Only a verified directory is published. The manifest is fixed for this container.
+    if not all((cache / asset['path']).is_file() for asset in whisper['files']):
+        return False
+    try:
+        check_references(cache, whisper)
+    except (FileNotFoundError, ValueError):
+        return False
+    return True
+
+
+def copy_whisper(source: Path, cache: Path, whisper: ModelManifest) -> None:
+    # A cancelled worker is killed as a process group and may leave staging behind.
+    staging = cache / '.staging'
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir()
+    try:
+        started = time.perf_counter()
+        for entry in [*whisper['files'], *whisper['references']]:
+            target = resolve_destination(staging, entry['path'])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(resolve_destination(source, entry['path']), target)
+        log_timing('whisper-copy', started)
+        verify_release(staging, whisper)
+        (staging / 'whisper').rename(cache / 'whisper')
+    finally:
+        shutil.rmtree(staging)
 
 
 def deploy_models(args: argparse.Namespace, version: str, manifest: ModelManifest) -> None:
@@ -118,14 +170,14 @@ def publish_azure(directory: Path, index: Path, manifest: ModelManifest, account
     with TemporaryDirectory() as destination:
         az('download-batch', '--source', share, '--destination', destination,
            '--pattern', f'{directory.name}*', *quiet)
-        verify_upload(Path(destination) / directory.name, manifest)
+        verify_release(Path(destination) / directory.name, manifest)
         remote_index = Path(destination) / index.name
         if remote_index.is_file() and remote_index.read_bytes() == index.read_bytes():
             return
     az('upload', *target, '--source', str(index), *quiet)
 
 
-def verify_upload(directory: Path, manifest: ModelManifest) -> None:
+def verify_release(directory: Path, manifest: ModelManifest) -> None:
     for asset in manifest['files']:
         if not verify_file(directory / asset['path'], asset):
             raise ValueError(f"SHA256 mismatch: {asset['path']}")
