@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import { chroma } from '~/shared/arrangement/pitch'
-import { keyName, offsetForKey, targetKey, type ScoreTonality } from '~/shared/arrangement/transpose'
+import { tonicName, offsetForKey, targetKey, type ScoreTonality } from '~/shared/arrangement/transpose'
+
+const { t } = useI18n()
 
 const props = defineProps<{ source: ScoreTonality, modelValue: number, disabled: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [offset: number] }>()
@@ -9,12 +12,15 @@ const root = ref<HTMLElement>()
 const trigger = ref<HTMLButtonElement>()
 const offsetLabel = computed(() => {
   const n = props.modelValue
-  return (n < 0 ? '−' + Math.abs(n) : n > 0 ? '+' + n : '0') + (Math.abs(n) === 1 ? ' semitone' : ' semitones')
+  const offset = n < 0 ? '−' + Math.abs(n) : n > 0 ? '+' + n : '0'
+  return t('key.offset', { offset }, Math.abs(n))
 })
 const options = computed(() => {
   const key = props.source.key
   return key ? Array.from({ length: 12 }, (_, tonic) => ({
-    tonic, name: keyName(targetKey(key, tonic)), offset: offsetForKey(props.source, tonic),
+    tonic,
+    name: t('key.' + key.mode, { name: tonicName(targetKey(key, tonic)) }),
+    offset: offsetForKey(props.source, tonic),
   })) : []
 })
 const current = computed(() => props.source.key && options.value[chroma(props.source.key.tonic + props.modelValue)])
@@ -37,16 +43,16 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', dismiss))
 
 <template>
   <div ref="root" class="key-control" @keydown.esc.stop="close(true)" @focusout="!root?.contains($event.relatedTarget as Node) && close()">
-    <button ref="trigger" class="key-trigger" type="button" aria-label="Score key" :aria-expanded="expanded"
+    <button ref="trigger" class="key-trigger" type="button" :aria-label="t('key.score')" :aria-expanded="expanded"
       :disabled="disabled" @click="expanded = !expanded">
-      <span>Key</span> {{ current?.name ?? (modelValue ? offsetLabel : 'Original') }} <i aria-hidden="true" />
+      <span>{{ t('key.key') }}</span> {{ current?.name ?? (modelValue ? offsetLabel : t('key.original')) }} <i aria-hidden="true" />
     </button>
-    <div v-if="expanded" class="key-panel glass" role="group" aria-label="Transpose score">
+    <div v-if="expanded" class="key-panel glass" role="group" :aria-label="t('key.transpose')">
       <div class="stepper">
-        <button type="button" aria-label="Down one semitone" :disabled="modelValue <= source.minOffset || disabled"
+        <button type="button" :aria-label="t('key.down')" :disabled="modelValue <= source.minOffset || disabled"
           @click="emit('update:modelValue', modelValue - 1)">−</button>
         <output aria-live="polite">{{ offsetLabel }}</output>
-        <button type="button" aria-label="Up one semitone" :disabled="modelValue >= source.maxOffset || disabled"
+        <button type="button" :aria-label="t('key.up')" :disabled="modelValue >= source.maxOffset || disabled"
           @click="emit('update:modelValue', modelValue + 1)">+</button>
       </div>
       <div v-if="source.key" class="options">
@@ -54,12 +60,12 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', dismiss))
           :aria-label="option.name" :aria-pressed="current?.tonic === option.tonic" :disabled="option.offset === undefined || disabled"
           @click="select(option.offset)">
           <span class="check" aria-hidden="true">{{ current?.tonic === option.tonic ? '✓' : '' }}</span>
-          <span>{{ option.name }}<small v-if="option.tonic === source.key.tonic">{{ source.estimated ? 'Original · estimated' : 'Original' }}</small></span>
+          <span>{{ option.name }}<small v-if="option.tonic === source.key.tonic">{{ source.estimated ? t('key.estimated') : t('key.original') }}</small></span>
         </button>
       </div>
       <template v-else>
-        <p>Original key uncertain</p>
-        <button v-if="modelValue" type="button" @click="select(0)">Reset to original</button>
+        <p>{{ t('key.uncertain') }}</p>
+        <button v-if="modelValue" type="button" @click="select(0)">{{ t('key.reset') }}</button>
       </template>
     </div>
   </div>

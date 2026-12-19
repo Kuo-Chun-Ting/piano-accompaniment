@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import type { ScoreEdits } from '~/shared/score-library/scoreDocument'
 import type { ComponentPublicInstance } from 'vue'
 import type { ScoreLyricCue, ScoreVersion } from '~/shared/arrangement/types'
@@ -10,6 +11,8 @@ import {
   getScoreSystemSeekTarget,
   type ScoreSystem,
 } from '~/shared/ui/scoreSystems'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   title: string
@@ -196,7 +199,7 @@ function isVisible(element: HTMLElement): boolean {
 </script>
 
 <template>
-  <div ref="sheet" class="score-sheet" :class="{ 'editing-score': editingLyrics }" aria-label="Piano score">
+  <div ref="sheet" class="score-sheet" :class="{ 'editing-score': editingLyrics }" :aria-label="t('score.piano')">
     <header class="score-title">
       <h2><button v-if="editingLyrics" class="edit-heading" @click="openDetails">{{ props.title }}</button><template v-else>{{ props.title }}</template></h2>
     </header>
@@ -222,12 +225,13 @@ function isVisible(element: HTMLElement): boolean {
         step="0.001"
         :value="getProgress(systemIndex)"
         :style="getProgressStyle(systemIndex)"
-        :aria-label="`Score line ${systemIndex + 1} progress`"
+        :aria-label="t('score.line', { line: systemIndex + 1 })"
         @click.stop
         @pointerdown.stop
         @change="handleSeek($event, systemIndex)"
       >
       <PianoScoreSystem
+        :aria-label="t('score.staff')"
         :system="system"
         :key-signature="props.version.keySignature"
         :pedal-intervals="props.version.pedalIntervals"

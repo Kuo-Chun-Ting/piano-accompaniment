@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import { formatElapsedTime } from '~/shared/ui/elapsedTime'
+
+const { t } = useI18n()
 
 const props = withDefaults(defineProps<{
   status: 'idle' | 'loading' | 'paused' | 'playing'
@@ -12,7 +15,7 @@ const props = withDefaults(defineProps<{
   timeLayout?: 'inline' | 'below'
 }>(), { disabled: false, showStop: false, stopDisabled: false, timeLayout: 'inline' })
 const emit = defineEmits<{ toggle: []; stop: []; seek: [progress: number] }>()
-const label = computed(() => props.status === 'loading' ? 'Loading' : props.status === 'playing' ? 'Pause' : 'Play')
+const label = computed(() => props.status === 'loading' ? t('playback.loading') : props.status === 'playing' ? t('playback.pause') : t('playback.play'))
 const draftProgress = ref<number | null>(null)
 const shownProgress = computed(() => draftProgress.value ?? props.progress)
 const shownSeconds = computed(() => draftProgress.value === null ? props.elapsedSeconds : draftProgress.value * props.durationSeconds)
@@ -38,11 +41,11 @@ function seek(event: Event): void {
           <path v-else d="M9 5.8a.8.8 0 0 0-1.2.7v11a.8.8 0 0 0 1.2.7l9-5.5a.8.8 0 0 0 0-1.4Z" fill="currentColor" />
         </svg>
       </button>
-      <button v-if="showStop" class="stop" type="button" :disabled="disabled || stopDisabled" aria-label="Stop" title="Stop" @click="emit('stop')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" /></svg></button>
+      <button v-if="showStop" class="stop" type="button" :disabled="disabled || stopDisabled" :aria-label="t('playback.stop')" :title="t('playback.stop')" @click="emit('stop')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" /></svg></button>
     </div>
-    <time class="elapsed" aria-label="Elapsed time">{{ formatElapsedTime(shownSeconds) }}</time>
-    <input class="overall-progress" type="range" min="0" max="1" step="0.001" :value="shownProgress" :style="{ '--progress': `${shownProgress * 100}%` }" :disabled="disabled" aria-label="Playback progress" :aria-valuetext="`${formatElapsedTime(shownSeconds)} of ${formatElapsedTime(durationSeconds)}`" @input="previewSeek" @change="seek" @pointercancel="draftProgress = null" @blur="draftProgress = null">
-    <time class="duration" aria-label="Duration">{{ formatElapsedTime(durationSeconds) }}</time>
+    <time class="elapsed" :aria-label="t('playback.elapsed')">{{ formatElapsedTime(shownSeconds) }}</time>
+    <input class="overall-progress" type="range" min="0" max="1" step="0.001" :value="shownProgress" :style="{ '--progress': `${shownProgress * 100}%` }" :disabled="disabled" :aria-label="t('playback.progress')" :aria-valuetext="t('playback.position', { elapsed: formatElapsedTime(shownSeconds), total: formatElapsedTime(durationSeconds) })" @input="previewSeek" @change="seek" @pointercancel="draftProgress = null" @blur="draftProgress = null">
+    <time class="duration" :aria-label="t('playback.duration')">{{ formatElapsedTime(durationSeconds) }}</time>
   </div>
 </template>
 

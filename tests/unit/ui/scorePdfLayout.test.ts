@@ -13,7 +13,7 @@ test('test_paginateScoreSystems_when_page_full_then_moves_whole_system_to_next_p
 
 test('test_paginateScoreSystems_when_system_exceeds_page_then_rejects_instead_of_clipping', () => {
   // Arrange & Act & Assert
-  expect(() => paginateScoreSystems([701], 700, 100, 20)).toThrow('too tall')
+  expect(() => paginateScoreSystems([701], 700, 100, 20)).toThrow(expect.objectContaining({ code: 'tooTall' }))
 })
 
 test('test_paginateScoreSystems_when_system_fits_exactly_then_does_not_add_blank_page', () => {

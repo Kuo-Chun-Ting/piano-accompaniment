@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import ScoreTransferButton from './ScoreTransferButton.vue'
+
+const { t } = useI18n()
 
 const props = defineProps<{ scoreTitle?: string, busy?: boolean, disabled?: boolean }>()
 const emit = defineEmits<{ select: [format: 'pdf' | 'score'] }>()
-const label = computed(() => props.scoreTitle ? `Export ${props.scoreTitle}` : 'Export')
+const label = computed(() => props.scoreTitle ? t('transfer.exportTitle', { title: props.scoreTitle }) : t('common.export'))
 const root = ref<HTMLElement>()
 const menu = ref<HTMLElement>()
 const expanded = ref(false)
@@ -63,9 +66,9 @@ function select(format: 'pdf' | 'score'): void {
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2.5H6A1.5 1.5 0 0 0 4.5 4v16A1.5 1.5 0 0 0 6 21.5h12a1.5 1.5 0 0 0 1.5-1.5V8.5l-6-6Z M13.5 2.5v5a1 1 0 0 0 1 1h5M8.5 12.5h7M8.5 16h5"/></svg>
         PDF
       </button>
-      <button type="button" role="menuitem" title="Save an editable copy with piano audio" @click="select('score')">
+      <button type="button" role="menuitem" :title="t('transfer.editable')" @click="select('score')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.7V6l11-2.6v11.9M9 9.6 20 7M9 17.7c0 2.8-6.4 3.9-6.4.8s6.4-4 6.4-.8Zm11-2.4c0 2.8-6.4 3.9-6.4.8s6.4-4 6.4-.8Z"/></svg>
-        Score
+        {{ t('common.score') }}
       </button>
     </div>
   </div>

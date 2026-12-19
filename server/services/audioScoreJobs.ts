@@ -61,9 +61,8 @@ export function createAudioScoreJobs(options: JobOptions) {
       if (!job.controller.signal.aborted) {
         console.error('[audio-score]', job.state.id.slice(0, 8), job.state.stage, error instanceof Error ? error.name : 'Error')
         job.state.status = 'failed'
-        job.state.error = error instanceof UploadDurationError ? AUDIO_DURATION_ERROR
-          : job.state.stage === 'normalize-audio' ? 'Could not read this WAV. Choose another file.'
-          : 'Transcription failed. Please try again.'
+        job.state.errorCode = error instanceof UploadDurationError ? 'WAV_TOO_LONG'
+          : job.state.stage === 'normalize-audio' ? 'INVALID_WAV' : 'TRANSCRIPTION_FAILED'
       }
     } finally {
       clearTimeout(timer)
@@ -71,7 +70,7 @@ export function createAudioScoreJobs(options: JobOptions) {
         delete job.state.result
         const timedOut = job.controller.signal.reason === 'timeout'
         job.state.status = timedOut ? 'failed' : 'cancelled'
-        if (timedOut) job.state.error = 'Stopped after 30 minutes. Try a shorter recording.'
+        if (timedOut) job.state.errorCode = 'TRANSCRIPTION_TIMEOUT'
       }
       // The folder's modification time records when the job ended, for removeExpired.
       // Synchronous, so the job's final status and a free slot appear together.
@@ -200,8 +199,8 @@ async function saveUpload(source: Iterable<Uint8Array> | AsyncIterable<Uint8Arra
     const { bytesRead } = await file.read(header, 0, header.length, 0)
     const problem = uploadWavError(header.subarray(0, bytesRead), size)
     if (problem) throw createError({
-      statusCode: 400, message: problem,
-      data: { code: problem === AUDIO_DURATION_ERROR ? 'WAV_TOO_LONG' : 'INVALID_WAV' },
+      statusCode: 400, message: problem === 'WAV_TOO_LONG' ? AUDIO_DURATION_ERROR : 'This file is not a valid WAV.',
+      data: { code: problem },
     })
   } finally { await file.close() }
 }

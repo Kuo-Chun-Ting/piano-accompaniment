@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import {
   adjacentCue, canMoveTo, getWordLinkState, hasLyricHyphen, lyricAt, lyricPosition, lyricSlot,
@@ -6,6 +7,8 @@ import {
   type LyricAnchor, type LyricFocus, type LyricPosition, type LyricSelection,
 } from '../shared/arrangement/lyrics'
 import type { ScoreLyricCue } from '../shared/arrangement/types'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   lyrics: ScoreLyricCue[][]
@@ -397,10 +400,10 @@ defineExpose({ commit })
   <div ref="root" class="score-lyric-editor" @click.stop @focusin="moveOrigin = null" @focusout="onRowBlur">
     <div class="lyric-counts" @touchmove="holdingTouch && $event.preventDefault()" @contextmenu.prevent>
       <button v-for="mark in marks" :key="mark.slot" type="button" class="lyric-count"
-        :aria-label="`Bar ${mark.measureIndex + 1}, beat ${mark.beat}`"
+        :aria-label="t('lyrics.position', { bar: mark.measureIndex + 1, beat: mark.beat })"
         :data-beat-slot="mark.slot" :aria-pressed="isSelected(mark.slot)"
         :tabindex="beatRange && beatRange.end !== mark.slot ? -1 : 0"
-        title="Drag or use Shift+Arrow to select beats. On touch, hold the first beat, then tap the last."
+        :title="t('lyrics.select')"
         :class="{ filled: mark.text, selected: isSelected(mark.slot), current: (drag?.slot ?? active) === mark.slot || litSlot === mark.slot }"
         :style="{ left: mark.x + 'px' }"
         @pointerdown="startBeatGesture($event, mark.slot)" @keydown="onBeatKey($event, mark.slot)"
@@ -409,14 +412,14 @@ defineExpose({ commit })
       </button>
     </div>
     <div v-if="actions" class="lyric-pop lyric-range-actions" :style="{ '--anchor': actions.x + 'px' }">
-      <button type="button" :disabled="!actions.canJoin" aria-label="Link syllables" title="Link syllables" @click="linkWords(true)">Link</button>
-      <button type="button" :disabled="!actions.canUnlink" aria-label="Unlink syllables" title="Unlink syllables" @click="linkWords(false)">Unlink</button>
+      <button type="button" :disabled="!actions.canJoin" :aria-label="t('lyrics.linkSyllables')" :title="t('lyrics.linkSyllables')" @click="linkWords(true)">{{ t('lyrics.link') }}</button>
+      <button type="button" :disabled="!actions.canUnlink" :aria-label="t('lyrics.unlinkSyllables')" :title="t('lyrics.unlinkSyllables')" @click="linkWords(false)">{{ t('lyrics.unlink') }}</button>
     </div>
     <div class="lyric-words">
       <template v-for="word in words" :key="word.slot">
         <span :data-lyric-slot="word.slot" :data-saved-text="word.text"
           class="lyric-word" :class="{ lit: litSlot === word.slot, selected: isSelected(word.slot), 'word-hyphen': word.hyphen }" :style="{ marginLeft: word.x + 'px', width: isSelected(word.slot) ? 'fit-content' : word.width + 'px', maxWidth: word.width + 'px' }"
-          contenteditable="plaintext-only" role="textbox" tabindex="0" :aria-label="`Lyrics for bar ${word.measureIndex + 1}, beat ${word.beat}`"
+          contenteditable="plaintext-only" role="textbox" tabindex="0" :aria-label="t('lyrics.field', { bar: word.measureIndex + 1, beat: word.beat })"
           :spellcheck="false" @focus="activate(word.slot)" @focusout="onBlur" @keydown="onKey"
           @input="reportTyping($event.currentTarget as HTMLElement)"
           @compositionstart="composing = true" @compositionend="composing = false; reportTyping($event.currentTarget as HTMLElement)"
@@ -425,8 +428,8 @@ defineExpose({ commit })
         <div v-if="active === word.slot && hasText && !beatRange" class="lyric-pop lyric-moves" :data-move-slot="word.slot" :style="{ '--anchor': word.x + 'px' }"
           @pointerdown.prevent @focusout="onBlur">
           <button v-for="direction in [-1, 1]" :key="direction" type="button"
-            :aria-label="`Move half a beat ${direction < 0 ? 'earlier' : 'later'}`"
-            :title="`Move half a beat ${direction < 0 ? 'earlier' : 'later'}`"
+            :aria-label="t(direction < 0 ? 'lyrics.earlier' : 'lyrics.later')"
+            :title="t(direction < 0 ? 'lyrics.earlier' : 'lyrics.later')"
             :disabled="composing || !canMoveTo(lyrics, word.slot, word.slot + direction)"
             @click="applyMove(word.slot + direction)">{{ direction < 0 ? '‹ ½' : '½ ›' }}</button>
         </div>

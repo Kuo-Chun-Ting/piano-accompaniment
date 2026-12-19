@@ -10,7 +10,7 @@ export interface AudioScoreJob {
   title: string
   status: 'uploading' | 'running' | 'succeeded' | 'failed' | 'cancelled'
   stage: string
-  error?: string
+  errorCode?: 'WAV_TOO_LONG' | 'INVALID_WAV' | 'TRANSCRIPTION_FAILED' | 'TRANSCRIPTION_TIMEOUT' | 'JOB_MISSING'
   result?: ScoreData
 }
 
@@ -19,8 +19,7 @@ export function isJobActive(job: AudioScoreJob | null): boolean {
 }
 
 export const AUDIO_SCORE_PHASES = [
-  'Uploading audio…', 'Separating piano…', 'Recognizing notes…',
-  'Recognizing lyrics…', 'Creating score…',
+  'upload', 'separate', 'notes', 'lyrics', 'create',
 ] as const
 
 const STAGE_PHASES: Record<string, number> = {
@@ -42,7 +41,7 @@ export function audioScorePhase(stage: string): number {
   return STAGE_PHASES[stage] ?? -1
 }
 
-export function audioScoreStageLabel(stage: string): string {
-  if (['starting', 'check-environment', 'normalize-audio'].includes(stage)) return 'Preparing audio…'
-  return AUDIO_SCORE_PHASES[audioScorePhase(stage)] ?? 'Processing audio…'
+export function audioScoreStageKey(stage: string): string {
+  if (['starting', 'check-environment', 'normalize-audio'].includes(stage)) return 'prepare'
+  return AUDIO_SCORE_PHASES[audioScorePhase(stage)] ?? 'process'
 }

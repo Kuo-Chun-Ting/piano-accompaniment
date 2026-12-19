@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { analyzeScore, keyName, offsetForKey, targetKey, transposeVersion } from '../../../shared/arrangement/transpose'
+import { analyzeScore, tonicName, offsetForKey, targetKey, transposeVersion } from '../../../shared/arrangement/transpose'
 import { normalizeSamplePitch } from '../../../shared/audio/pianoSamples'
 import { buildAudioScoreFixture } from '../../fixtures/audioScore'
 import type { ScoreKeySignature } from '../../../shared/arrangement/types'
@@ -33,7 +33,7 @@ test('test_transpose_when_D_moves_to_Db_then_spells_both_hands_and_slash_chord',
 test('test_transpose_when_source_is_C_sharp_then_keeps_signature_and_plays_enharmonics', () => {
   const version = score('C#', ['C#4', 'E#4', 'G#4'])
   const source = analyzeScore(version)
-  expect(keyName(source.key!)).toBe('C♯ major')
+  expect(tonicName(source.key!)).toBe('C♯')
   expect(transposeVersion(version, 12, source).keySignature).toBe('C#')
   expect(normalizeSamplePitch('E#4')).toBe('F4')
   expect(normalizeSamplePitch('B#3')).toBe('C4')
@@ -43,8 +43,10 @@ test('test_transpose_when_source_is_C_sharp_then_keeps_signature_and_plays_enhar
 test('test_transpose_when_minor_then_keeps_mode_and_prefers_simpler_signature', () => {
   const version = score('C', ['A3', 'C4', 'E4'])
   const source = analyzeScore(version)
-  expect(keyName(source.key!)).toBe('A minor')
-  expect(keyName(targetKey(source.key!, 1))).toBe('C♯ minor')
+  expect(tonicName(source.key!)).toBe('A')
+  expect(source.key?.mode).toBe('minor')
+  expect(tonicName(targetKey(source.key!, 1))).toBe('C♯')
+  expect(targetKey(source.key!, 1).mode).toBe('minor')
   expect(transposeVersion(version, 4, source).keySignature).toBe('E')
 })
 

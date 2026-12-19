@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import type { TransferConfirmation } from '~/composables/useScoreTransfers'
+import { useI18n } from 'vue-i18n'
 import type { ScoreDocumentSummary } from '~/shared/score-library/scoreDocument'
 import { formatScoreTime } from '~/shared/ui/scoreTime'
 import ScoreExportMenu from './ScoreExportMenu.vue'
 import ScoreTransferButton from './ScoreTransferButton.vue'
 import ProductIcon from './ProductIcon.vue'
+
+const { t, locale } = useI18n()
 
 /** `transcription` is the job in progress; the server transcribes one recording at a time. */
 const props = defineProps<{
@@ -13,7 +17,7 @@ const props = defineProps<{
   transcription?: { title: string, label: string }
   locked?: boolean
   progress?: 'Import' | 'Export' | { id: string }
-  confirmation?: { title: string, description: string, action: 'Import' | 'Export' }
+  confirmation?: TransferConfirmation
   transferError?: string
 }>()
 const emit = defineEmits<{
@@ -53,8 +57,24 @@ function revokeThumbnails(): void {
   thumbnails.value.forEach(url => URL.revokeObjectURL(url))
 }
 
+const transferTitle = computed(() => {
+  if (!props.confirmation) return ''
+  const { action, count, titles } = props.confirmation
+  if (action === 'Export') return count === 1 ? t('transfer.exportOne') : t('transfer.exportMany', { count })
+  return count === 1 ? t('transfer.importTitle', { title: titles?.[0] }) : t('transfer.importMany', { count })
+})
+
+const transferDescription = computed(() => {
+  if (!props.confirmation) return ''
+  const { action, count, titles } = props.confirmation
+  if (action === 'Export') return t('transfer.includes')
+  if (props.scores.length) return t('transfer.keep')
+  if (count === 1) return t('transfer.added')
+  return titles?.join(' · ') + (count > 3 ? ' …' : '')
+})
+
 function timeLabel(score: ScoreDocumentSummary): string {
-  return formatScoreTime(score.updatedAt, props.now ?? new Date())
+  return formatScoreTime(score.updatedAt, props.now ?? new Date(), locale.value, t)
 }
 
 function askToRemove(score: ScoreDocumentSummary): void {
@@ -98,30 +118,30 @@ function onDrop(event: DragEvent): void {
 </script>
 
 <template>
-  <section class="score-shelf" aria-label="Scores" @dragover.prevent @drop.prevent="onDrop">
+  <section class="score-shelf" :aria-label="t('common.scores')" @dragover.prevent @drop.prevent="onDrop">
     <header class="shelf-head">
       <div>
-        <h1>Scores</h1>
-        <p v-if="!persistent">Not saved after closing this tab</p>
+        <h1>{{ t('common.scores') }}</h1>
+        <p v-if="!persistent">{{ t('library.temporary') }}</p>
       </div>
       <div class="transfers">
         <input ref="picker" type="file" hidden accept=".json,application/json" :disabled="fileLocked" @change="onFile">
-        <ScoreTransferButton label="Import" importing :busy="progress === 'Import'" :disabled="fileLocked"
+        <ScoreTransferButton :label="t('common.import')" importing :busy="progress === 'Import'" :disabled="fileLocked"
           @click="emit('clearError'); picker?.click()" />
-        <ScoreTransferButton v-if="scores.length" label="Export" title="Export all scores" :busy="progress === 'Export'"
+        <ScoreTransferButton v-if="scores.length" :label="t('common.export')" :title="t('transfer.exportAll')" :busy="progress === 'Export'"
           :disabled="Boolean(progress)" @click="emit('exportLibrary')" />
       </div>
     </header>
     <p v-if="transferError" role="alert" class="alert">
       {{ transferError }}
-      <button type="button" aria-label="Dismiss" @click="emit('clearError')">
+      <button type="button" :aria-label="t('common.dismiss')" @click="emit('clearError')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M6 18L18 6"/></svg>
       </button>
     </p>
     <ul v-if="scores.length || transcription" class="grid" :inert="Boolean(progress)">
       <li class="new-tile">
         <button type="button" class="new-score" :disabled="fileLocked" @click="emit('newScore')">
-          <ProductIcon class="note-icon" />New Score
+          <ProductIcon class="note-icon" />{{ t('library.new') }}
         </button>
       </li>
       <li v-if="transcription" class="tile transcription-tile">
@@ -138,13 +158,13 @@ function onDrop(event: DragEvent): void {
           <span class="sheet"><img v-if="thumbnails.get(score.id)" :src="thumbnails.get(score.id)" alt=""></span>
           <span class="text">
             <span class="title">{{ score.title }}</span>
-            <span class="meta"><span v-if="score.hasDraft" class="draft">Unsaved edits · </span>{{ timeLabel(score) }}</span>
+            <span class="meta"><span v-if="score.hasDraft" class="draft">{{ t('library.draft') }} · </span>{{ timeLabel(score) }}</span>
           </span>
         </button>
-        <button class="tile-action rename-score" type="button" :aria-label="`Rename ${score.title}`" title="Rename" @click="askToRename(score)">
+        <button class="tile-action rename-score" type="button" :aria-label="t('library.renameTitle', { title: score.title })" :title="t('library.rename')" @click="askToRename(score)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6.5 3 3M5 19l1-4 9.5-9.5a2.1 2.1 0 0 1 3 3L9 18l-4 1Z" /></svg>
         </button>
-        <button class="tile-action delete" type="button" :aria-label="`Delete ${score.title}`" :title="`Delete ${score.title}`" @click="askToRemove(score)">
+        <button class="tile-action delete" type="button" :aria-label="t('library.deleteTitle', { title: score.title })" :title="t('library.deleteTitle', { title: score.title })" @click="askToRemove(score)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg>
         </button>
         <ScoreExportMenu class="card-export" :score-title="score.title" :busy="typeof progress === 'object' && progress.id === score.id"
@@ -152,30 +172,30 @@ function onDrop(event: DragEvent): void {
       </li>
     </ul>
     <dialog ref="confirmDialog" class="confirm" aria-labelledby="confirm-delete-title">
-      <h2 id="confirm-delete-title">Delete “{{ pending?.title }}”?</h2>
-      <p>The score and your edits will be removed from this browser.</p>
+      <h2 id="confirm-delete-title">{{ t('library.deleteConfirm', { title: pending?.title ?? '' }) }}</h2>
+      <p>{{ t('library.deleteHint') }}</p>
       <div class="dialog-actions">
-        <button type="button" data-test="cancel-delete" @click="confirmDialog?.close()">Cancel</button>
-        <button type="button" class="danger" data-test="confirm-delete" @click="confirmRemove">Delete</button>
+        <button type="button" data-test="cancel-delete" @click="confirmDialog?.close()">{{ t('common.cancel') }}</button>
+        <button type="button" class="danger" data-test="confirm-delete" @click="confirmRemove">{{ t('common.delete') }}</button>
       </div>
     </dialog>
     <dialog ref="renameDialog" class="confirm rename" aria-labelledby="rename-title">
       <form @submit.prevent="confirmRename">
-        <h2 id="rename-title">Rename</h2>
-        <input ref="renameInput" v-model="name" aria-label="Score name">
+        <h2 id="rename-title">{{ t('library.rename') }}</h2>
+        <input ref="renameInput" v-model="name" :aria-label="t('library.name')">
         <div class="dialog-actions">
-          <button type="button" @click="renameDialog?.close()">Cancel</button>
-          <button type="submit" class="primary" data-test="save-rename" :disabled="!name.trim()">Save</button>
+          <button type="button" @click="renameDialog?.close()">{{ t('common.cancel') }}</button>
+          <button type="submit" class="primary" data-test="save-rename" :disabled="!name.trim()">{{ t('common.save') }}</button>
         </div>
       </form>
     </dialog>
     <dialog ref="transferDialog" class="confirm transfer-dialog" aria-labelledby="transfer-title"
       @cancel.prevent="emit('cancelTransfer')" @click.self="emit('cancelTransfer')">
-      <h2 id="transfer-title">{{ confirmation?.title }}</h2>
-      <p>{{ confirmation?.description }}</p>
+      <h2 id="transfer-title">{{ transferTitle }}</h2>
+      <p>{{ transferDescription }}</p>
       <div class="dialog-actions">
-        <button type="button" class="cancel" @click="emit('cancelTransfer')">Cancel</button>
-        <button type="button" class="primary" @click="emit('confirmTransfer')">{{ confirmation?.action }}</button>
+        <button type="button" class="cancel" @click="emit('cancelTransfer')">{{ t('common.cancel') }}</button>
+        <button type="button" class="primary" @click="emit('confirmTransfer')">{{ confirmation?.action === 'Import' ? t('common.import') : t('common.export') }}</button>
       </div>
     </dialog>
   </section>

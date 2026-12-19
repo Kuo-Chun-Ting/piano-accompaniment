@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import {
   MAX_PLAYBACK_BPM,
   MIN_PLAYBACK_BPM,
   normalizePlaybackBpm,
 } from '~/shared/audio/playbackTempo'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   modelValue: number
@@ -36,7 +39,7 @@ function emitTempoWhileTyping(event: Event): void {
 
 <template>
   <div class="tempo-control">
-    <label for="playback-tempo">Tempo</label>
+    <label for="playback-tempo">{{ t('playback.tempo') }}</label>
     <input
       id="playback-tempo"
       class="tempo-number"
@@ -46,8 +49,8 @@ function emitTempoWhileTyping(event: Event): void {
       :max="MAX_PLAYBACK_BPM"
       :value="props.modelValue"
       :disabled="props.disabled"
-      :title="`Source tempo: ${props.sourceBpm} BPM`"
-      aria-label="Playback BPM"
+      :title="t('playback.sourceTempo', { bpm: props.sourceBpm })"
+      :aria-label="t('playback.bpm')"
       @input="emitTempoWhileTyping"
       @change="emitTempo"
     >

@@ -567,7 +567,6 @@ function toVexDuration(durationBeats: number): string {
     ref="container"
     class="score-system"
     :style="{ minHeight: `${SCORE_SYSTEM_LAYOUT.height}px` }"
-    aria-label="Piano grand staff"
   >
     <div ref="svgHost" />
     <slot v-if="slots.lyrics" name="lyrics" :anchors="anchors" :bars="bars" />

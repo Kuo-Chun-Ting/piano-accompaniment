@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import type { ScoreEditor } from '~/composables/useScoreEditor'
 import { nearestBeat, type BarLayout, type NoteHead } from '~/shared/score-editing/layout'
 import { getScoreCueX } from '~/shared/ui/scoreLayout'
 import { stepPitch } from '~/shared/score-editing/notes'
 import { readChords } from '~/shared/score-editing/markings'
 import type { ScoreMeasure } from '~/shared/arrangement/types'
+
+const { t } = useI18n()
 
 const props = defineProps<{ editor: ScoreEditor; bar: BarLayout; measure: ScoreMeasure; firstInRow: boolean }>()
 const root = ref<HTMLElement>()
@@ -82,25 +85,25 @@ function keyboardSelect(event: MouseEvent, head: NoteHead): void {
 
 <template>
   <div ref="root" class="note-layer">
-    <button v-if="bar.index === 0" class="key-zone" aria-label="Edit key signature"
+    <button v-if="bar.index === 0" class="key-zone" :aria-label="t('editor.editKey')"
       :style="{ width: first + 'px', top: bar.treble - 30 + 'px', height: bar.bass - bar.treble + 60 + 'px' }"
       @click="editor.select({ kind: 'details' })" />
-    <button class="chord-zone" :aria-label="`Add chord in bar ${bar.index + 1}`"
+    <button class="chord-zone" :aria-label="t('editor.addChord', { bar: bar.index + 1 })"
       :style="{ left: bar.left + 'px', width: end - bar.left + 'px' }" @click="add($event)">
-      <span v-if="firstInRow" aria-hidden="true">＋ Chord</span>
+      <span v-if="firstInRow" aria-hidden="true">＋ {{ t('editor.chord') }}</span>
     </button>
     <button v-for="chord in chords" :key="chord.startBeat" class="chord-label"
       :style="{ left: chord.x + 'px', '--room': end - chord.x - 3 + 'px' }"
       @click="editor.select({ kind: 'chord', at: bar.index * 4 + chord.startBeat - 1 })">{{ chord.symbol }}</button>
     <button v-for="staff in staves" :key="staff" class="staff-zone"
-      :aria-label="`Add ${staff} note in bar ${bar.index + 1}`"
+      :aria-label="t(staff === 'treble' ? 'editor.addTreble' : 'editor.addBass', { bar: bar.index + 1 })"
       :style="{ left: first + 'px', width: end - first + 'px', top: bar[staff] - 50 + 'px' }"
       @click="add($event, staff)" />
     <button v-for="head in bar.heads" :key="`${head.staff}:${head.at}:${head.pitch}`"
-      :aria-label="`${head.pitch}, bar ${bar.index + 1}, beat ${head.at % 4 + 1}`"
+      :aria-label="t('editor.note', { pitch: head.pitch, bar: bar.index + 1, beat: head.at % 4 + 1 })"
       :data-staff="head.staff" :aria-pressed="active(head)" class="head"
       :class="{ 'note-anchor': isPanelAnchor(head), suggested: suggested(head) }"
-      :aria-description="suggested(head) ? 'Review suggestion' : undefined"
+      :aria-description="suggested(head) ? t('editor.reviewOne') : undefined"
       :style="{ left: head.x + 'px', top: head.y - (drag?.head === head ? drag.delta * bar.step : 0) + 'px' }"
       @pointerdown="begin($event, head)" @pointermove="move" @pointerup="release"
       @pointercancel="drag = undefined" @click="keyboardSelect($event, head)" />

@@ -55,9 +55,9 @@ export function targetKey(source: Key, tonic: number): Key {
   return { tonic, mode: source.mode, signature: signatureAt(tonic + (source.mode === 'minor' ? 3 : 0), source.signature) }
 }
 
-export function keyName(key: Key): string {
+export function tonicName(key: Key): string {
   const name = namesForSignature(key.signature)[key.tonic]!
-  return name.replace('#', '♯').replace('b', '♭') + ' ' + key.mode
+  return name.replace('#', '♯').replace('b', '♭')
 }
 
 export function offsetForKey(source: ScoreTonality, tonic: number): number | undefined {

@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import { scoreExamples, type ExamplePreview, type ScoreExample } from '~/shared/score-library/scoreExamples'
 import { uploadWavError, WAV_HEADER_BYTES } from '~/shared/audio-transcription/uploadWav'
 import { formatElapsedTime } from '~/shared/ui/elapsedTime'
+
+const { t } = useI18n()
 
 const emit = defineEmits<{ select: [preview: ExamplePreview] }>()
 const expanded = ref(false)
@@ -38,17 +41,17 @@ async function select(example: ScoreExample): Promise<void> {
 <template>
   <div class="examples">
     <button type="button" class="toggle" aria-controls="score-examples" :aria-expanded="expanded" @click="cancel(); expanded = !expanded">
-      Try an example
+      {{ t('examples.try') }}
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" /></svg>
     </button>
     <div v-show="expanded" id="score-examples">
       <button v-for="item in scoreExamples" :key="item.slug" type="button" class="pick"
         :disabled="loading === item.slug" @click="select(item)">
-        {{ item.label }}
-        <span aria-live="polite">{{ loading === item.slug ? 'Loading…' : formatElapsedTime(item.seconds) }}</span>
+        {{ t('examples.' + item.slug) }}
+        <span aria-live="polite">{{ loading === item.slug ? t('examples.loading') : formatElapsedTime(item.seconds) }}</span>
       </button>
-      <p v-if="failed" role="alert">Could not load this recording. Try again.</p>
-      <a href="/examples/credits.html" target="_blank" rel="noreferrer">Recording credits</a>
+      <p v-if="failed" role="alert">{{ t('examples.failed') }}</p>
+      <a href="/examples/credits.html" target="_blank" rel="noreferrer">{{ t('examples.credits') }}</a>
     </div>
   </div>
 </template>

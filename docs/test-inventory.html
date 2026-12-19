@@ -119,7 +119,7 @@
       <summary>測試環境與計數方式</summary>
       <p>每個標題對應一個測試函式。使用多組參數時，標題旁會標示案例數。各層級和範圍都按案例計數。</p>
       <p>本機與 CI 用 <code>npm run test:e2e</code> 從靜態站（3500）執行 <code>tests/e2e</code> 和 <code>tests/static</code>。<code>tests/fixtures/site.ts</code> 檢查 API 來源並轉送至本機容器（3400）。核心轉譜流程只替換四個 AI 推論工具。</p>
-      <p>日常 E2E 跑 8 項。另有 2 項本機樂譜測試，只在執行 <code>npm run audio:score:verify</code> 時載入《安靜》和《楓》。</p>
+      <p>日常 E2E 跑 9 項。另有 2 項本機樂譜測試，只在執行 <code>npm run audio:score:verify</code> 時載入《安靜》和《楓》。</p>
       <p>歌詞、閱讀、編輯、PDF 與單曲匯入匯出測試用 <code>tests/e2e/restoreJob.ts</code> 載入固定樂譜和鋼琴音軌。重新整理後從瀏覽器讀取已存的譜。</p>
       <p>樂譜儲存測試涵蓋記憶體和 IndexedDB（fake-indexeddb）。書架與上傳視窗的元件測試使用記憶體儲存，模擬縮圖繪製。</p>
     </details>
@@ -145,6 +145,16 @@
             <dt>Arrange</dt><dd>書籤指向不存在的樂譜。測試音檔是命名為「楓.wav」的 4 秒音訊。</dd>
             <dt>Act</dt><dd>從書籤進站，選檔並轉譜。完成後封鎖 API，重新整理並匯出書架。在另一個網址匯入書架，重開《楓》並播放原曲。</dd>
             <dt>Assert</dt><dd>失效書籤會回到首頁，按下 Transcribe 才連線。網站用同一個工作編號查進度、下載 FLAC，再刪除伺服器上的工作。匯出的書架包含完整音軌，重開和播放都不再呼叫 API。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="語言設定" data-file="tests/e2e/language.spec.ts">
+        <article data-test="test_language_when_reloaded_then_restores_chinese_text_and_accessible_names">
+          <h2>重新整理後保留語言</h2>
+          <dl>
+            <dt>Arrange</dt><dd>瀏覽器預設英文與淺色模式。</dd>
+            <dt>Act</dt><dd>切換至繁中後重新整理。</dd>
+            <dt>Assert</dt><dd>選單已收起，頁面語言是 zh-TW，轉譜與外觀按鈕均為繁中。</dd>
           </dl>
         </article>
       </section>
@@ -684,7 +694,7 @@
           <dl>
             <dt>Arrange</dt><dd>兩個分頁同時編輯同一首樂譜。</dd>
             <dt>Act</dt><dd>另一分頁先存檔，再儲存目前修改。</dd>
-            <dt>Assert</dt><dd>顯示版本衝突。</dd>
+            <dt>Assert</dt><dd>儲存失敗並回傳 conflict 錯誤碼。</dd>
           </dl>
         </article>
         <article data-test="test_AudioScoreWorkspace_when_stored_score_has_draft_and_key_then_passes_them_to_score">
@@ -813,6 +823,14 @@
             <dt>Arrange</dt><dd>服務正在啟動。</dd>
             <dt>Act</dt><dd>收起視窗，再取消等待。</dd>
             <dt>Assert</dt><dd>保留檔案，不上傳。</dd>
+          </dl>
+        </article>
+        <article data-test="test_AudioScoreWorkspace_when_retry_starts_then_clears_failure_before_service_is_ready">
+          <h2>重試時立即清除上次的失敗訊息</h2>
+          <dl>
+            <dt>Arrange</dt><dd>第一次轉譜失敗，畫面顯示失敗原因。</dd>
+            <dt>Act</dt><dd>按下重試，暫停伺服器的就緒回應。</dd>
+            <dt>Assert</dt><dd>等待期間保留原檔，清除畫面上的錯誤與分頁暫存的失敗通知。</dd>
           </dl>
         </article>
         <article data-test="test_AudioScoreWorkspace_when_retry_cancelled_then_ignores_late_result_and_never_deletes_previous_job">
@@ -1251,8 +1269,8 @@
           <h2>歌詞存檔失敗後重試</h2>
           <dl>
             <dt>Arrange</dt><dd>已修改歌詞，第一次儲存失敗。</dd>
-            <dt>Act</dt><dd>再按儲存並匯出 PDF。</dd>
-            <dt>Assert</dt><dd>顯示錯誤並保留草稿，第二次儲存和 PDF 都使用同一份新歌詞。</dd>
+            <dt>Act</dt><dd>切換至繁體中文，再按儲存並匯出 PDF。</dd>
+            <dt>Assert</dt><dd>錯誤訊息切換為繁體中文，重試和 PDF 都使用原本的草稿。</dd>
           </dl>
         </article>
         <article data-test="opening the lyrics editor previews the current playback bar on each visit">
@@ -1734,6 +1752,40 @@
           </dl>
         </article>
       </section>
+      <section class="scope" data-name="語言設定" data-file="tests/component/Language.test.ts">
+        <article data-test="test_StudioPage_when_language_changes_then_preserves_file_error_and_follows_browser_unless_overridden">
+          <h2>切換語言時更新錯誤訊息</h2>
+          <dl>
+            <dt>Arrange</dt><dd>瀏覽器偏好簡體中文，選取非 WAV 檔案。</dd>
+            <dt>Act</dt><dd>改用英文，改變瀏覽器偏好，選回繁中再切換瀏覽器語言。</dd>
+            <dt>Assert</dt><dd>既有錯誤隨介面翻譯，手動設定優先，選回預設後恢復跟隨。</dd>
+          </dl>
+        </article>
+        <article data-test="test_languageMenu_when_opened_then_identifies_current_language_and_dismisses_without_changing">
+          <h2>關閉語言選單</h2>
+          <dl>
+            <dt>Arrange</dt><dd>瀏覽器預設英文。</dd>
+            <dt>Act</dt><dd>展開選單後按 Esc。</dd>
+            <dt>Assert</dt><dd>選單標示英文已選取，關閉後維持英文。</dd>
+          </dl>
+        </article>
+        <article data-test="test_StudioPage_when_reloading_failed_job_then_translates_reason_without_contacting_server">
+          <h2>重新開啟已逾時的轉譜工作</h2>
+          <dl>
+            <dt>Arrange</dt><dd>瀏覽器偏好中文，伺服器回報轉譜逾時。</dd>
+            <dt>Act</dt><dd>重新載入頁面。</dd>
+            <dt>Assert</dt><dd>用繁體中文顯示 30 分鐘的時限，不再查詢伺服器。</dd>
+          </dl>
+        </article>
+        <article data-test="test_StudioPage_when_locale_changes_then_updates_open_transfer_without_changing_titles">
+          <h2>匯出確認視窗跟著語言切換</h2>
+          <dl>
+            <dt>Arrange</dt><dd>樂譜庫有兩首曲子，已開啟英文的匯出確認視窗。</dd>
+            <dt>Act</dt><dd>將瀏覽器偏好改為繁體中文。</dd>
+            <dt>Assert</dt><dd>視窗標題、按鈕和相對時間改為繁體中文，曲名維持原文。</dd>
+          </dl>
+        </article>
+      </section>
       <section class="scope" data-name="外觀切換" data-file="tests/component/AppearanceToggle.test.ts">
         <article data-test="test_AppearanceToggle_when_system_is_dark_and_nothing_stored_then_offers_light_mode">
           <h2>跟隨系統深色模式</h2>
@@ -1860,7 +1912,7 @@
           <dl>
             <dt>Arrange</dt><dd>轉譜程序失敗。</dd>
             <dt>Act</dt><dd>查詢工作結果並嘗試重新提交。</dd>
-            <dt>Assert</dt><dd>回報可公開的錯誤並允許重試。主控台只記工作短碼、失敗階段和錯誤類別。</dd>
+            <dt>Assert</dt><dd>只回報錯誤碼 TRANSCRIPTION_FAILED，允許重試。主控台只記工作短碼、失敗階段和錯誤類別。</dd>
           </dl>
         </article>
         <article data-test="test_cancel_when_processing_then_aborts_worker_without_publishing_partial_score">
@@ -1940,7 +1992,7 @@
           <dl>
             <dt>Arrange</dt><dd>工作持續執行中。</dd>
             <dt>Act</dt><dd>讓執行時間超過 30 分鐘。</dd>
-            <dt>Assert</dt><dd>停止程序並回報失敗。</dd>
+            <dt>Assert</dt><dd>停止程序，失敗原因只回傳錯誤碼 TRANSCRIPTION_TIMEOUT。</dd>
           </dl>
         </article>
         <article data-test="test_submit_when_wav_exceeds_duration_then_rejects_before_worker_and_releases_capacity">
@@ -1956,7 +2008,7 @@
           <dl>
             <dt>Arrange</dt><dd>音訊解碼後超過時長上限。</dd>
             <dt>Act</dt><dd>處理解碼結果。</dd>
-            <dt>Assert</dt><dd>說明時長限制，釋放名額。</dd>
+            <dt>Assert</dt><dd>只回報錯誤碼 WAV_TOO_LONG，並釋放名額。</dd>
           </dl>
         </article>
         <article data-test="test_submit_when_stream_crosses_byte_limit_then_reports_413_and_releases_capacity">
@@ -3376,7 +3428,7 @@
           <dl>
             <dt>Arrange</dt><dd>原調為升 C 大調。</dd>
             <dt>Act</dt><dd>解析調號和播放音高。</dd>
-            <dt>Assert</dt><dd>保留調號，等音可正常播放。</dd>
+            <dt>Assert</dt><dd>主音顯示為 C♯，保留調號，等音可正常播放。</dd>
           </dl>
         </article>
         <article data-test="test_transpose_when_minor_then_keeps_mode_and_prefers_simpler_signature">
@@ -3384,7 +3436,7 @@
           <dl>
             <dt>Arrange</dt><dd>原譜是小調。</dd>
             <dt>Act</dt><dd>將樂譜移調。</dd>
-            <dt>Assert</dt><dd>維持小調，優先用較簡單的調號。</dd>
+            <dt>Assert</dt><dd>主音從 A 變成 C♯，調式維持小調，優先用較簡單的調號。</dd>
           </dl>
         </article>
         <article data-test="test_transpose_when_register_is_limited_then_uses_in_range_direction_or_disables">
@@ -3746,7 +3798,7 @@
           <dl>
             <dt>Arrange</dt><dd>匯入檔的書架為空、混用格式或含無效項目。</dd>
             <dt>Act</dt><dd>匯入整個書架。</dd>
-            <dt>Assert</dt><dd>拒絕整批匯入，指出有問題的項目。</dd>
+            <dt>Assert</dt><dd>拒絕整批匯入，回傳錯誤碼，並指出版本不相容的項目編號。</dd>
           </dl>
         </article>
         <article data-test="test_exportLibraryFile_when_audio_unavailable_then_identifies_all_affected_titles">
@@ -3754,7 +3806,7 @@
           <dl>
             <dt>Arrange</dt><dd>多首樂譜缺少可用音訊。</dd>
             <dt>Act</dt><dd>嘗試匯出書架。</dd>
-            <dt>Assert</dt><dd>匯出失敗時列出所有受影響曲名。</dd>
+            <dt>Assert</dt><dd>依舊版音訊和無效音訊兩種錯誤碼，分組列出受影響的曲名。</dd>
           </dl>
         </article>
         <article data-test="test_exportScoreFile_when_audio_is_stored_then_checks_header_without_decoding">
@@ -4310,7 +4362,7 @@
           <dl>
             <dt>Arrange</dt><dd>單行超過整頁可印高度。</dd>
             <dt>Act</dt><dd>計算 PDF 分頁。</dd>
-            <dt>Assert</dt><dd>拒絕匯出，避免裁切。</dd>
+            <dt>Assert</dt><dd>拒絕匯出並回傳 tooTall 錯誤碼，避免裁切。</dd>
           </dl>
         </article>
         <article data-test="test_paginateScoreSystems_when_system_fits_exactly_then_does_not_add_blank_page">
@@ -4377,6 +4429,48 @@
             <dt>Arrange</dt><dd>已開啟編輯面板。</dd>
             <dt>Act</dt><dd>縮小視窗後重新計算面板位置。</dd>
             <dt>Assert</dt><dd>只修正越界的方向。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="語言設定" data-file="tests/unit/ui/language.test.ts">
+        <article data-test="test_browserLanguage_when_preferences_vary_then_selects_first_supported_language">
+          <h2>依瀏覽器偏好選擇語言</h2>
+          <dl>
+            <dt>Arrange</dt><dd>提供不同地區與順序的語言清單。</dd>
+            <dt>Act</dt><dd>依序尋找支援的語言。</dd>
+            <dt>Assert</dt><dd>中文皆顯示繁中，無符合時使用英文。</dd>
+          </dl>
+        </article>
+        <article data-test="test_storedLanguage_when_selecting_browser_default_then_resumes_following_browser">
+          <h2>選回預設語言</h2>
+          <dl>
+            <dt>Arrange</dt><dd>預設語言為繁體中文。</dd>
+            <dt>Act</dt><dd>選英文，再選回繁中。</dd>
+            <dt>Assert</dt><dd>選英文時儲存偏好，選回繁中時清除偏好。</dd>
+          </dl>
+        </article>
+        <article data-test="test_resolveLanguage_when_preference_is_stored_then_uses_only_supported_languages">
+          <h2>讀取語言偏好</h2>
+          <dl>
+            <dt>Arrange</dt><dd>預設語言為繁體中文。</dd>
+            <dt>Act</dt><dd>分別讀取空值、未知語言和英文。</dd>
+            <dt>Assert</dt><dd>只有已儲存的英文會取代預設語言。</dd>
+          </dl>
+        </article>
+        <article data-test="test_messages_when_keys_are_built_dynamically_then_english_covers_stages_examples_and_modes">
+          <h2>檢查動態組合的翻譯鍵</h2>
+          <dl>
+            <dt>Arrange</dt><dd>載入英文翻譯檔。</dd>
+            <dt>Act</dt><dd>核對轉譜階段、範例曲目及大調、小調使用的翻譯鍵。</dd>
+            <dt>Assert</dt><dd>每個鍵都能在對應分類中找到。</dd>
+          </dl>
+        </article>
+        <article data-test="test_messages_when_translations_change_then_keys_and_parameters_match_english">
+          <h2>核對翻譯內容</h2>
+          <dl>
+            <dt>Arrange</dt><dd>以英文翻譯檔為基準。</dd>
+            <dt>Act</dt><dd>比較翻譯鍵和參數。</dd>
+            <dt>Assert</dt><dd>所有文字都有內容，鍵名和參數一致。</dd>
           </dl>
         </article>
       </section>

@@ -122,7 +122,7 @@ export function rememberNotice(job?: AudioScoreJob): void {
   try {
     if (!job) sessionStorage.removeItem(NOTICE_KEY)
     else sessionStorage.setItem(NOTICE_KEY, JSON.stringify({
-      id: job.id, title: job.title, status: job.status, stage: job.stage, error: job.error,
+      id: job.id, title: job.title, status: job.status, stage: job.stage, errorCode: job.errorCode,
     }))
   } catch { /* The notice can still be shown in memory. */ }
 }

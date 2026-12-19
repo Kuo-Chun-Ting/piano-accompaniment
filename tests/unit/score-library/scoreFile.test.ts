@@ -109,8 +109,8 @@ test('test_importScoreFile_when_audio_cannot_play_then_rejects_backup', async ()
   // Arrange
   const file = await exportScoreFile(fixture())
   // Act & Assert
-  await expect(importScoreFile(file, async () => { throw new Error('decode') })).rejects.toThrow(/audio/i)
-  await expect(importScoreFile(file, async () => 1)).rejects.toThrow(/audio/i)
+  await expect(importScoreFile(file, async () => { throw new Error('decode') })).rejects.toMatchObject({ code: 'invalidAudio' })
+  await expect(importScoreFile(file, async () => 1)).rejects.toMatchObject({ code: 'invalidAudio' })
 })
 
 test('test_scoreFile_when_missing_or_oversized_then_rejects_score', async () => {
@@ -119,9 +119,9 @@ test('test_scoreFile_when_missing_or_oversized_then_rejects_score', async () => 
   const huge = await exportScoreFile(input)
   Object.defineProperty(huge, 'size', { value: MAX_SCORE_FILE_BYTES + 1 })
   // Act & Assert
-  await expect(importScoreFile(huge, stub_decode)).rejects.toThrow(/MB/)
-  await expect(exportScoreFile({ ...input, audio: null })).rejects.toThrow(/audio/i)
-  await expect(exportScoreFile({ ...input, audio: huge })).rejects.toThrow(/MB/)
+  await expect(importScoreFile(huge, stub_decode)).rejects.toMatchObject({ code: 'tooLarge', params: { size: 40 } })
+  await expect(exportScoreFile({ ...input, audio: null })).rejects.toMatchObject({ code: 'invalidAudio' })
+  await expect(exportScoreFile({ ...input, audio: huge })).rejects.toMatchObject({ code: 'tooLarge', params: { size: 40 } })
 })
 
 test('test_importScoreFile_when_exactly_at_limit_then_reads_json', async () => {
@@ -140,7 +140,7 @@ test('test_exportScoreFile_when_legacy_wav_is_large_then_explains_retranscriptio
   Object.defineProperty(audio, 'size', { value: MAX_SCORE_FILE_BYTES + 1 })
   const mock_read = vi.spyOn(audio, 'arrayBuffer')
   // Act & Assert
-  await expect(exportScoreFile({ ...fixture(), audio })).rejects.toThrow(/older.*transcribe/i)
+  await expect(exportScoreFile({ ...fixture(), audio })).rejects.toMatchObject({ code: 'legacyAudio' })
   expect(mock_read).not.toHaveBeenCalled()
 })
 
@@ -148,7 +148,7 @@ test('test_importScoreFile_when_flac_is_truncated_then_rejects_partial_decode', 
   // Arrange
   const file = await exportScoreFile(fixture())
   // Act & Assert
-  await expect(importScoreFile(file, async () => 27)).rejects.toThrow(/audio/i)
+  await expect(importScoreFile(file, async () => 27)).rejects.toMatchObject({ code: 'invalidAudio' })
 })
 
 test.each([1, 2])('test_exportLibraryFile_when_round_tripped_then_preserves_order_and_independent_copies (%i)', async count => {
@@ -179,9 +179,9 @@ test('test_importScoreFile_when_invalid_library_then_rejects_entire_file_and_ide
   const read = (data: unknown) => importScoreFile(new File([JSON.stringify(data)], 'renamed'), stub_decode)
   // Act & Assert
   await expect(read({ schemaVersion: 1, scores: [] })).rejects.toThrow()
-  await expect(read({ schemaVersion: 2, scores: [song] })).rejects.toThrow('Choose a file exported from Scores.')
+  await expect(read({ schemaVersion: 2, scores: [song] })).rejects.toMatchObject({ code: 'invalidScore' })
   await expect(read({ ...song, scores: [song] })).rejects.toThrow()
-  await expect(read({ schemaVersion: 1, scores: [song, { ...song, schemaVersion: 7 }] })).rejects.toThrow(/2.*version/i)
+  await expect(read({ schemaVersion: 1, scores: [song, { ...song, schemaVersion: 7 }] })).rejects.toMatchObject({ code: 'version', entry: 2 })
 })
 
 test('test_exportLibraryFile_when_audio_unavailable_then_identifies_all_affected_titles', async () => {
@@ -191,7 +191,12 @@ test('test_exportLibraryFile_when_audio_unavailable_then_identifies_all_affected
   // Act & Assert
   await expect(exportLibraryFile(entries, async item => ({
     ...fixture(), audio: item.title === '安靜' ? null : wav,
-  }))).rejects.toThrow(/(?=.*楓)(?=.*安靜)(?=.*夜曲)(?=.*transcribe)(?=.*missing)/is)
+  }))).rejects.toMatchObject({
+    groups: [
+      { code: 'legacyAudio', titles: ['楓', '夜曲'] },
+      { code: 'invalidAudio', titles: ['安靜'] },
+    ],
+  })
 })
 
 test('test_exportScoreFile_when_audio_is_stored_then_checks_header_without_decoding', async () => {
@@ -200,5 +205,5 @@ test('test_exportScoreFile_when_audio_is_stored_then_checks_header_without_decod
   const invalid = input.audio.slice(0, 20)
   // Act & Assert
   await expect(exportScoreFile(input)).resolves.toBeInstanceOf(File)
-  await expect(exportScoreFile({ ...input, audio: invalid })).rejects.toThrow(/audio/i)
+  await expect(exportScoreFile({ ...input, audio: invalid })).rejects.toMatchObject({ code: 'invalidAudio' })
 })

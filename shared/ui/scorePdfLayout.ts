@@ -1,3 +1,4 @@
+import { ScoreError } from '../score-library/scoreError'
 export type PdfSystemPlacement = { index: number; y: number }
 
 export function paginateScoreSystems(
@@ -7,7 +8,7 @@ export function paginateScoreSystems(
   let y = headingHeight
   heights.forEach((height, index) => {
     if (!Number.isFinite(height) || height <= 0 || height > availableHeight) {
-      throw new Error('Score system is too tall for an A4 page.')
+      throw new ScoreError('tooTall')
     }
     if (y + height > availableHeight) {
       pages.push([])
@@ -28,7 +29,7 @@ export function splitPdfSystem(
   let previous = top
   for (const next of [...lineTops, bottom]) {
     if (next - start > pageHeight) {
-      if (previous === start || next - previous > pageHeight) throw new Error('Score system is too tall for an A4 page.')
+      if (previous === start || next - previous > pageHeight) throw new ScoreError('tooTall')
       slices.push({ top: start, height: previous - start })
       start = previous
     }

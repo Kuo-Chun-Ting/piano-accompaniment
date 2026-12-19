@@ -1,7 +1,8 @@
 import { forgetJob, readNotice, readTracking, rememberNotice, submitTracked, subscribeTracking, type PendingUpload, type Tracking } from '~/shared/audio-transcription/trackedJob'
 import { uploadWavError, WAV_HEADER_BYTES } from '~/shared/audio-transcription/uploadWav'
-import { AUDIO_BUSY_MESSAGE, AUDIO_SIZE_ERROR, isJobActive, MAX_AUDIO_UPLOAD_BYTES, type AudioScoreJob } from '~/shared/audio-transcription/job'
-import { isMissingJobError, getUploadErrorMessage } from '~/shared/audio-transcription/jobErrors'
+import type { ErrorCode } from '~/shared/ui/language'
+import { isJobActive, MAX_AUDIO_UPLOAD_BYTES, type AudioScoreJob } from '~/shared/audio-transcription/job'
+import { isMissingJobError, getUploadErrorCode } from '~/shared/audio-transcription/jobErrors'
 import { writeScoreIdToUrl } from '~/shared/ui/scoreUrl'
 
 const READY_TIMEOUT_MS = 210_000
@@ -20,8 +21,8 @@ export function useAudioScoreWorkspace(
   const apiUrl = useAudioScoreApiUrl()
   const starting = ref(false)
   const file = shallowRef<File | null>(null)
-  const job = shallowRef<AudioScoreJob | null>(null)
-  const error = ref('')
+  const job = shallowRef<Omit<AudioScoreJob, 'errorCode'> | null>(null)
+  const error = ref<ErrorCode | ''>('')
   const uploading = ref(false)
   const reconnecting = ref(false)
   const cancelling = ref(false)
@@ -36,20 +37,20 @@ export function useAudioScoreWorkspace(
     const current = ++selection
     checking.value = false
     if (!value.name.toLowerCase().endsWith('.wav')) {
-      error.value = 'Choose a WAV file.'
+      error.value = 'wav'
       return
     }
     if (value.size === 0 || value.size > MAX_AUDIO_UPLOAD_BYTES) {
-      error.value = AUDIO_SIZE_ERROR
+      error.value = 'size'
       return
     }
     checking.value = true
     const header = await value.slice(0, WAV_HEADER_BYTES).arrayBuffer().catch(() => null)
     if (disposed || selection !== current) return
     checking.value = false
-    const problem = header ? uploadWavError(new Uint8Array(header), value.size) : 'Could not read this WAV. Choose the file again.'
+    const problem = header ? uploadWavError(new Uint8Array(header), value.size) : 'unreadable'
     if (problem) {
-      error.value = problem
+      error.value = problem === 'INVALID_WAV' ? 'invalid' : problem
       return
     }
     reset()
@@ -120,7 +121,12 @@ export function useAudioScoreWorkspace(
     if (disposed || job.value?.id !== id) return
     cancelling.value = reconnecting.value = false
     if (hasSavedScore(id)) return complete(id)
-    finishFailure({ ...job.value, status: 'failed', error: 'This transcription is no longer available. Please upload the WAV again.' })
+    finishFailure({ ...job.value, status: 'failed', errorCode: 'JOB_MISSING' })
+  }
+
+  function setJob({ errorCode, ...current }: AudioScoreJob): void {
+    job.value = current
+    error.value = errorCode ?? ''
   }
 
   function finishFailure(next: AudioScoreJob): void {
@@ -128,8 +134,7 @@ export function useAudioScoreWorkspace(
     hasSharedTracking = false
     if (followingPeer.value && file.value) return dismissJob()
     followingPeer.value = false
-    job.value = next
-    error.value = next.error ?? ''
+    setJob(next)
     rememberNotice(next)
   }
 
@@ -137,7 +142,7 @@ export function useAudioScoreWorkspace(
     return requestJobUpdate(
       id,
       signal => $fetch<AudioScoreJob>(apiUrl(`/api/audio-scores/${id}`), { signal }),
-      'Connection lost. Please reconnect.',
+      'reconnect',
     )
   }
 
@@ -154,14 +159,14 @@ export function useAudioScoreWorkspace(
     await requestJobUpdate(
       id,
       signal => $fetch<AudioScoreJob>(apiUrl(`/api/audio-scores/${id}/cancel`), { method: 'POST', signal }),
-      'Could not cancel. Please retry.',
+      'cancel',
     )
   }
 
   async function requestJobUpdate(
     id: string,
     send: (signal: AbortSignal) => Promise<AudioScoreJob>,
-    failureMessage: string,
+    failureCode: ErrorCode,
   ): Promise<void> {
     clearTimeout(timer)
     request?.abort()
@@ -174,7 +179,7 @@ export function useAudioScoreWorkspace(
       if (disposed || signal.aborted) return
       cancelling.value = false
       if (isMissingJobError(cause)) return handleMissingJob(id)
-      error.value = failureMessage
+      error.value = failureCode
       reconnecting.value = true
     }
   }
@@ -184,14 +189,15 @@ export function useAudioScoreWorkspace(
     reconnecting.value = false
     if (!active) cancelling.value = false
     if (next.status === 'failed' || next.status === 'cancelled') return finishFailure(next)
-    job.value = next
-    error.value = next.error ?? ''
+    setJob(next)
     if (active) timer = setTimeout(() => void poll(next.id), 1000)
   }
 
   async function start(): Promise<void> {
     if (!file.value || checking.value || busy.value || reconnecting.value) return
     const wav = file.value
+    rememberNotice()
+    job.value = null
     error.value = ''
     starting.value = true
     const controller = new AbortController()
@@ -218,12 +224,12 @@ export function useAudioScoreWorkspace(
       })
       if (controller.signal.aborted || response?.ready !== true) throw new Error('Service unavailable')
       if (response.busy === true) {
-        error.value = AUDIO_BUSY_MESSAGE
+        error.value = 'busy'
         return false
       }
       return true
     } catch {
-      if (request === controller && !disposed) error.value = "Couldn't connect to the transcription service. Please try again."
+      if (request === controller && !disposed) error.value = 'service'
       return false
     } finally {
       clearTimeout(timeout)
@@ -239,14 +245,13 @@ export function useAudioScoreWorkspace(
         headers: { 'Content-Type': 'audio/wav', 'X-Audio-Filename': encodeURIComponent(wav.name) },
       })
       if (!next?.id) throw new Error('Missing transcription ID')
-      rememberNotice()
       hasSharedTracking = accept(next.id)
       followingPeer.value = false
       if (disposed) return
-      job.value = next
+      setJob(next)
       void poll(next.id)
     } catch (cause) {
-      if (!disposed) error.value = getUploadErrorMessage(cause)
+      if (!disposed) error.value = getUploadErrorCode(cause)
     } finally { uploading.value = false }
   }
 
@@ -282,8 +287,7 @@ export function useAudioScoreWorkspace(
   function restoreNotice(): boolean {
     const notice = readNotice()
     if (!notice) return false
-    job.value = notice
-    error.value = notice.error ?? ''
+    setJob(notice)
     return true
   }
 

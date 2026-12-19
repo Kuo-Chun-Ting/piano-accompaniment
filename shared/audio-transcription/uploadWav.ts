@@ -12,12 +12,12 @@ function tag(bytes: Uint8Array, offset: number): string {
   return String.fromCharCode(...bytes.subarray(offset, offset + 4))
 }
 
-export function uploadWavError(header: Uint8Array, fileSize: number): string | undefined {
+export function uploadWavError(header: Uint8Array, fileSize: number): 'INVALID_WAV' | 'WAV_TOO_LONG' | undefined {
   if (!['RIFF', 'RF64'].includes(tag(header, 0)) || tag(header, 8) !== 'WAVE') {
-    return 'This file is not a valid WAV.'
+    return 'INVALID_WAV'
   }
   const duration = wavDuration(header, fileSize)
-  if (duration !== undefined && duration > MAX_AUDIO_SECONDS) return AUDIO_DURATION_ERROR
+  if (duration !== undefined && duration > MAX_AUDIO_SECONDS) return 'WAV_TOO_LONG'
 }
 
 /** Only trust complete PCM/float chunk descriptions for early rejection.

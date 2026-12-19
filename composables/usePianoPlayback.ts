@@ -1,5 +1,6 @@
 import { toValue, type MaybeRefOrGetter } from 'vue'
 import type { ScoreVersion } from '~/shared/arrangement/types'
+import type { ErrorCode } from '~/shared/ui/language'
 import {
   buildPlaybackPosition,
   buildPlaybackSchedule,
@@ -38,7 +39,7 @@ export function usePianoPlayback(
 ) {
   const status = ref<PlaybackStatus>('idle')
   const mode = ref<PlaybackMode>('score')
-  const errorMessage = ref<string | null>(null)
+  const error = ref<ErrorCode | ''>('')
   const position = ref<PlaybackPosition>({ ...EMPTY_POSITION })
   const activeSources = new Set<AudioBufferSourceNode>()
   let context: AudioContext | null = null
@@ -60,11 +61,11 @@ export function usePianoPlayback(
       const audioContext = await getAudioContext()
       await loadSample(audioContext, sampleKey(pitch))
       if (request !== previewRequest) return
-      errorMessage.value = null
+      error.value = ''
       stopActiveSources()
       schedulePitch(audioContext, sampleBuffers, pitch, audioContext.currentTime, 0.7, undefined)
     } catch {
-      if (request === previewRequest) errorMessage.value = 'Could not play the note.'
+      if (request === previewRequest) error.value = 'note'
     }
   }
 
@@ -168,7 +169,7 @@ export function usePianoPlayback(
     const currentRequestId = ++requestId
     clearScheduledPlayback()
     status.value = 'loading'
-    errorMessage.value = null
+    error.value = ''
 
     try {
       if (mode.value === 'reference') {
@@ -329,7 +330,7 @@ export function usePianoPlayback(
     }
 
     stopPlayback()
-    errorMessage.value = 'Could not load piano samples. Try again.'
+    error.value = 'samples'
   }
 
   function clearScheduledPlayback(): void {
@@ -436,7 +437,7 @@ export function usePianoPlayback(
 
   return {
     status,
-    errorMessage,
+    error,
     mode,
     position,
     previewPitch,

@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import type { ScoreEditor } from '~/composables/useScoreEditor'
 import type { ScorePedalInterval } from '~/shared/arrangement/types'
 import { nearestBeat, type BarLayout } from '~/shared/score-editing/layout'
 import { getScoreCueX } from '~/shared/ui/scoreLayout'
 import { changePedal } from '~/shared/score-editing/markings'
+
+const { t } = useI18n()
 
 const props = defineProps<{ editor: ScoreEditor; bars: BarLayout[]; length: number }>()
 const lane = ref<HTMLElement>()
@@ -62,15 +65,15 @@ function finish(): void {
 
 <template>
   <div ref="lane" class="pedal-lane" @pointermove="move" @pointerup="finish" @pointercancel="drag = undefined">
-    <button class="add" aria-label="Add pedal" @click="add">Ped.</button>
+    <button class="add" :aria-label="t('editor.addPedal')" @click="add">Ped.</button>
     <div v-for="{ index, left, right, interval, marker } in segments" :key="index"
       class="segment" :style="{ left: left + 'px', width: right - left + 'px' }"
       :class="{ chosen: editor.selection?.kind === 'pedal' && editor.selection.index === index }">
       <i v-if="marker !== null" class="suggested" :style="{ left: marker + 'px' }" />
-      <button class="bar" :aria-description="marker !== null ? 'Review suggestion' : undefined" :aria-label="`Pedal ${index + 1}`" @click="editor.select({ kind: 'pedal', index })" />
-      <button v-if="interval.startBeatOffset >= from" class="handle start" aria-label="Pedal start"
+      <button class="bar" :aria-description="marker !== null ? t('editor.reviewOne') : undefined" :aria-label="t('editor.pedalNumber', { number: index + 1 })" @click="editor.select({ kind: 'pedal', index })" />
+      <button v-if="interval.startBeatOffset >= from" class="handle start" :aria-label="t('editor.pedalStart')"
         @pointerdown="begin($event, index, 'startBeatOffset')" />
-      <button v-if="interval.endBeatOffset <= until" class="handle end" aria-label="Pedal end"
+      <button v-if="interval.endBeatOffset <= until" class="handle end" :aria-label="t('editor.pedalEnd')"
         @pointerdown="begin($event, index, 'endBeatOffset')" />
     </div>
   </div>

@@ -53,7 +53,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockUsePianoPlayback.mockReturnValue({
     status: ref('idle'),
-    errorMessage: ref(null),
+    error: ref(''),
     mode: ref('score'),
     position: ref({
       elapsedSeconds: 0,
@@ -229,10 +229,13 @@ test('test_ArrangementGrid_when_lyrics_save_fails_then_keeps_draft_for_retry_and
   await wrapper.get('[aria-label="Save"]').trigger('click')
   await nextTick()
   expect(wrapper.get('[role=alert]').text()).toContain('Could not save')
+  wrapper.vm.$i18n.locale = 'zh-TW'
+  await nextTick()
+  expect(wrapper.get('[role=alert]').text()).toContain('無法儲存')
   expect(sheet.props('draftLyrics')).toEqual(edited)
-  await wrapper.get('[aria-label="Save"]').trigger('click')
+  await wrapper.get('[aria-label="儲存"]').trigger('click')
   expect(saveScore).toHaveBeenNthCalledWith(2, { lyrics: edited })
-  await wrapper.get('[aria-label="Export score as PDF"]').trigger('click')
+  await wrapper.get('[aria-label="匯出 PDF 樂譜"]').trigger('click')
   await vi.waitFor(() => expect(exportPdf).toHaveBeenCalled())
   expect(exportPdf.mock.calls[0][0].version.measures[0].lyrics).toEqual(edited[0])
   wrapper.unmount()

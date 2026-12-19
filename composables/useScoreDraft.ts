@@ -1,6 +1,8 @@
 import type { ScoreLyricCue } from '~/shared/arrangement/types'
+import type { ErrorCode } from '~/shared/ui/language'
 import { areLyricsEqual, normalizeLyrics } from '~/shared/arrangement/lyrics'
-import { ScoreStorageError, mergeEdits, type ScoreEdits } from '~/shared/score-library/scoreDocument'
+import { asScoreError } from '~/shared/score-library/scoreError'
+import { mergeEdits, type ScoreEdits } from '~/shared/score-library/scoreDocument'
 
 type Lyrics = ScoreLyricCue[][]
 type Draft = ScoreEdits & { lyrics: Lyrics }
@@ -9,7 +11,7 @@ export type SaveScore = (edits: ScoreEdits) => Promise<void>
 export function useScoreDraft() {
   const editing = ref(false)
   const saving = ref(false)
-  const error = ref('')
+  const error = ref<ErrorCode | ''>('')
   const saved = shallowRef<Draft | null>(null)
   const draft = shallowRef<Draft>({ lyrics: [] })
   const history = shallowRef<Draft[]>([])
@@ -66,7 +68,7 @@ export function useScoreDraft() {
       saved.value = draft.value
       close()
     } catch (cause) {
-      error.value = cause instanceof ScoreStorageError ? cause.message : 'Could not save score. Try again.'
+      error.value = asScoreError(cause, 'save').code
     } finally {
       saving.value = false
     }

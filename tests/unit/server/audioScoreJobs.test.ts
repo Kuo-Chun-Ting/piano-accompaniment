@@ -114,7 +114,8 @@ test('test_submit_when_worker_fails_then_exposes_safe_error_and_allows_retry', a
   const job = await jobs.submit('x.wav', [wav])
   await vi.waitFor(() => expect(jobs.get(job.id).status).toBe('failed'))
   // Assert
-  expect(jobs.get(job.id).error).not.toContain('/private')
+  expect(jobs.get(job.id)).not.toHaveProperty('error')
+  expect(jobs.get(job.id).errorCode).toBe('TRANSCRIPTION_FAILED')
   expect(mock_error).toHaveBeenCalledWith('[audio-score]', job.id.slice(0, 8), 'starting', 'Error')
   await expect(jobs.audioPath(job.id)).rejects.toMatchObject({ statusCode: 409 })
   const retry = await jobs.submit('x.wav', [wav])
@@ -258,7 +259,8 @@ test('test_submit_when_processing_times_out_then_aborts_worker_and_reports_failu
     await vi.advanceTimersByTimeAsync(30 * 60 * 1000)
     // Assert
     expect(jobs.get(job.id).status).toBe('failed')
-    expect(jobs.get(job.id).error).toContain('30 minutes')
+    expect(jobs.get(job.id)).not.toHaveProperty('error')
+    expect(jobs.get(job.id).errorCode).toBe('TRANSCRIPTION_TIMEOUT')
   } finally { vi.useRealTimers() }
 })
 
@@ -303,7 +305,8 @@ test('test_submit_when_normalized_wav_too_long_then_explains_limit_and_releases_
   const job = await jobs.submit('long.wav', [wav])
   // Assert
   await vi.waitFor(() => expect(jobs.get(job.id).status).toBe('failed'))
-  expect(jobs.get(job.id).error).toContain('60 seconds')
+  expect(jobs.get(job.id)).not.toHaveProperty('error')
+  expect(jobs.get(job.id).errorCode).toBe('WAV_TOO_LONG')
   expect(jobs.busy).toBe(false)
 })
 

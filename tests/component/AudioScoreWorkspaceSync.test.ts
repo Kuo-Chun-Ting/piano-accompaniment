@@ -80,7 +80,7 @@ test('test_AudioScoreWorkspace_when_peer_switches_jobs_then_ignores_late_status_
   await notifyTracking()
   window.dispatchEvent(new Event('pageshow'))
   await flushPromises()
-  pending.resolve({ id: 'old', status: 'failed', error: 'Old failure' })
+  pending.resolve({ id: 'old', status: 'failed', errorCode: 'TRANSCRIPTION_FAILED' })
   await flushPromises()
   // Assert
   expect(wrapper.get('.transcription-tile').text()).toContain('New')
@@ -131,11 +131,11 @@ test('test_AudioScoreWorkspace_when_peer_detects_failure_first_then_submitter_ca
   await wrapper.get('[data-test=start-transcription]').trigger('click')
   await flushPromises()
   // Act
-  mock_fetch.mockResolvedValue({ ...job, status: 'failed', error: 'Transcription failed.' })
+  mock_fetch.mockResolvedValue({ ...job, status: 'failed', errorCode: 'TRANSCRIPTION_FAILED' })
   localStorage.removeItem('audio-score-job')
   await notifyTracking()
   // Assert
-  expect(wrapper.get('[role=alert]').text()).toBe('Transcription failed.')
+  expect(wrapper.get('[role=alert]').text()).toBe('Transcription failed. Please try again.')
   expect(wrapper.get('.file-info').text()).toContain('mine.wav')
   expect(wrapper.get('[data-test=start-transcription]').text()).toBe('Retry')
   wrapper.unmount()
@@ -169,7 +169,7 @@ test('test_AudioScoreWorkspace_when_final_lookup_overlaps_next_upload_then_ignor
   // Act
   localStorage.setItem('audio-score-job', JSON.stringify({ attempt: 'new', fileName: 'new.wav', stage: 'uploading' }))
   await notifyTracking()
-  lookup.resolve({ ...job, status: 'failed', error: 'Old failure' })
+  lookup.resolve({ ...job, status: 'failed', errorCode: 'TRANSCRIPTION_FAILED' })
   await flushPromises()
   // Assert
   expect(wrapper.find('[role=alert]').exists()).toBe(false)

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { asScoreError, type ScoreError } from '~/shared/score-library/scoreError'
+import { scoreErrorText } from '~/shared/ui/scoreErrorText'
+import { useI18n } from 'vue-i18n'
 import { analyzeScore, transposeVersion } from '~/shared/arrangement/transpose'
 import ScoreExportMenu from './ScoreExportMenu.vue'
 import ScoreKeyControl from './ScoreKeyControl.vue'
@@ -10,6 +13,8 @@ import type { SaveScore } from '~/composables/useScoreDraft'
 import { applyNotation, type ScoreEdits } from '~/shared/score-library/scoreDocument'
 import { getMeasureSeekSeconds } from '~/shared/audio/playbackSchedule'
 import { normalizePlaybackBpm } from '~/shared/audio/playbackTempo'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   data: ScoreData
@@ -27,7 +32,7 @@ const scoreStage = ref<HTMLElement | null>(null)
 const playbackSourceMenu = ref<HTMLDetailsElement | null>(null)
 const {
   status: playbackStatus,
-  errorMessage: playbackErrorMessage,
+  error: playbackError,
   mode: playbackMode,
   position: playbackPosition,
   previewPitch,
@@ -39,7 +44,7 @@ const {
 } = usePianoPlayback(() => props.data.referenceAudio)
 const practiceBpm = ref<number | null>(null)
 const exporting = ref(false)
-const exportError = ref('')
+const exportError = shallowRef<ScoreError>()
 const { editing, saving, saved, draft, error: editError, canUndo, canRedo, dirty, begin, change, step, close, finish } = useScoreDraft()
 const focusedMeasure = ref(0)
 const replayingBar = ref<number | null>(null)
@@ -82,7 +87,7 @@ const showPlaybackPosition = computed(() =>
   playbackStatus.value !== 'idle' || playbackPosition.value.elapsedSeconds > 0,
 )
 const playbackSourceLabel = computed(() =>
-  playbackMode.value === 'reference' ? 'Original Piano' : 'Score',
+  playbackMode.value === 'reference' ? t('playback.piano') : t('common.score'),
 )
 
 async function replayMeasure() {
@@ -258,7 +263,7 @@ async function handlePlaybackMode(mode: 'score' | 'reference'): Promise<void> {
 
 async function download(format: 'score' | 'pdf'): Promise<void> {
   if (exporting.value || saving.value) return
-  exportError.value = ''
+  exportError.value = undefined
   if (editing.value && scoreSheet.value?.canSave?.() === false) return
   flushLyricField()
   exporting.value = true
@@ -269,8 +274,7 @@ async function download(format: 'score' | 'pdf'): Promise<void> {
       await downloadPdf(currentVersion.value)
     }
   } catch (cause) {
-    exportError.value = format === 'pdf' ? 'PDF export failed. Please try again.'
-      : cause instanceof Error ? cause.message : 'Could not export the score.'
+    exportError.value = asScoreError(cause, format === 'pdf' ? 'pdf' : 'export')
   } finally {
     exporting.value = false
   }
@@ -296,33 +300,33 @@ async function downloadPdf(version: ScoreVersion): Promise<void> {
     @pointermove="reading && showExit()"
   >
     <header v-if="!reading" class="score-toolbar">
-      <slot name="navigation" :disabled="editing"><strong>Score</strong></slot>
+      <slot name="navigation" :disabled="editing"><strong>{{ t('common.score') }}</strong></slot>
       <ScoreExportMenu v-if="exportScore" :disabled="saving" :busy="exporting" @select="download" />
     </header>
 
-    <p v-if="exportError" role="alert" class="playback-error">{{ exportError }}</p>
-    <p v-if="editError" role="alert" class="playback-error">{{ editError }}</p>
+    <p v-if="exportError" role="alert" class="playback-error">{{ scoreErrorText(exportError, t) }}</p>
+    <p v-if="editError" role="alert" class="playback-error">{{ t('errors.' + editError) }}</p>
 
     <dialog v-if="editing" ref="discardDialog" class="discard-dialog glass"
       aria-labelledby="discard-title" aria-describedby="discard-description" @keydown.stop>
-      <h2 id="discard-title">Discard changes?</h2>
-      <p id="discard-description">Your unsaved changes will be lost.</p>
+      <h2 id="discard-title">{{ t('editor.discardConfirm') }}</h2>
+      <p id="discard-description">{{ t('editor.discardHint') }}</p>
       <div>
-        <button type="button" autofocus @click="discardDialog?.close()">Keep Editing</button>
-        <button type="button" class="discard" @click="discardChanges">Discard</button>
+        <button type="button" autofocus @click="discardDialog?.close()">{{ t('editor.keepEditing') }}</button>
+        <button type="button" class="discard" @click="discardChanges">{{ t('editor.discard') }}</button>
       </div>
     </dialog>
 
     <div ref="scoreStage" class="score-stage" data-workspace-scroll @click="reading && showExit()">
       <StudioSurface v-if="!reading" as="header" class="score-controls" :class="{ 'editing-controls': editing }" data-score-controls>
-        <strong v-if="editing" class="edit-mode" :class="{ reviewing: suggestions.length }">Edit</strong>
-        <div v-if="suggestions.length" class="review-nav" role="group" aria-label="Review suggestions">
-          <button class="tool-button icon" type="button" aria-label="Previous suggestion" title="Previous suggestion"
+        <strong v-if="editing" class="edit-mode" :class="{ reviewing: suggestions.length }">{{ t('editor.edit') }}</strong>
+        <div v-if="suggestions.length" class="review-nav" role="group" :aria-label="t('editor.review')">
+          <button class="tool-button icon" type="button" :aria-label="t('editor.previous')" :title="t('editor.previous')"
             :disabled="saving" @click="navigateSuggestion(-1)">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
           </button>
           <span aria-live="polite">{{ selectedIndex >= 0 ? (selectedIndex + 1) + ' / ' : '' }}{{ suggestions.length }}</span>
-          <button class="tool-button icon" type="button" aria-label="Next suggestion" title="Next suggestion"
+          <button class="tool-button icon" type="button" :aria-label="t('editor.next')" :title="t('editor.next')"
             :disabled="saving" @click="navigateSuggestion(1)">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
           </button>
@@ -340,38 +344,38 @@ async function downloadPdf(version: ScoreVersion): Promise<void> {
             v-if="data.referenceAudio"
             ref="playbackSourceMenu"
             class="playback-source-menu"
-            aria-label="Playback source menu"
+            :aria-label="t('playback.sourceMenu')"
           >
-            <summary aria-label="Playback source">{{ playbackSourceLabel }}</summary>
+            <summary :aria-label="t('playback.source')">{{ playbackSourceLabel }}</summary>
             <div class="playback-source-options glass" role="menu">
               <button
                 type="button"
                 role="menuitemradio"
-                aria-label="Score"
+                :aria-label="t('common.score')"
                 :aria-checked="playbackMode === 'score'"
                 @click="handlePlaybackMode('score')"
               >
                 <span aria-hidden="true">{{ playbackMode === 'score' ? '✓' : '' }}</span>
-                Score
+                {{ t('common.score') }}
               </button>
               <button
                 type="button"
                 role="menuitemradio"
-                aria-label="Original Piano"
+                :aria-label="t('playback.piano')"
                 :aria-checked="playbackMode === 'reference'"
                 @click="handlePlaybackMode('reference')"
               >
                 <span aria-hidden="true">{{ playbackMode === 'reference' ? '✓' : '' }}</span>
-                Original Piano
+                {{ t('playback.piano') }}
               </button>
             </div>
           </details>
-          <span v-else class="playback-source-label" aria-label="Playback source">Score</span>
+          <span v-else class="playback-source-label" :aria-label="t('playback.source')">{{ t('common.score') }}</span>
         </div>
 
         <button v-if="editing" class="tool-button replay-bar" type="button"
-          :disabled="playbackStatus === 'loading'" :aria-label="`Replay bar ${focusedMeasure + 1}`" @click="replayMeasure">
-          {{ replayingBar !== null && playbackStatus === 'playing' ? '■' : '▶' }} Bar {{ focusedMeasure + 1 }}
+          :disabled="playbackStatus === 'loading'" :aria-label="t('playback.replay', { bar: focusedMeasure + 1 })" @click="replayMeasure">
+          {{ replayingBar !== null && playbackStatus === 'playing' ? '■' : '▶' }} {{ t('playback.bar', { bar: focusedMeasure + 1 }) }}
         </button>
         <ScoreKeyControl :source="tonality" :model-value="offset"
           :disabled="playbackStatus === 'loading'" @update:model-value="changeKey" />
@@ -385,26 +389,26 @@ async function downloadPdf(version: ScoreVersion): Promise<void> {
 
         <div class="score-actions">
           <template v-if="editing">
-            <button class="tool-button history" type="button" aria-label="Undo" title="Undo" :disabled="!canUndo || saving" @click="stepHistory(-1)">↶</button>
-            <button class="tool-button history" type="button" aria-label="Redo" title="Redo" :disabled="!canRedo || saving" @click="stepHistory(1)">↷</button>
-            <button class="tool-button" type="button" :disabled="saving" @click="cancelEdit">Cancel</button>
-            <button class="tool-button save-lyrics" type="button" aria-label="Save" :disabled="saving" @click="saveEdit">{{ saving ? 'Saving…' : 'Save' }}</button>
+            <button class="tool-button history" type="button" :aria-label="t('editor.undo')" :title="t('editor.undo')" :disabled="!canUndo || saving" @click="stepHistory(-1)">↶</button>
+            <button class="tool-button history" type="button" :aria-label="t('editor.redo')" :title="t('editor.redo')" :disabled="!canRedo || saving" @click="stepHistory(1)">↷</button>
+            <button class="tool-button" type="button" :disabled="saving" @click="cancelEdit">{{ t('common.cancel') }}</button>
+            <button class="tool-button save-lyrics" type="button" :aria-label="t('common.save')" :disabled="saving" @click="saveEdit">{{ saving ? t('common.saving') : t('common.save') }}</button>
           </template>
           <template v-else>
-            <button v-if="props.saveScore" class="tool-button icon" type="button" aria-label="Edit score" title="Edit score" @click="beginEdit">
+            <button v-if="props.saveScore" class="tool-button icon" type="button" :aria-label="t('score.edit')" :title="t('score.edit')" @click="beginEdit">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12z" /></svg>
             </button>
-            <button class="tool-button icon" type="button" aria-label="Reading mode" title="Reading mode (F)" :disabled="playbackStatus === 'loading'" @click="enterReading">
+            <button class="tool-button icon" type="button" :aria-label="t('score.read')" :title="t('score.readShortcut')" :disabled="playbackStatus === 'loading'" @click="enterReading">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C9.5 5 6.5 4.6 3.5 5.5v13c3-.9 6-.5 8.5 1 2.5-1.5 5.5-1.9 8.5-1v-13c-3-.9-6-.5-8.5 1zm0 0v13" /></svg>
             </button>
-            <button v-if="!exportScore" class="tool-button icon export" type="button" aria-label="Export score as PDF" title="Export score as PDF" :disabled="exporting" :aria-busy="exporting" @click="download('pdf')">
+            <button v-if="!exportScore" class="tool-button icon export" type="button" :aria-label="t('score.pdf')" :title="t('score.pdf')" :disabled="exporting" :aria-busy="exporting" @click="download('pdf')">
               <span v-if="exporting" class="pdf-spinner" aria-hidden="true"></span>
               <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4" /></svg>
             </button>
           </template>
         </div>
       </StudioSurface>
-      <p v-if="playbackErrorMessage" class="playback-error">{{ playbackErrorMessage }}</p>
+      <p v-if="playbackError" class="playback-error">{{ t('errors.' + playbackError) }}</p>
       <ClientOnly>
         <PianoScore
           ref="scoreSheet"
@@ -429,7 +433,7 @@ async function downloadPdf(version: ScoreVersion): Promise<void> {
           @seek-measure="handleSeekMeasure"
         />
         <template #fallback>
-          <p class="loading">Loading score...</p>
+          <p class="loading">{{ t('score.loading') }}</p>
         </template>
       </ClientOnly>
       <div v-if="reading" ref="readingNeighbors" aria-hidden="true" inert>
@@ -437,7 +441,7 @@ async function downloadPdf(version: ScoreVersion): Promise<void> {
       </div>
       <div v-if="reading" class="reading-chrome" :class="{ idle: exitIdle }">
         <span v-if="pageCount" class="reading-page">{{ pageIndex + 1 }} / {{ pageCount }}</span>
-        <button class="reading-exit glass" type="button" aria-label="Exit reading mode" title="Exit reading mode (Esc)" @click.stop="leaveReading">
+        <button class="reading-exit glass" type="button" :aria-label="t('score.exit')" :title="t('score.exitShortcut')" @click.stop="leaveReading">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg>
         </button>
       </div>

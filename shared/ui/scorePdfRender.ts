@@ -1,3 +1,4 @@
+import { ScoreError } from '../score-library/scoreError'
 import { createApp, h } from 'vue'
 import bravura from '@vexflow-fonts/bravura/bravura.woff2?inline'
 import academico from '@vexflow-fonts/academico/academico.woff2?inline'
@@ -34,7 +35,7 @@ async function renderSystem(system: ScoreSystem, version: ScoreVersion, pageHeig
     const svg = host.querySelector('svg')!
     const bounds = svg.getBBox()
     if (bounds.x < 0 || bounds.x + bounds.width > PDF_RENDER_WIDTH + 1) {
-      throw new Error('Score is too wide to export without clipping.')
+      throw new ScoreError('tooWide')
     }
     const ink = getSvgInkBounds(svg) ?? { top: bounds.y, bottom: bounds.y + bounds.height }
     const top = ink.top - 12
@@ -89,7 +90,7 @@ function waitForLayout(host: HTMLElement): Promise<void> {
     const observer = new MutationObserver(finish)
     const timer = setTimeout(() => {
       observer.disconnect()
-      reject(new Error('Score layout timed out. Please try again.'))
+      reject(new ScoreError('layout'))
     }, 15000)
     observer.observe(host, { attributes: true, subtree: true })
     finish()

@@ -1,13 +1,17 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import ScoreExamples from './ScoreExamples.vue'
 import ProductIcon from './ProductIcon.vue'
 import StudioSurface from './StudioSurface.vue'
-import { AUDIO_SCORE_PHASES, audioScorePhase, audioScoreStageLabel } from '~/shared/audio-transcription/job'
+import { MAX_AUDIO_SECONDS, MAX_AUDIO_UPLOAD_BYTES, AUDIO_SCORE_PHASES, audioScorePhase, audioScoreStageKey } from '~/shared/audio-transcription/job'
 import { isMissingJobError } from '~/shared/audio-transcription/jobErrors'
-import { ScoreStorageError } from '~/shared/score-library/scoreDocument'
+import { scoreErrorText } from '~/shared/ui/scoreErrorText'
+import { ScoreError } from '~/shared/score-library/scoreError'
 import { isExampleId, type ExamplePreview } from '~/shared/score-library/scoreExamples'
 import { formatElapsedTime } from '~/shared/ui/elapsedTime'
 import { readScoreIdFromUrl, writeScoreIdToUrl } from '~/shared/ui/scoreUrl'
+
+const { t } = useI18n()
 const emit = defineEmits<{ busy: [value: boolean]; result: [value: boolean] }>()
 const library = useScoreLibrary()
 const {
@@ -52,10 +56,11 @@ watch(starting, (waiting, _, onCleanup) => {
   }, 1000)
   onCleanup(() => clearInterval(timer))
 })
+const limits = { seconds: MAX_AUDIO_SECONDS, size: MAX_AUDIO_UPLOAD_BYTES / 1_000_000 }
 const statusText = computed(() => {
-  if (starting.value || peerUpload.value?.stage === 'starting') return 'Starting transcription service…'
-  if (saving.value) return 'Saving…'
-  return cancelling.value ? 'Cancelling…' : reconnecting.value ? 'Connection lost' : audioScoreStageLabel(stage.value)
+  if (starting.value || peerUpload.value?.stage === 'starting') return t('transcription.starting')
+  if (saving.value) return t('common.saving')
+  return cancelling.value ? t('transcription.cancelling') : reconnecting.value ? t('transcription.lost') : t('transcription.' + audioScoreStageKey(stage.value))
 })
 /** A job that needs attention stays on the shelf while its dialog is minimized. */
 const transcription = computed(() => {
@@ -64,7 +69,7 @@ const transcription = computed(() => {
   if (!locked.value && job.value?.status !== 'failed' && !unsaved && !uploadFailed) return undefined
   const localTitle = followingPeer.value ? '' : file.value?.name
   const title = peerUpload.value?.fileName || job.value?.title || localTitle || ''
-  return { title, label: locked.value ? statusText.value : 'Failed' }
+  return { title, label: locked.value ? statusText.value : t('transcription.failed') }
 })
 /** The shelf shows whenever it has something on it: stored scores or a minimized job. */
 const showShelf = computed(() => scores.value.length > 0 || Boolean(transcription.value && !uploadOpen.value))
@@ -95,7 +100,7 @@ async function saveFinished(): Promise<void> {
   } catch (cause) {
     if (job.value?.id !== finished.id) return
     if (isMissingJobError(cause)) return handleMissingJob(finished.id)
-    error.value = cause instanceof ScoreStorageError ? cause.message : 'Could not save the score in this browser.'
+    error.value = cause instanceof ScoreError ? cause.code : 'saveBrowser'
   } finally {
     if (savingId.value === finished.id) savingId.value = undefined
   }
@@ -122,7 +127,7 @@ function closeScore(): void {
 
 function selectExample(preview: ExamplePreview): void {
   error.value = ''
-  transferError.value = ''
+  transferError.value = undefined
   example.value = preview
 }
 
@@ -142,7 +147,7 @@ async function transcribe(): Promise<void> {
     uploadOpen.value = false
     example.value = undefined
   } catch (cause) {
-    error.value = cause instanceof ScoreStorageError ? cause.message : 'Could not open this example. Try again.'
+    error.value = cause instanceof ScoreError ? cause.code : 'open'
   } finally {
     openingExample.value = false
   }
@@ -150,7 +155,7 @@ async function transcribe(): Promise<void> {
 
 async function openUpload(value?: File): Promise<void> {
   if (progress.value || openingExample.value) return
-  transferError.value = ''
+  transferError.value = undefined
   if (!value && !locked.value && error.value) removeFile()
   uploadOpen.value = true
   if (!fileLocked.value && value) {
@@ -212,7 +217,7 @@ function onDragLeave(event: DragEvent): void {
 </script>
 
 <template>
-  <section class="audio-workspace" :class="{ 'has-result': opened }" aria-label="Audio transcription">
+  <section class="audio-workspace" :class="{ 'has-result': opened }" :aria-label="t('transcription.workspace')">
     <template v-if="opened">
       <ArrangementGrid
         :key="opened.document.id" class="audio-score-panel" :data="opened.data"
@@ -222,36 +227,36 @@ function onDragLeave(event: DragEvent): void {
         @draft-change="library.saveDraft" @transpose="library.saveTransposeOffset"
       >
         <template #navigation="{ disabled }">
-          <button class="back glass" :disabled="disabled" @click="closeScore"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>Scores</button>
+          <button class="back glass" :disabled="disabled" @click="closeScore"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>{{ t('common.scores') }}</button>
         </template>
       </ArrangementGrid>
       <footer class="audio-credit">
         <template v-if="isExampleId(opened.document.id)">
-          <a href="/examples/credits.html" target="_blank" rel="noreferrer">Recording credits</a> ·
+          <a href="/examples/credits.html" target="_blank" rel="noreferrer">{{ t('examples.credits') }}</a> ·
         </template>
         <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">Salamander Grand Piano · Alexander Holm · CC BY 3.0</a>
       </footer>
     </template>
     <template v-else>
       <ScoreShelf v-if="showShelf || (!transcription && !filename)" :scores="scores" :persistent="persistent" :transcription="transcription"
-        :locked="locked || Boolean(finishedJob)" :progress="progress" :confirmation="confirmation" :transfer-error="transferError"
+        :locked="locked || Boolean(finishedJob)" :progress="progress" :confirmation="confirmation" :transfer-error="transferError && scoreErrorText(transferError, t)"
         @import-file="importFile" @export-library="prepareExport" @export-card="exportCard"
-        @clear-error="transferError = ''" @cancel-transfer="confirmation = undefined" @confirm-transfer="confirmTransfer"
-        @open="transferError = ''; library.open($event)" @remove="library.remove" @rename="library.rename"
+        @clear-error="transferError = undefined" @cancel-transfer="confirmation = undefined" @confirm-transfer="confirmTransfer"
+        @open="transferError = undefined; library.open($event)" @remove="library.remove" @rename="library.rename"
         @new-score="openUpload()" @choose-file="openUpload" @show-transcription="uploadOpen = true" />
       <component :is="showShelf ? 'dialog' : 'div'" ref="uploadHost" :class="{ 'upload-dialog': showShelf, 'choosing-file': showExamples && !example }"
-        :aria-label="showShelf ? 'New score' : undefined" @cancel="onUploadCancel" @click="onUploadBackdrop">
+        :aria-label="showShelf ? t('transcription.new') : undefined" @cancel="onUploadCancel" @click="onUploadBackdrop">
         <StudioSurface v-if="!showShelf || uploadOpen" class="audio-import import-panel" :class="{ 'drag-active': dragging }">
           <div class="drop-zone" :class="{ dragging, selected: filename, disabled: fileLocked }"
             @dragover.prevent="dragging = !fileLocked" @dragleave="onDragLeave" @drop.prevent="onDrop">
             <div class="file-row">
-              <label class="file-picker" :class="{ 'file-info': filename }" :title="filename ? 'Choose another WAV file' : undefined">
+              <label class="file-picker" :class="{ 'file-info': filename }" :title="filename ? t('transcription.another') : undefined">
                 <ProductIcon class="note-icon" />
                 <span v-if="filename" class="filename" :title="filename" :aria-label="filename"><span class="filename-start">{{ filenameParts.start }}</span><span class="filename-tail">{{ filenameParts.tail }}</span></span>
-                <span v-else class="picker-caption"><span>Choose a WAV file</span><span id="audio-file-limit" class="file-limit">Max 60 seconds · 25 MB</span></span>
-                <input ref="fileInput" aria-label="Audio file" :aria-describedby="!filename ? 'audio-file-limit' : undefined" type="file" accept=".wav,audio/wav" :disabled="fileLocked" @change="onFile">
+                <span v-else class="picker-caption"><span>{{ t('transcription.choose') }}</span><span id="audio-file-limit" class="file-limit">{{ t('transcription.limits', limits) }}</span></span>
+                <input ref="fileInput" :aria-label="t('transcription.file')" :aria-describedby="!filename ? 'audio-file-limit' : undefined" type="file" accept=".wav,audio/wav" :disabled="fileLocked" @change="onFile">
               </label>
-              <button v-if="filename && !fileLocked" class="remove-file" aria-label="Remove file" title="Remove file" @click="removeFile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg></button>
+              <button v-if="filename && !fileLocked" class="remove-file" :aria-label="t('transcription.remove')" :title="t('transcription.remove')" @click="removeFile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg></button>
               <span v-else-if="filename" class="remove-placeholder" aria-hidden="true" />
             </div>
             <AudioFilePreview v-if="previewFile" :file="previewFile" :disabled="openingExample" />
@@ -259,34 +264,34 @@ function onDragLeave(event: DragEvent): void {
           <ScoreExamples v-if="showExamples" v-show="!example" @select="selectExample" />
           <footer class="import-footer">
             <div class="progress-slot">
-              <ol v-if="locked && !starting && !hasSeparatePreview && peerUpload?.stage !== 'starting'" class="phase-progress" :class="{ advancing }" aria-label="Transcription stages">
+              <ol v-if="locked && !starting && !hasSeparatePreview && peerUpload?.stage !== 'starting'" class="phase-progress" :class="{ advancing }" :aria-label="t('transcription.phases')">
                 <li v-for="(label, index) in AUDIO_SCORE_PHASES" :key="label"
                   :class="{ complete: index < phase, current: index === phase }"
-                  :aria-label="label" :aria-current="index === phase ? 'step' : undefined" />
+                  :aria-label="t('transcription.' + label)" :aria-current="index === phase ? 'step' : undefined" />
               </ol>
             </div>
             <div class="actions">
               <template v-if="hasSeparatePreview && locked && !reconnecting">
                 <p role="status" class="stage">{{ transcription?.title }} · {{ statusText }}</p>
-                <button class="primary" disabled data-test="start-transcription">Transcribe</button>
+                <button class="primary" disabled data-test="start-transcription">{{ t('transcription.start') }}</button>
               </template>
               <template v-else-if="locked">
                 <p role="status" aria-live="polite" class="stage">{{ statusText }}</p>
-                <span v-if="starting" role="timer" aria-label="Time waiting for transcription service" class="wait-time">{{ formatElapsedTime(waitSeconds) }}</span>
-                <button v-if="reconnecting && !cancelling" class="secondary" @click="reconnect">Reconnect</button>
-                <button v-if="!peerUpload && !uploading && !saving" class="secondary" :disabled="cancelling" @click="cancel">Cancel</button>
+                <span v-if="starting" role="timer" :aria-label="t('transcription.waitTime')" class="wait-time">{{ formatElapsedTime(waitSeconds) }}</span>
+                <button v-if="reconnecting && !cancelling" class="secondary" @click="reconnect">{{ t('transcription.reconnect') }}</button>
+                <button v-if="!peerUpload && !uploading && !saving" class="secondary" :disabled="cancelling" @click="cancel">{{ t('common.cancel') }}</button>
               </template>
-              <button v-else-if="finishedJob" class="primary" data-test="retry-save" @click="saveFinished">Retry</button>
-              <button v-else-if="needsFile" class="primary" data-test="start-transcription" @click="fileInput?.click()">Choose file again</button>
-              <button v-else class="primary" :disabled="!previewFile || checking || fileLocked" data-test="start-transcription" @click="transcribe">{{ openingExample ? 'Opening…' : job?.status === 'failed' ? 'Retry' : 'Transcribe' }}</button>
+              <button v-else-if="finishedJob" class="primary" data-test="retry-save" @click="saveFinished">{{ t('common.retry') }}</button>
+              <button v-else-if="needsFile" class="primary" data-test="start-transcription" @click="fileInput?.click()">{{ t('transcription.reselect') }}</button>
+              <button v-else class="primary" :disabled="!previewFile || checking || fileLocked" data-test="start-transcription" @click="transcribe">{{ openingExample ? t('transcription.opening') : job?.status === 'failed' ? t('common.retry') : t('transcription.start') }}</button>
             </div>
             <p v-if="starting && waitSeconds >= 1" class="wait-hint" aria-live="polite">
-              <strong>The server may take about a minute to wake up.</strong> It sleeps when inactive to stay on Azure’s free tier.
+              <strong>{{ t('transcription.wake') }}</strong> {{ t('transcription.sleep') }}
             </p>
-            <p v-if="needsFile" class="file-notice">Select the WAV file again to continue.</p>
-            <p v-if="error" role="alert" class="error">{{ error }}</p>
+            <p v-if="needsFile" class="file-notice">{{ t('transcription.reselectHint') }}</p>
+            <p v-if="error" role="alert" class="error">{{ t('errors.' + error, limits) }}</p>
           </footer>
-          <button v-if="closable && !importing && !openingExample" class="close-upload" type="button" aria-label="Close" title="Close" @click="closeUpload">
+          <button v-if="closable && !importing && !openingExample" class="close-upload" type="button" :aria-label="t('common.close')" :title="t('common.close')" @click="closeUpload">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg>
           </button>
         </StudioSurface>

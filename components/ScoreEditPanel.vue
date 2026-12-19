@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import type { ScoreEditor } from '~/composables/useScoreEditor'
 import { adjustPedal } from '~/shared/audio-transcription/pedalReview'
 import { durations } from '~/shared/score-editing/notes'
 import { parseChord } from '~/shared/score-editing/markings'
 import { MIN_PLAYBACK_BPM, MAX_PLAYBACK_BPM } from '~/shared/audio/playbackTempo'
 import type { ScoreKeySignature } from '~/shared/arrangement/types'
+import type { ErrorCode } from '~/shared/ui/language'
+
+const { t } = useI18n()
 
 const props = defineProps<{ editor: ScoreEditor; sheet: HTMLElement; title: string; tempo: number; playing?: boolean }>()
 const panel = ref<HTMLElement>()
@@ -31,16 +35,16 @@ function formatBeat(at: number): string {
   return fraction === undefined ? String(beat) : Math.floor(beat) + fraction
 }
 
-function validate(field: keyof typeof errors, message: string): boolean {
-  errors[field] = message
+function validate(field: keyof typeof errors, code: ErrorCode | ''): boolean {
+  errors[field] = code
   props.editor.invalid = !!error.value
-  return !message
+  return !code
 }
 
 function updateChord(input: HTMLInputElement): void {
   const value = parseChord(input.value)
   if (value === null) {
-    validate('chord', 'Enter a chord like C, F#m7 or Bb/D.')
+    validate('chord', 'invalidChord')
     return
   }
   validate('chord', '')
@@ -49,13 +53,13 @@ function updateChord(input: HTMLInputElement): void {
 
 function updateTitle(input: HTMLInputElement): void {
   const title = input.value.trim()
-  if (validate('title', title ? '' : 'Enter a title.') && title !== props.title) props.editor.edit({ title })
+  if (validate('title', title ? '' : 'invalidTitle') && title !== props.title) props.editor.edit({ title })
 }
 
 function updateTempo(input: HTMLInputElement): void {
   const tempo = input.valueAsNumber
   const valid = Number.isInteger(tempo) && tempo >= MIN_PLAYBACK_BPM && tempo <= MAX_PLAYBACK_BPM
-  if (validate('tempo', valid ? '' : 'Enter 40–200 BPM.') && tempo !== props.tempo) props.editor.edit({ tempo })
+  if (validate('tempo', valid ? '' : 'invalidTempo') && tempo !== props.tempo) props.editor.edit({ tempo })
 }
 
 function setAccidental(sign: string): void {
@@ -84,62 +88,62 @@ watch(selection, () => {
 <template>
   <Teleport to="body">
     <section v-if="selection" ref="panel" class="editor glass" :style="style" :data-side="side"
-      :class="{ dragging, constrained }" role="dialog" aria-label="Score editor"
+      :class="{ dragging, constrained }" role="dialog" :aria-label="t('editor.editor')"
       @pointerdown="startDrag" @pointermove="drag" @lostpointercapture="stopDrag" @keydown.enter="submit">
       <header>
-        <strong>{{ group ? 'Choose a note' : note ? readable(note.pitch) :
-          selection.kind === 'pedal' ? 'Sustain pedal' : selection.kind === 'chord' ? 'Chord' : 'Score details' }}</strong>
-        <span v-if="selection.kind === 'note' && !group" class="location">Bar {{ Math.floor(selection.at / 4) + 1 }} · Beat {{ formatBeat(selection.at) }}</span>
-        <button type="button" class="pin" aria-label="Pin panel" :aria-pressed="pinned"
-          :title="pinned ? 'Unpin panel' : 'Pin panel'" @click="togglePin">
+        <strong>{{ group ? t('editor.choose') : note ? readable(note.pitch) :
+          selection.kind === 'pedal' ? t('editor.pedal') : selection.kind === 'chord' ? t('editor.chord') : t('editor.details') }}</strong>
+        <span v-if="selection.kind === 'note' && !group" class="location">{{ t('editor.location', { bar: Math.floor(selection.at / 4) + 1, beat: formatBeat(selection.at) }) }}</span>
+        <button type="button" class="pin" :aria-label="t('editor.pin')" :aria-pressed="pinned"
+          :title="pinned ? t('editor.unpin') : t('editor.pin')" @click="togglePin">
           <svg viewBox="0 0 24 24" aria-hidden="true" :fill="pinned ? 'currentColor' : 'none'">
             <path d="M8 3h8v2l-1 1v4l3 3v2H6v-2l3-3V6L8 5zM12 15v6" />
           </svg>
         </button>
-        <button type="button" class="close" aria-label="Close editor" @click="editor.dismiss">×</button>
+        <button type="button" class="close" :aria-label="t('editor.close')" @click="editor.dismiss">×</button>
       </header>
       <div ref="fields" class="fields">
-        <section v-if="issue" class="suggestion" aria-label="Suggestion">
-          <p v-if="issue.kind === 'repeat'">This may be one sustained note.</p>
-          <p v-else-if="issue.kind === 'pitch'">Outside the {{ readable(issue.chord) }} chord and the key.</p>
-          <p v-else>Earlier notes ring into {{ readable(issue.chord) }}.</p>
+        <section v-if="issue" class="suggestion" :aria-label="t('editor.suggestion')">
+          <p v-if="issue.kind === 'repeat'">{{ t('editor.repeat') }}</p>
+          <p v-else-if="issue.kind === 'pitch'">{{ t('editor.outside', { chord: readable(issue.chord) }) }}</p>
+          <p v-else>{{ t('editor.ring', { chord: readable(issue.chord) }) }}</p>
           <div v-for="pitch in editor.candidates" :key="pitch">
-            <button :disabled="playing" :aria-label="'Preview ' + readable(pitch)" @click="editor.preview(pitch)">
+            <button :disabled="playing" :aria-label="t('editor.preview', { pitch: readable(pitch) })" @click="editor.preview(pitch)">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2a1 1 0 0 1 1.5-.85l10 6a1 1 0 0 1 0 1.7l-10 6A1 1 0 0 1 3 14Z" /></svg>
             </button>
-            <button @click="editor.modify({ pitch })">Change to {{ readable(pitch) }}</button>
+            <button @click="editor.modify({ pitch })">{{ t('editor.change', { pitch: readable(pitch) }) }}</button>
           </div>
           <div>
-            <button v-if="editor.canMerge" @click="editor.merge">Merge with previous</button>
+            <button v-if="editor.canMerge" @click="editor.merge">{{ t('editor.merge') }}</button>
             <button v-if="issue.kind === 'pedal'" @click="editor.adjust">
-              {{ adjustPedal(issue).startBeatOffset > issue.start ? 'Delay pedal' : 'Lift pedal' }}
+              {{ adjustPedal(issue).startBeatOffset > issue.start ? t('editor.delay') : t('editor.lift') }}
             </button>
-            <button @click="editor.resolve()">Keep</button>
-            <button @click="editor.skip">Skip</button>
+            <button @click="editor.resolve()">{{ t('editor.keep') }}</button>
+            <button @click="editor.skip">{{ t('editor.skip') }}</button>
           </div>
         </section>
         <template v-if="selection.kind === 'note' && note">
-          <div v-if="editor.members.length > 1" class="segments members" role="group" aria-label="Notes">
+          <div v-if="editor.members.length > 1" class="segments members" role="group" :aria-label="t('editor.notes')">
             <button v-for="member in editor.members" :key="member.pitch" :aria-pressed="!group && member.pitch === note.pitch"
               @click="editor.select({ kind: 'note', note: member, at: selection.at, group: false })">{{ readable(member.pitch) }}</button>
           </div>
           <template v-if="!group">
             <div class="row pitch">
-              <span>Pitch</span>
-              <div class="segments" role="group" aria-label="Pitch">
-                <button aria-label="Lower note" @click="editor.shift(-1)">↓</button>
-                <button aria-label="Raise note" @click="editor.shift(1)">↑</button>
+              <span>{{ t('editor.pitch') }}</span>
+              <div class="segments" role="group" :aria-label="t('editor.pitch')">
+                <button :aria-label="t('editor.lower')" @click="editor.shift(-1)">↓</button>
+                <button :aria-label="t('editor.raise')" @click="editor.shift(1)">↑</button>
               </div>
-              <div class="segments" role="group" aria-label="Accidental">
+              <div class="segments" role="group" :aria-label="t('editor.accidental')">
                 <button v-for="(mark, sign) in { b: '♭', '': '♮', '#': '♯' }" :key="sign"
                   :aria-label="mark" :aria-pressed="note.pitch.slice(1, -1) === sign" @click="setAccidental(sign)">{{ mark }}</button>
               </div>
             </div>
-            <div class="row lengths" role="group" aria-label="Length">
-              <span>Length</span>
+            <div class="row lengths" role="group" :aria-label="t('editor.length')">
+              <span>{{ t('editor.length') }}</span>
               <div v-for="start in [0, 4]" :key="start" class="segments">
                 <button v-for="(duration, i) in durations.slice(start, start + 4)" :key="duration"
-                  :aria-label="`${duration} ${duration === 1 ? 'beat' : 'beats'}`" :title="`${duration} beats`"
+                  :aria-label="t('editor.beats', duration)" :title="t('editor.beats', duration)"
                   :aria-pressed="note.duration === duration" :disabled="!editor.allowed({ ...note, duration })"
                   @click="editor.modify({ duration })">
                   {{ lengths[start + i] }}<i v-if="[3, 1.5, 0.75].includes(duration)" aria-hidden="true" />
@@ -147,37 +151,37 @@ watch(selection, () => {
               </div>
             </div>
             <div class="row">
-              <span>Hand</span>
-              <div class="segments" role="group" aria-label="Hand">
+              <span>{{ t('editor.hand') }}</span>
+              <div class="segments" role="group" :aria-label="t('editor.hand')">
                 <button v-for="staff in (['bass','treble'] as const)" :key="staff" :aria-pressed="note.staff === staff"
-                  :aria-label="staff === 'bass' ? 'Left hand' : 'Right hand'" :disabled="!editor.allowed({ ...note, staff })"
-                  @click="editor.modify({ staff })">{{ staff === 'bass' ? 'Left' : 'Right' }}</button>
+                  :aria-label="staff === 'bass' ? t('editor.leftHand') : t('editor.rightHand')" :disabled="!editor.allowed({ ...note, staff })"
+                  @click="editor.modify({ staff })">{{ staff === 'bass' ? t('editor.left') : t('editor.right') }}</button>
               </div>
             </div>
             <div class="row">
-              <span>Finger</span>
-              <div class="segments" role="group" aria-label="Finger">
-                <button v-for="n in [0,1,2,3,4,5]" :key="n" :aria-label="n ? 'Finger ' + n : 'No finger'"
+              <span>{{ t('editor.finger') }}</span>
+              <div class="segments" role="group" :aria-label="t('editor.finger')">
+                <button v-for="n in [0,1,2,3,4,5]" :key="n" :aria-label="n ? t('editor.fingerNumber', { number: n }) : t('editor.none')"
                   :aria-pressed="(note.finger ?? 0) === n" @click="editor.modify({ finger: n || undefined })">{{ n || '–' }}</button>
               </div>
             </div>
           </template>
         </template>
         <template v-if="selection.kind === 'details'">
-          <label>Title<input v-model="titleText" @change="updateTitle($event.target as HTMLInputElement)" /></label>
-          <label>Key signature<select :value="editor.signature" @change="editor.setSignature(($event.target as HTMLSelectElement).value as ScoreKeySignature)">
+          <label>{{ t('editor.title') }}<input v-model="titleText" @change="updateTitle($event.target as HTMLInputElement)" /></label>
+          <label>{{ t('editor.signature') }}<select :value="editor.signature" @change="editor.setSignature(($event.target as HTMLSelectElement).value as ScoreKeySignature)">
             <option v-for="key in signatures" :key="key" :value="key">{{ readable(key) }}</option>
           </select></label>
-          <label>Tempo marking<input v-model="tempoText" type="number" :min="MIN_PLAYBACK_BPM" :max="MAX_PLAYBACK_BPM"
+          <label>{{ t('editor.tempo') }}<input v-model="tempoText" type="number" :min="MIN_PLAYBACK_BPM" :max="MAX_PLAYBACK_BPM"
             @change="updateTempo($event.target as HTMLInputElement)" /></label>
         </template>
         <input v-if="selection.kind === 'chord'" ref="chordField" :key="selection.at" v-model="chordText"
-          placeholder="Cmaj7" aria-label="Chord name" autocomplete="off" @change="updateChord($event.target as HTMLInputElement)" />
-        <p v-if="error" role="alert">{{ error }}</p>
+          placeholder="Cmaj7" :aria-label="t('editor.chordName')" autocomplete="off" @change="updateChord($event.target as HTMLInputElement)" />
+        <p v-if="error" role="alert">{{ t('errors.' + error) }}</p>
       </div>
       <footer>
-        <button v-if="!group && selection.kind !== 'details'" class="delete" @click="editor.remove">Delete</button>
-        <button class="done" @click="done">Done</button>
+        <button v-if="!group && selection.kind !== 'details'" class="delete" @click="editor.remove">{{ t('common.delete') }}</button>
+        <button class="done" @click="done">{{ t('common.done') }}</button>
       </footer>
     </section>
   </Teleport>

@@ -26,3 +26,7 @@
 !public/
 !public/examples/
 !public/examples/**
+!locales/
+!locales/**
+!plugins/
+!plugins/**

@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 defineProps<{ label: string, importing?: boolean, compact?: boolean, busy?: boolean }>()
 </script>
 
 <template>
   <button type="button" class="transfer" :class="{ glass: !compact, compact }"
-    :aria-label="label" :aria-busy="Boolean(busy)" :title="compact ? 'Export' : label">
-    <span v-if="busy" class="spinner" role="status" :aria-label="importing ? 'Importing' : 'Exporting'" />
+    :aria-label="label" :aria-busy="Boolean(busy)" :title="compact ? t('common.export') : label">
+    <span v-if="busy" class="spinner" role="status" :aria-label="importing ? t('transfer.importing') : t('transfer.exporting')" />
     <svg v-else viewBox="0 0 24 24" aria-hidden="true">
       <path :d="importing ? 'M12 3v12m-4.25-4.25L12 15l4.25-4.25' : 'M12 15V3m-4.25 4.25L12 3l4.25 4.25'" />
       <path d="M3.5 14v4.5a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2V14" />

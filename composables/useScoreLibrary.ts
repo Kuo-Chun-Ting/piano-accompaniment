@@ -1,8 +1,9 @@
+import { ScoreError, asScoreError } from '~/shared/score-library/scoreError'
 import { analyzeScore, transposeVersion } from '~/shared/arrangement/transpose'
 import { isMissingJobError } from '~/shared/audio-transcription/jobErrors'
 import type { AudioScoreJob } from '~/shared/audio-transcription/job'
 import {
-  applyScoreEdits, createScoreDocument, mergeEdits, ScoreStorageError, toScoreData, toScoreStorageError,
+  applyScoreEdits, createScoreDocument, mergeEdits, toScoreData, toScoreStorageError,
   type CreateScoreDocumentInput, type OpenedScoreDocument, type ScoreDocumentSummary, type ScoreEdits, type ScoreView,
 } from '~/shared/score-library/scoreDocument'
 import { createExampleId, type ScoreExample } from '~/shared/score-library/scoreExamples'
@@ -13,8 +14,6 @@ import type { ScoreData } from '~/shared/schemas/scoreData'
 /** `data` is what the score page shows: the source with saved edits and local audio applied. */
 export type OpenedScore = OpenedScoreDocument & { data: ScoreData }
 type SucceededJob = AudioScoreJob & { result: ScoreData }
-
-const CONFLICT_MESSAGE = 'Score changed in another tab. Reload to see the saved version.'
 
 export function useScoreLibrary() {
   const apiUrl = useAudioScoreApiUrl()
@@ -90,7 +89,7 @@ export function useScoreLibrary() {
       // Another tab can save the score and remove the server copy mid-download.
       if (await store.get(job.id)) return refresh()
       if (isMissingJobError(cause)) throw cause
-      throw new ScoreStorageError('Could not download the piano audio. Please retry.')
+      throw new ScoreError('download')
     }
 
     const document = createScoreDocument({ id: job.id, title: job.result.title, now: new Date() })
@@ -132,20 +131,20 @@ export function useScoreLibrary() {
     })
     await store.createMany(copies).catch(cause => {
       const error = toScoreStorageError(cause)
-      throw error instanceof ScoreStorageError ? error : new Error('Could not save the scores in this browser.')
+      throw asScoreError(error, 'saveMany')
     })
     await refresh()
   }
 
   async function loadScore(id: string): Promise<OpenedScoreDocument> {
     const score = await (await useScoreDocumentStore()).get(id)
-    if (!score) throw new Error('Score not found. Reload Scores and try again.')
+    if (!score) throw new ScoreError('notFound')
     return score
   }
 
   async function collectScore(id: string, editor?: { draft: ScoreEdits | null, view: ScoreView, revision: number }): Promise<ScoreWithAudio> {
     const { source, document } = await loadScore(id)
-    if (editor && document.revision !== editor.revision) throw new ScoreStorageError(CONFLICT_MESSAGE)
+    if (editor && document.revision !== editor.revision) throw new ScoreError('conflict')
     const audio = await (await useScoreDocumentStore()).getAudio(id)
     return { source, document: { ...document, ...editor }, audio }
   }
@@ -208,7 +207,7 @@ export function useScoreLibrary() {
     const result = await store.save(current.document.id, edits, current.document.revision).catch(cause => {
       throw toScoreStorageError(cause)
     })
-    if ('conflict' in result) throw new ScoreStorageError(CONFLICT_MESSAGE)
+    if ('conflict' in result) throw new ScoreError('conflict')
     // `data` stays as opened: the score page already shows the saved edits, and a new `data` would reset it.
     const { title = current.document.title, ...notation } = edits
     opened.value = { ...current, document: { ...current.document, title, edits: notation, draft: null, revision: result.revision } }

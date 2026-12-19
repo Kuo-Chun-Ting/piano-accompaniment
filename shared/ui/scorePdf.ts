@@ -1,3 +1,4 @@
+import { ScoreError } from '../score-library/scoreError'
 import { jsPDF } from 'jspdf'
 import type { ScoreVersion } from '../arrangement/types'
 import { paginateScoreSystems } from './scorePdfLayout'
@@ -15,7 +16,7 @@ export async function exportScoreAsPdf(input: ExportScoreAsPdfInput): Promise<vo
   const height = pdf.internal.pageSize.getHeight() - MARGIN * 2 - 20
   const scale = width / PDF_RENDER_WIDTH
   const systems = await renderPdfSystems(input.version, height / scale)
-  if (!systems.length) throw new Error('There are no measures to export.')
+  if (!systems.length) throw new ScoreError('noMeasures')
   const heading = renderHeading(input.scoreTitle, input.tempo, RASTER_SCALE)
   const heights = systems.map(system => system.height * scale)
   const headingHeight = heading.height / RASTER_SCALE * scale

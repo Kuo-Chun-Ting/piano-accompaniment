@@ -1,3 +1,4 @@
+import { ScoreError } from './scoreError'
 import type { ScoreLyricCue, ScoreVersion, ScoreStaff, ScoreChord } from '../arrangement/types'
 import type { ScoreData } from '../schemas/scoreData'
 
@@ -127,12 +128,9 @@ export function scoreNotFound(): Error {
   return new Error('Score not found.')
 }
 
-/** A storage failure whose message can be shown to the user as is. */
-export class ScoreStorageError extends Error {}
-
 export function toScoreStorageError(cause: unknown): unknown {
   if (cause instanceof DOMException && cause.name === 'QuotaExceededError') {
-    return new ScoreStorageError('Storage is full. Delete scores you no longer need.')
+    return new ScoreError('storage')
   }
   return cause
 }

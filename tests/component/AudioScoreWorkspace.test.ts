@@ -3,6 +3,7 @@ import { expect, test, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { chooseFile, mock_fetch, mountAudio, store, storeScore, trackedId, trackJob } from '../fixtures/audioWorkspace'
 import { createScoreDocument } from '../../shared/score-library/scoreDocument'
+import { readNotice } from '../../shared/audio-transcription/trackedJob'
 import { renderScoreThumbnail } from '../../shared/ui/scoreThumbnail'
 import { buildAudioScoreFixture, buildAudioWavFixture, readPianoFlac } from '../fixtures/audioScore'
 
@@ -828,7 +829,7 @@ test('test_AudioScoreWorkspace_when_score_saved_in_another_tab_then_save_reports
 
   // Act & Assert
   await expect(wrapper.getComponent({ name: 'ArrangementGrid' }).props('saveScore')({ lyrics: [[]] }))
-    .rejects.toThrow('Score changed in another tab. Reload to see the saved version.')
+    .rejects.toMatchObject({ code: 'conflict' })
   wrapper.unmount()
 })
 
@@ -1028,13 +1029,42 @@ test('test_AudioScoreWorkspace_when_wait_cancelled_then_restarts_clock_and_hides
   }
 })
 
+test('test_AudioScoreWorkspace_when_retry_starts_then_clears_failure_before_service_is_ready', async () => {
+  // Arrange
+  const wrapper = await mountAudio()
+  await chooseFile(wrapper, 'song.wav')
+  const stub_ready = Promise.withResolvers<{ ready: boolean }>()
+  const job = { id: 'old', title: 'song', stage: 'starting' }
+  mock_fetch.mockResolvedValueOnce({ ready: true })
+    .mockResolvedValueOnce({ ...job, status: 'running' })
+    .mockResolvedValueOnce({ ...job, status: 'failed', errorCode: 'TRANSCRIPTION_FAILED' })
+    .mockReturnValueOnce(stub_ready.promise)
+  const start = () => wrapper.get('[data-test=start-transcription]').trigger('click')
+  await start()
+  await flushPromises()
+  expect(wrapper.get('[role=alert]').text()).toBe('Transcription failed. Please try again.')
+
+  // Act
+  await start()
+  await flushPromises()
+
+  // Assert
+  expect(wrapper.get('[role=status]').text()).toContain('Starting transcription service')
+  expect(wrapper.find('[role=alert]').exists()).toBe(false)
+  expect(readNotice()).toBeNull()
+  expect(wrapper.get('.file-info').text()).toContain('song.wav')
+  wrapper.unmount()
+  stub_ready.resolve({ ready: true })
+})
+
 test('test_AudioScoreWorkspace_when_retry_cancelled_then_ignores_late_result_and_never_deletes_previous_job', async () => {
   // Arrange
   const pending = Promise.withResolvers<{ ready: boolean }>()
-  const failed = { id: 'old', title: 'song', status: 'failed', stage: 'starting', error: 'Failed' }
-  mock_fetch.mockResolvedValueOnce({ ready: true }).mockResolvedValueOnce(failed).mockResolvedValueOnce(failed)
+  const job = { id: 'old', title: 'song', status: 'running', stage: 'starting' }
+  mock_fetch.mockResolvedValueOnce({ ready: true }).mockResolvedValueOnce(job)
+    .mockResolvedValueOnce({ ...job, status: 'failed', errorCode: 'TRANSCRIPTION_FAILED' })
     .mockReturnValueOnce(pending.promise).mockResolvedValueOnce({ ready: true })
-    .mockResolvedValue({ ...failed, id: 'new', status: 'running' })
+    .mockResolvedValue({ ...job, id: 'new' })
   const wrapper = await mountAudio()
   await chooseFile(wrapper, 'song.wav')
   const start = () => wrapper.get('[data-test=start-transcription]').trigger('click')
@@ -1049,7 +1079,7 @@ test('test_AudioScoreWorkspace_when_retry_cancelled_then_ignores_late_result_and
   await flushPromises()
 
   const activeId = trackedId()
-  mock_fetch.mockResolvedValue({ ...failed, id: 'new', status: 'cancelled' })
+  mock_fetch.mockResolvedValue({ ...job, id: 'new', status: 'cancelled' })
   await wrapper.get('.import-footer .secondary').trigger('click')
   await flushPromises()
 

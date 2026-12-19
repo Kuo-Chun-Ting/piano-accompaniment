@@ -89,6 +89,16 @@ az containerapp update -g DefaultResourceGroup-EA -n piano-accompaniment \
 
 Verify that revision is ready. The next deployment follows `main`; rerunning an older workflow skips deployment when its SHA differs from `main`.
 
+## Add an interface language
+
+1. Copy [locales/en.json](../locales/en.json) to `locales/<language-tag>.json`. Translate the values and keep the same keys and named placeholders.
+2. In [shared/ui/language.ts](../shared/ui/language.ts), register the dictionary in `messages`, add the language's own name to `languageNames`, and update `browserLanguage`. Browser preferences are checked in order. All Chinese variants currently use Traditional Chinese (`zh-TW`). English is the fallback.
+3. Add a browser preference case to [language.test.ts](../tests/unit/ui/language.test.ts). Run `npm test` to check keys, placeholders and preference handling. Run `npm run test:e2e` to verify language selection survives a reload on the static site.
+
+The static site renders English first. After mounting, the toolbar applies the saved choice or follows the browser. Selecting the browser default clears the saved choice. All languages share the same URL, including `?score=`.
+
+Translate messages at display time so open dialogs and errors update immediately. Keep score titles, lyrics, notation and the recording credits page in their original language.
+
 ## Score files
 
 **Export → Score** creates a single `.score.json` file. **Export** beside **Scores** creates `Scores.library.json` with `schemaVersion: 1` and a nonempty `scores` array of complete, independently versioned scores. Each score is limited to 40 MiB of UTF-8 JSON including the Base64-encoded 16-bit FLAC. A problem with any score stops the whole download and identifies the affected titles.

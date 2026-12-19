@@ -1,11 +1,15 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import type { ErrorCode } from '~/shared/ui/language'
+
+const { t } = useI18n()
 const props = defineProps<{ file: File; disabled: boolean }>()
 const audio = ref<HTMLAudioElement | null>(null)
 const src = ref('')
 const elapsed = ref(0)
 const duration = ref(0)
 const playing = ref(false)
-const error = ref('')
+const error = ref<ErrorCode | ''>('')
 let playbackAttempt = 0
 const progress = computed(() => duration.value ? elapsed.value / duration.value : 0)
 
@@ -48,7 +52,7 @@ async function toggle(): Promise<void> {
     if (media.ended) media.currentTime = 0
     await media.play()
   } catch {
-    if (attempt === playbackAttempt) error.value = 'Could not preview this file. Try again.'
+    if (attempt === playbackAttempt) error.value = 'preview'
   }
 }
 
@@ -61,15 +65,15 @@ function seek(fraction: number): void {
 function onError(): void {
   playing.value = false
   duration.value = 0
-  error.value = 'This file cannot be previewed in this browser.'
+  error.value = 'unsupported'
 }
 </script>
 
 <template>
-  <section class="audio-preview" aria-label="Audio preview">
+  <section class="audio-preview" :aria-label="t('playback.preview')">
     <audio ref="audio" :src="src" preload="metadata" @loadedmetadata="syncTime" @durationchange="syncTime" @timeupdate="syncTime" @play="playing = true" @pause="playing = false" @ended="playing = false" @error="onError" />
     <PlaybackControls time-layout="below" :status="playing ? 'playing' : 'paused'" :progress="progress" :elapsed-seconds="elapsed" :duration-seconds="duration" :disabled="disabled || !duration" @toggle="toggle" @seek="seek" />
-    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="error" role="alert">{{ t('errors.' + error) }}</p>
   </section>
 </template>
 

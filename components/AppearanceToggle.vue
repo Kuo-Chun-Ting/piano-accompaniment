@@ -1,12 +1,15 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import { onBeforeUnmount, onMounted, ref, computed } from 'vue'
 import { APPEARANCE_STORAGE_KEY, resolveAppearance, toggleAppearance, type Appearance } from '~/shared/ui/appearance'
+
+const { t } = useI18n()
 
 const appearance = ref<Appearance>('light')
 const system = ref<Appearance>('light')
 let media: MediaQueryList | undefined
 
-const label = computed(() => appearance.value === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')
+const label = computed(() => appearance.value === 'dark' ? t('common.light') : t('common.dark'))
 
 function readStored(): string | null {
   try { return localStorage.getItem(APPEARANCE_STORAGE_KEY) } catch { return null }
@@ -44,7 +47,7 @@ onBeforeUnmount(() => media?.removeEventListener('change', onSystemChange))
 </script>
 
 <template>
-  <button class="appearance-toggle" type="button" :aria-label="label" :title="label" @click="toggle">
+  <button class="preference-button appearance-toggle" type="button" :aria-label="label" :title="label" @click="toggle">
     <svg v-if="appearance === 'dark'" viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="4" />
       <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
@@ -54,34 +57,3 @@ onBeforeUnmount(() => media?.removeEventListener('change', onSystemChange))
     </svg>
   </button>
 </template>
-
-<style scoped>
-.appearance-toggle {
-  display: inline-flex;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--label-2);
-  cursor: pointer;
-}
-.appearance-toggle:hover { background: var(--fill); }
-.appearance-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-svg {
-  width: 17px;
-  height: 17px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-@media (pointer: coarse) {
-  .appearance-toggle { width: 44px; height: 44px; }
-}
-</style>
