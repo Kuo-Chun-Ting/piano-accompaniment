@@ -7,8 +7,7 @@ Push to `main` to run tests and publish the Linux amd64 image to GHCR. The [depl
 Before enabling deployment for the first time:
 
 1. Open the existing `piano-accompaniment` Container App in `DefaultResourceGroup-EA`. Use single revision mode and external HTTPS ingress. Change the Quickstart target port from 80 to **3200** when switching to the real image; this app-wide change can briefly interrupt the sample site.
-2. After the first publish, confirm the package is **Private** in [GitHub Packages](https://github.com/Kuo-Chun-Ting?tab=packages).
-   Create a [personal access token (classic)](https://github.com/settings/tokens/new) with only `read:packages`. Set a custom expiry one year from today and a reminder before it expires. This scope covers all packages the account can read. In the Container App's registry settings, enter `ghcr.io`, your GitHub username and the token as the password. [Azure GHCR setup](https://learn.microsoft.com/en-us/azure/container-apps/github-actions#deploy-images-from-non-acr-registries)
+2. Keep the [GHCR package](https://github.com/Kuo-Chun-Ting?tab=packages) private and grant this repository Actions access. Use the East Asia Standard registry `pianoaccompanimentacr` with **RBAC Registry Permissions** and ARM audience authentication enabled. Under **Security → Identity** on the Container App, enable **System assigned**. On this registry, grant [AcrPull](https://learn.microsoft.com/en-us/azure/container-apps/managed-identity-image-pull) to the app identity and [Container Registry Data Importer and Data Reader](https://learn.microsoft.com/en-us/azure/container-registry/container-registry-import-images) to `piano-accompaniment-github-deploy`.
 3. Grant the deployment identity permission to update this app and read its revisions. Configure its GitHub federated credential for the `main` branch of this repo. Set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` in [Actions secrets](https://github.com/Kuo-Chun-Ting/piano-accompaniment/settings/secrets/actions). [Azure OIDC setup](https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect)
 4. Create an Azure Static Web App on the Free plan. Choose **Other** as the deployment source to keep the existing workflow. Copy **Manage deployment token** into the repository's `AZURE_STATIC_WEB_APPS_API_TOKEN` Actions secret.
 5. In the Container App, open **Networking → CORS**. Allow only the static site's HTTPS origin, methods GET, POST and DELETE, and headers `Content-Type` and `X-Audio-Filename`. Check OPTIONS preflight from the new site. CORS does not authenticate callers.
@@ -17,11 +16,17 @@ Before enabling deployment for the first time:
 
 The test job runs type checking and unit and component tests. The publish job builds the API image and static site once. Only the static build and E2E step receives `STATIC_API_ORIGIN` from `CONTAINER_APP_ORIGIN`. After E2E passes, the job pushes the tested image and uploads `.output/static/public` as the `static-site` artifact.
 
-Before changing either service, deploy compares the origin used by publish with Azure's ingress hostname and checks the downloaded site's `index.html`. It updates the container, waits for the requested image to be ready, then publishes the downloaded site without rebuilding. The original URL continues serving the same UI with same-origin requests.
+Before changing either service, deploy checks the API hostname and the downloaded site's `index.html`. ACR imports the published digest from GHCR using the deploy job's short-lived `GITHUB_TOKEN` with `packages: read`. Rerunning the same commit can replace its ACR tag. Deployment stops if the tag's digest differs from the published digest. The Container App pulls by digest using its own identity. The workflow keeps existing registry connections and publishes the static site only after the requested revision is ready.
 
 The workflow updates the image and [scaling settings](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/container-apps/update?view=rest-resource-manager-containerapps-2025-07-01) in one revision. Before publishing the static site, it checks the [ready revision](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/container-apps-revisions/get-revision?view=rest-resource-manager-containerapps-2025-07-01) for replica limits of 0–1 and the [Container App](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/container-apps/get?view=rest-resource-manager-containerapps-2025-07-01) for a 300-second cooldown. Keep 4 vCPU and 8 GiB for the single worker.
 
 After deployment, check the Actions summary for the new image and cooldown. Start a transcription, wait until the upload is accepted, then switch away from Safari. Compare the last HTTP request and the replica count in Azure Monitor without polling the app. Test reopening the tab and opening a new tab separately. Repeat the settings check after the next deployment. The cooldown does not guarantee that a job or its files will survive.
+
+### First ACR cold start
+
+1. Match the active revision and its `.azurecr.io` image digest to the Actions summary. Wait for **0 replicas** after the 300-second cooldown. Avoid requests to the API while waiting.
+2. Open the static site, choose **New Score** if the shelf is visible, select a WAV and click **Transcribe** once. In the browser's Network tab, check that `GET /api/ready` returns `ready: true` and the upload starts automatically. To check startup alone, call `GET /api/ready` directly instead. Either path wakes the app.
+3. In Log Analytics, match the `PulledImage` event in `ContainerAppSystemLogs` to the new revision, replica and ACR image. Record the pull duration separately from the wait for readiness. Flag cache hits or missing events. If startup fails, inspect that replica's system logs before deciding on [rollback](#deployment-rollback).
 
 ### Read-only Azure Files models
 
@@ -71,13 +76,15 @@ On Azure, open the new site with zero backend replicas and no pending job. Verif
 
 Each site has its own IndexedDB. In the original browser, finish any pending transcription on the old site. Export the shelf and import it on the new site. Check the saved edits, drafts, transposition and audio after a reload. Bookmark the new copies. Keep old WAV-only scores on the original site and transfer the others individually. The transfer does not delete scores from either site.
 
-Before the pull token expires, create a separate token with the same settings and update the `ghcr.io` password in Azure. Deploy a newly published image and confirm its revision is ready and the site opens. Then revoke the old token in GitHub.
+### Deployment rollback
 
-To roll back both sites, revert the faulty commit on `main` and push. If static publication failed, check the live site and API compatibility first. For immediate backend-only recovery, redeploy the full SHA from a previously successful deploy in [Actions](https://github.com/Kuo-Chun-Ting/piano-accompaniment/actions):
+The Container App's `ghcr.io` connection is only for rollback to pre-ACR releases. Keep its pull token valid while those releases are needed. Before expiry, replace it with a classic GitHub token scoped to `read:packages` if GHCR rollback is still required. Once a verified ACR release covers rollback, the app's GHCR connection and dedicated token can be retired. GitHub Actions continues publishing to GHCR with its own short-lived token.
+
+To roll back both sites, revert the faulty commit on `main` and push. If static publication failed, check the live site and API compatibility first. For backend-only recovery, copy the complete image reference from a successful [Actions](https://github.com/Kuo-Chun-Ting/piano-accompaniment/actions) summary. Use a previous ACR digest when available.
 
 ```bash
 az containerapp update -g DefaultResourceGroup-EA -n piano-accompaniment \
-  --image "ghcr.io/kuo-chun-ting/piano-accompaniment:<previous-successful-sha>"
+  --image "<previous-successful-image-reference>"
 ```
 
 Verify that revision is ready. The next deployment follows `main`; rerunning an older workflow skips deployment when its SHA differs from `main`.

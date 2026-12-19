@@ -32,6 +32,8 @@ jobs:
   publish:
     needs: test
     runs-on: ubuntu-24.04
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     permissions:
       contents: read
       packages: write
@@ -63,7 +65,18 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - run: docker push "$IMAGE"
+      - name: Push the tested image to GHCR
+        id: push
+        shell: bash
+        run: |
+          docker push "$IMAGE"
+          source=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
+          digest=${source#*@}
+          if [[ "$source" != "${IMAGE%:*}@$digest" || ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::Missing or invalid GHCR digest for $IMAGE"
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: static-site
@@ -79,6 +92,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      packages: read
     concurrency:
       group: piano-accompaniment-azure
       cancel-in-progress: false
@@ -135,11 +149,37 @@ jobs:
         if: steps.target.outputs.deploy == 'true'
         run: test -s static-site/index.html
 
+      - name: Import the tested GHCR image into ACR and verify its digest
+        id: acr
+        if: steps.target.outputs.deploy == 'true'
+        shell: bash
+        env:
+          ACR_NAME: pianoaccompanimentacr
+          SOURCE_DIGEST: ${{ needs.publish.outputs.digest }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          : "${SOURCE_DIGEST:?Missing GHCR digest}"
+          server=$(az acr show --name "$ACR_NAME" --resource-group "$RESOURCE_GROUP" --query loginServer -o tsv)
+          : "${server:?Missing ACR login server}"
+          tag="$CONTAINER_APP:$GITHUB_SHA"
+          az acr import --name "$ACR_NAME" --resource-group "$RESOURCE_GROUP" \
+            --source "${IMAGE%:*}@$SOURCE_DIGEST" --image "$tag" --force \
+            --username "$GITHUB_ACTOR" --password "$GH_TOKEN" --output none
+          imported=$(az acr repository show --name "$ACR_NAME" --image "$tag" --query digest -o tsv)
+          if [[ "$imported" != "$SOURCE_DIGEST" ]]; then
+            echo "::error::ACR digest for $tag does not match GHCR"
+            exit 1
+          fi
+          echo "image=$server/$CONTAINER_APP@$imported" >> "$GITHUB_OUTPUT"
+
       - name: Update Azure Container App and verify the ready revision
         if: steps.target.outputs.deploy == 'true'
         timeout-minutes: 15
         shell: bash
+        env:
+          IMAGE: ${{ steps.acr.outputs.image }}
         run: |
+          : "${IMAGE:?Missing verified ACR image}"
           id=$(az containerapp show --resource-group "$RESOURCE_GROUP" --name "$CONTAINER_APP" --query id -o tsv)
           app="https://management.azure.com${id:?Missing Container App ID}"
           version="api-version=2025-07-01"
@@ -153,11 +193,14 @@ jobs:
             exit 1
           fi
 
-          # Merge Patch replaces arrays. Keep unrelated mounts and volumes.
+          # Merge Patch replaces arrays. Keep other registries, mounts and volumes.
           patch=$(mktemp)
           trap 'rm -f "$patch"' EXIT
-          az rest --url "$app?$version" --query properties.template -o json |
-            jq -e --arg image "$IMAGE" --argjson cooldown "$cooldown_seconds" '
+          az rest --url "$app?$version" --query properties -o json |
+            jq -e --arg image "$IMAGE" --arg server "${IMAGE%%/*}" --argjson cooldown "$cooldown_seconds" '
+              (.configuration.registries // [] | map(select(.server != $server)) +
+                [{server: $server, identity: "system"}]) as $registries |
+              .template |
               if (.containers | length) != 1 then error("Expected a single application container") else
                 .containers[0].image = $image |
                 .containers[0].resources.cpu = 4 |
@@ -167,7 +210,7 @@ jobs:
                   [{volumeName: "piano-models", mountPath: "/runtime/model-store"}]) |
                 .volumes |= ((. // [] | map(select(.name != "piano-models"))) +
                   [{name: "piano-models", storageType: "AzureFile", storageName: "piano-models"}]) |
-                {properties: {template: {containers, volumes, scale: {
+                {properties: {configuration: {registries: $registries}, template: {containers, volumes, scale: {
                   minReplicas: 0, maxReplicas: 1, cooldownPeriod: $cooldown
                 }}}}
               end' > "$patch"
