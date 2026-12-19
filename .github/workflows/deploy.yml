@@ -258,5 +258,4 @@ jobs:
           action: upload
           app_location: static-site
           skip_app_build: true
-          skip_api_build: true
           output_location: ''
