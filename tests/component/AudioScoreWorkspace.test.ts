@@ -984,10 +984,10 @@ test('test_AudioScoreWorkspace_when_startup_is_slow_then_shows_elapsed_time_and_
     // Act & Assert
     expect(wrapper.get('[role=timer]').text()).toBe('00:00')
     await vi.advanceTimersByTimeAsync(999)
-    expect(wrapper.text()).not.toContain('2–3 minutes')
+    expect(wrapper.find('.wait-hint').exists()).toBe(false)
     await vi.advanceTimersByTimeAsync(1)
     expect(wrapper.get('[role=timer]').text()).toBe('00:01')
-    expect(wrapper.get('.wait-hint').text()).toBe('The server may take 2–3 minutes to wake up. It sleeps when inactive to stay on Azure’s free tier.')
+    expect(wrapper.get('.wait-hint').text()).toBe('The server may take about a minute to wake up. It sleeps when inactive to stay on Azure’s free tier.')
     await wrapper.get('[aria-label=Close]').trigger('click')
     await vi.advanceTimersByTimeAsync(64_000)
     await wrapper.get('.transcription-tile button').trigger('click')
@@ -997,7 +997,7 @@ test('test_AudioScoreWorkspace_when_startup_is_slow_then_shows_elapsed_time_and_
     await flushPromises()
     expect(wrapper.get('[role=status]').text()).toContain('Uploading')
     expect(wrapper.find('[role=timer]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('2–3 minutes')
+    expect(wrapper.find('.wait-hint').exists()).toBe(false)
   } finally {
     wrapper.unmount()
     vi.useRealTimers()
@@ -1021,7 +1021,7 @@ test('test_AudioScoreWorkspace_when_wait_cancelled_then_restarts_clock_and_hides
     expect(wrapper.find('[role=timer]').exists()).toBe(false)
     await start()
     expect(wrapper.get('[role=timer]').text()).toBe('00:00')
-    expect(wrapper.text()).not.toContain('2–3 minutes')
+    expect(wrapper.find('.wait-hint').exists()).toBe(false)
   } finally {
     wrapper.unmount()
     vi.useRealTimers()
@@ -1086,7 +1086,7 @@ test.each(['invalid', 'offline', 'timeout'])('test_AudioScoreWorkspace_when_read
     expect(mock_fetch).toHaveBeenCalledOnce()
     expect(wrapper.get('[role=alert]').text()).toBe("Couldn't connect to the transcription service. Please try again.")
     expect(wrapper.find('[role=timer]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('2–3 minutes')
+    expect(wrapper.find('.wait-hint').exists()).toBe(false)
     expect(wrapper.get('.file-info').text()).toContain('song.wav')
     expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeUndefined()
   } finally {
