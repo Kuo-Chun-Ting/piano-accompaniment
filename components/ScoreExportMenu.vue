@@ -58,7 +58,7 @@ function select(format: 'pdf' | 'score'): void {
 
 <template>
   <div ref="root" class="export-menu" @keydown.esc.stop="close(true)" @focusout="$event.relatedTarget && !root?.contains($event.relatedTarget as Node) && close()">
-    <ScoreTransferButton :label="label" :compact="Boolean(scoreTitle)" :busy="busy" :disabled="disabled || busy"
+    <ScoreTransferButton :label="label" :title="t('common.export')" :compact="Boolean(scoreTitle)" :busy="busy" :disabled="disabled || busy"
       aria-haspopup="menu" :aria-expanded="expanded" @click="toggle" />
     <div v-if="expanded" ref="menu" class="options glass" role="menu" :aria-label="label"
       @keydown.down.prevent="switchItem" @keydown.up.prevent="switchItem" @keydown.tab="close(true)">

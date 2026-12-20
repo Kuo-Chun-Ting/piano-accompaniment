@@ -120,17 +120,15 @@ function onDrop(event: DragEvent): void {
 <template>
   <section class="score-shelf" :aria-label="t('common.scores')" @dragover.prevent @drop.prevent="onDrop">
     <header class="shelf-head">
-      <div>
-        <h1>{{ t('common.scores') }}</h1>
-        <p v-if="!persistent">{{ t('library.temporary') }}</p>
-      </div>
+      <h1>{{ t('common.scores') }}</h1>
       <div class="transfers">
         <input ref="picker" type="file" hidden accept=".json,application/json" :disabled="fileLocked" @change="onFile">
-        <ScoreTransferButton :label="t('common.import')" importing :busy="progress === 'Import'" :disabled="fileLocked"
+        <ScoreTransferButton compact importing :label="t('common.import')" :busy="progress === 'Import'" :disabled="fileLocked"
           @click="emit('clearError'); picker?.click()" />
-        <ScoreTransferButton v-if="scores.length" :label="t('common.export')" :title="t('transfer.exportAll')" :busy="progress === 'Export'"
+        <ScoreTransferButton v-if="scores.length" compact :label="t('common.export')" :title="t('transfer.exportAll')" :busy="progress === 'Export'"
           :disabled="Boolean(progress)" @click="emit('exportLibrary')" />
       </div>
+      <p v-if="!persistent">{{ t('library.temporary') }}</p>
     </header>
     <p v-if="transferError" role="alert" class="alert">
       {{ transferError }}
@@ -202,14 +200,16 @@ function onDrop(event: DragEvent): void {
 </template>
 
 <style scoped>
-.transfers { display: flex; gap: 9px; }
+.transfers { display: flex; gap: 4px; }
+.transfers .transfer :deep(svg) { width: 18px; height: 18px; }
+.transfers .transfer:not(:disabled):hover { background: var(--fill); color: var(--label-2); }
 .alert { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--danger-bg); color: var(--danger); font-size: 13px; padding: 6px 10px 6px 12px; border-radius: 12px; margin: 0 0 16px; line-height: 1.4; overflow-wrap: anywhere; }
 .alert button { display: grid; place-items: center; min-width: 30px; height: 30px; border: 0; padding: 0; background: transparent; color: inherit; cursor: pointer; }
 .alert svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
 .score-shelf { width: min(1040px, 100%); margin: 0 auto; }
-.shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 18px; }
+.shelf-head { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; margin-bottom: 18px; }
 .shelf-head h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
-.shelf-head p { margin: 0; color: var(--label-2); font-size: 13px; }
+.shelf-head p { flex-basis: 100%; margin: 0; color: var(--label-2); font-size: 13px; }
 .new-score { position: relative; display: grid; place-items: center; align-content: center; gap: 12px; width: 100%; aspect-ratio: 3 / 4; padding: 0; border: 0; border-radius: 6px; background: var(--fill); color: var(--label); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background .15s; }
 .new-score:hover { background: var(--fill-2); }
 .new-score:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -255,7 +255,9 @@ function onDrop(event: DragEvent): void {
 .rename input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (pointer: coarse), (max-width: 720px) {
   .card-export { width: 44px; height: 44px; top: calc(100cqw * 4 / 3 - 3px); right: -8px; }
-  .transfers { gap: 8px; }
+  .tile:not(.transcription-tile) .text { padding-right: 38px; }
+  .shelf-head { column-gap: 8px; }
+  .transfers { gap: 0; }
   .transfer-dialog button, .alert button { min-height: 44px; min-width: 44px; }
 }
 @media (pointer: coarse) {

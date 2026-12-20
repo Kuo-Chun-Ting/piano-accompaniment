@@ -2,16 +2,17 @@
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
-defineProps<{ label: string, importing?: boolean, compact?: boolean, busy?: boolean }>()
+defineProps<{ label: string, title?: string, importing?: boolean, compact?: boolean, busy?: boolean }>()
 </script>
 
 <template>
   <button type="button" class="transfer" :class="{ glass: !compact, compact }"
-    :aria-label="label" :aria-busy="Boolean(busy)" :title="compact ? t('common.export') : label">
+    :aria-label="label" :aria-busy="Boolean(busy)" :title="title ?? label">
     <span v-if="busy" class="spinner" role="status" :aria-label="importing ? t('transfer.importing') : t('transfer.exporting')" />
     <svg v-else viewBox="0 0 24 24" aria-hidden="true">
-      <path :d="importing ? 'M12 3v12m-4.25-4.25L12 15l4.25-4.25' : 'M12 15V3m-4.25 4.25L12 3l4.25 4.25'" />
-      <path d="M3.5 14v4.5a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2V14" />
+      <path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" />
+      <path d="M21.5 6.5H18a5.5 5.5 0 0 0-5.5 5.5v3.5" />
+      <path :d="importing ? 'M10 13l2.5 2.5L15 13' : 'M19 4l2.5 2.5L19 9'" />
     </svg>
   </button>
 </template>
@@ -22,7 +23,7 @@ defineProps<{ label: string, importing?: boolean, compact?: boolean, busy?: bool
   border-radius: 50%; color: var(--label); background: var(--glass-bg);
   box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-rim), 0 1px 3px #0000001a, 0 2px 8px #0000000f;
 }
-.transfer svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.transfer svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .transfer:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .transfer:disabled { cursor: default; opacity: .5; }
 .transfer:not(:disabled):hover, .transfer[aria-expanded=true] { background: var(--glass-solid); }
