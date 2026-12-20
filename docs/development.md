@@ -101,7 +101,7 @@ Translate messages at display time so open dialogs and errors update immediately
 
 ## Score files
 
-**Export → Score** creates a single `.score.json` file. **Export** beside **Scores** creates `Scores.library.json` with `schemaVersion: 1` and a nonempty `scores` array of complete, independently versioned scores. Each score is limited to 40 MiB of UTF-8 JSON including the Base64-encoded 16-bit FLAC. A problem with any score stops the whole download and identifies the affected titles.
+**Export → Score** creates a single `.score.json` file. **Export** beside **Score Shelf** creates `Scores.library.json` with `schemaVersion: 1` and a nonempty `scores` array of complete, independently versioned scores. Each score is limited to 40 MiB of UTF-8 JSON including the Base64-encoded 16-bit FLAC. A problem with any score stops the whole download and identifies the affected titles.
 
 **Import** recognizes either format by content. The browser validates each score and decodes one recording at a time. After confirmation, one transaction adds all copies with fresh IDs and leaves the user on the shelf. Canceling or failing the import leaves existing scores untouched.
 

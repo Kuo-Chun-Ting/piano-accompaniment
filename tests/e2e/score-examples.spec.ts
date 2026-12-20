@@ -26,7 +26,7 @@ test('test_scoreExamples_when_opened_then_all_three_render_and_play_without_api'
     await page.getByRole('menuitemradio', { name: 'Original Piano' }).click()
     await button('Play').click()
     await expect.poll(async () => Number(await page.getByLabel('Playback progress').inputValue())).toBeGreaterThan(0)
-    await button('Scores').click()
+    await button('Score Shelf').click()
   }
   expect(calls).toEqual([])
 })

@@ -45,7 +45,7 @@ test('test_staticSite_when_transcribed_then_reopens_and_transfers_library_withou
   calls.length = 0
   await page.reload()
   await expect(page.locator('.score-title h2')).toHaveText(job.title)
-  await page.getByRole('button', { name: 'Scores', exact: true }).click()
+  await page.getByRole('button', { name: 'Score Shelf', exact: true }).click()
   await page.getByRole('button', { name: 'Export', exact: true }).click()
   const download = page.waitForEvent('download')
   await page.getByRole('dialog').getByRole('button', { name: 'Export' }).click()
