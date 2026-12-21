@@ -1,5 +1,6 @@
 import { forgetJob, readNotice, readTracking, rememberNotice, submitTracked, subscribeTracking, type PendingUpload, type Tracking } from '~/shared/audio-transcription/trackedJob'
 import { uploadWavError, WAV_HEADER_BYTES } from '~/shared/audio-transcription/uploadWav'
+import type { ExamplePreview } from '~/shared/score-library/scoreExamples'
 import type { ErrorCode } from '~/shared/ui/language'
 import { isJobActive, MAX_AUDIO_UPLOAD_BYTES, type AudioScoreJob } from '~/shared/audio-transcription/job'
 import { isMissingJobError, getUploadErrorCode } from '~/shared/audio-transcription/jobErrors'
@@ -20,7 +21,10 @@ export function useAudioScoreWorkspace(
   let selection = 0
   const apiUrl = useAudioScoreApiUrl()
   const starting = ref(false)
+  // Both sources own the preview while following a peer. Only a local file can be uploaded.
   const file = shallowRef<File | null>(null)
+  const example = shallowRef<ExamplePreview>()
+  const previewFile = computed(() => example.value?.file ?? file.value)
   const job = shallowRef<Omit<AudioScoreJob, 'errorCode'> | null>(null)
   const error = ref<ErrorCode | ''>('')
   const uploading = ref(false)
@@ -33,7 +37,8 @@ export function useAudioScoreWorkspace(
   let disposed = false
 
   async function selectFile(value: File | undefined): Promise<void> {
-    if (busy.value || !value) return
+    // A recording can finish while another tab is uploading. Keep it as a local preview.
+    if ((busy.value && !followingPeer.value) || !value) return
     const current = ++selection
     checking.value = false
     if (!value.name.toLowerCase().endsWith('.wav')) {
@@ -53,7 +58,7 @@ export function useAudioScoreWorkspace(
       error.value = problem === 'INVALID_WAV' ? 'invalid' : problem
       return
     }
-    reset()
+    if (!followingPeer.value) reset()
     file.value = value
   }
 
@@ -132,7 +137,7 @@ export function useAudioScoreWorkspace(
   function finishFailure(next: AudioScoreJob): void {
     forgetJob(next.id)
     hasSharedTracking = false
-    if (followingPeer.value && file.value) return dismissJob()
+    if (followingPeer.value && previewFile.value) return dismissJob()
     followingPeer.value = false
     setJob(next)
     rememberNotice(next)
@@ -282,6 +287,7 @@ export function useAudioScoreWorkspace(
     writeScoreIdToUrl()
     clearJob()
     file.value = null
+    example.value = undefined
   }
 
   function restoreNotice(): boolean {
@@ -308,6 +314,6 @@ export function useAudioScoreWorkspace(
     request?.abort()
   })
 
-  return { file, job, error, busy, starting, uploading, reconnecting, cancelling, selectFile, start, cancel, reset,
+  return { file, example, previewFile, job, error, busy, starting, uploading, reconnecting, cancelling, selectFile, start, cancel, reset,
     checking, peerUpload, followingPeer, handleMissingJob, connect, restoreNotice, complete, reconnect: () => job.value && poll(job.value.id) }
 }

@@ -1,6 +1,6 @@
 # Piano Accompaniment Studio
 
-Turn a WAV recording into a piano accompaniment score. Preview the audio, play the score, and export it as PDF.
+Turn a WAV file or a short YouTube clip into a piano accompaniment score. Preview the audio, play the score, and export it as PDF.
 
 ## Quick Start (Docker)
 
@@ -13,7 +13,7 @@ docker compose up --build -d
 
 Run `npm run models:deploy` once and whenever [models.json](scripts/audio-score/models.json) changes. It downloads and verifies about 2.42 GB under `.audio-score-models/`. Docker mounts that directory read-only. See [model deployment](docs/development.md#models) for Azure Files and updates.
 
-Open [http://localhost:3200/](http://localhost:3200/), choose a WAV file, then select **Transcribe**. Copy `.env.example` to `.env` only if you need a different port.
+Open [http://localhost:3200/](http://localhost:3200/), choose a WAV file or record a clip, then select **Transcribe**. Copy `.env.example` to `.env` only if you need a different port.
 
 To stop:
 
@@ -32,6 +32,13 @@ Let users specify a song title and artist, then have the application find the so
 ## Features
 
 - Upload a WAV file up to 60 seconds and 25 MB (25,000,000 bytes). The demo processes one recording at a time.
+- In desktop Chrome, select **Paste a YouTube link** and load a video. Click the video or the play button to preview.
+  - Click inside the selection or drag the playhead to seek. Click outside to move the clip to a new start.
+  - Drag either handle to see the frame at that end. Drag the space inside the selection or its top or bottom edge to move the whole clip and see its new start. The video stays paused when you release. Press Play to hear the selection from the start, or Esc during a drag to cancel it.
+  - Left and Right move the playhead by 5 seconds, or 1 second with Shift. Click an end handle to adjust that end, or the top or bottom edge to move the whole clip with the same keys. Up and Down adjust preview volume in 5% steps.
+  - Home returns to the start of the selection and keeps the current playback state. Stop returns there and pauses.
+  - Choose **Record selection**, share this site's tab with audio, and stay on the tab until recording ends. Recording uses full player volume and restores your preview volume afterward.
+- On the confirmation screen, download the WAV, adjust the selection and record again, or transcribe directly. Downloading a copy leaves the recording ready to submit.
 - Preview the selected recording before uploading.
 - Choose **Export** next to a title or in an open score. **PDF** prints the current arrangement. **Score** saves an editable copy with piano audio, saved changes, unsaved edits and transposition.
 - Use **Export** beside **Score Shelf** to back up the whole shelf. Use **Import** or drop either [file](docs/development.md#score-files) onto the shelf. Confirm to add independent copies, even for matching titles.
@@ -67,7 +74,10 @@ See the [test inventory](docs/test-inventory.html) for coverage.
 
 ```mermaid
 flowchart LR
-    Upload[WAV upload] --> Server[Nuxt server]
+    Video[Embedded YouTube player] --> Capture[Tab audio to WAV]
+    Capture --> Confirm[Preview WAV]
+    File[Local WAV] --> Confirm
+    Confirm -->|Transcribe| Server[Nuxt server]
     Server --> Models[Python models: separate piano and transcribe]
     Models --> Pipeline[TypeScript: convert notes into score data]
     Pipeline --> Score[VexFlow sheet music]
@@ -81,6 +91,7 @@ Nuxt serves the website and starts the Python models. TypeScript prepares the no
 
 ## Limitations
 
+- Recording requires a secure context (HTTPS or localhost), tab audio sharing, and an embeddable video that plays normally. When playback fails, the selection is kept for another attempt. A recording stays in memory until you leave or reload the page.
 - One recording is processed at a time. Additional requests are rejected rather than queued.
 - Transcription can misidentify notes, repeated strikes, and sustain. Note editing is not available yet.
 - Jobs time out after 30 minutes. A server restart interrupts jobs still running.

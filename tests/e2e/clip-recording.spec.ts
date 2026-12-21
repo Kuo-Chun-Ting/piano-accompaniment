@@ -1,0 +1,201 @@
+import { expect, test } from '../fixtures/site'
+import { uploadWavError, wavDuration } from '../../shared/audio-transcription/uploadWav'
+
+// Chromium automatically accepts only this isolated test tab, never a desktop source.
+test.use({ channel: 'chromium', launchOptions: { args: ['--auto-accept-this-tab-capture'], ignoreDefaultArgs: ['--mute-audio'] } })
+
+// Measure a known tone in 160 ms of the 48 kHz stereo PCM fixture (left channel).
+function markerLevel(wav: Buffer, start: number, hz: number): number {
+  const frames = 7680
+  let real = 0
+  let imaginary = 0
+  for (let i = 0; i < frames; i++) {
+    const sample = wav.readInt16LE(start + i * 4) / 32768
+    const phase = 2 * Math.PI * hz * i / 48000
+    real += sample * Math.cos(phase)
+    imaginary += sample * Math.sin(phase)
+  }
+  return 2 * Math.hypot(real, imaginary) / frames
+}
+
+test('test_clipRecording_when_pasting_a_link_then_only_confirmed_wav_is_sent', async ({ page, api }) => {
+  test.setTimeout(90000)
+  // Arrange
+  // Speaker latency must not trim the tab's audio, e.g. when using Bluetooth.
+  await page.addInitScript(() => {
+    Object.defineProperty(AudioContext.prototype, 'outputLatency', { get: () => .2 })
+  })
+  await page.route('https://www.youtube.com/iframe_api', route =>
+    route.fulfill({ path: 'tests/fixtures/youtubePlayer.js', contentType: 'application/javascript' }))
+  await page.route('**/clip-check.webm', route =>
+    route.fulfill({ path: 'tests/fixtures/clip-check.webm', contentType: 'video/webm' }))
+  await page.goto('/')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await page.locator('.youtube-source').click()
+  await page.getByRole('textbox').fill('https://youtu.be/ZYXwvUtSrQ0')
+  await button('Load').click()
+  const start = page.locator('[data-time=start]')
+  const end = page.locator('[data-time=end]')
+  const video = page.locator('.player-host video')
+  const head = page.locator('.playhead')
+  await expect(end).toHaveValue('01:00')
+  await page.keyboard.press('Space')
+  await expect.poll(() => head.getAttribute('aria-valuenow').then(Number)).toBeGreaterThan(0)
+  await page.mouse.click(8, 100)
+  await expect(page.locator('.clip-editor')).not.toBeFocused()
+  const scroll = await page.evaluate(() => window.scrollY)
+  await page.keyboard.press('Space')
+  await expect(video).toHaveJSProperty('paused', true)
+  expect(await page.evaluate(() => window.scrollY)).toBe(scroll)
+  const timeline = page.locator('.timeline')
+  await timeline.scrollIntoViewIfNeeded()
+  const box = (await timeline.boundingBox())!
+  const duration = await video.evaluate((el: HTMLVideoElement) => Math.floor(el.duration))
+  const x = (t: number) => box.x + box.width * t / duration
+  const y = box.y + box.height / 2
+  await video.click()
+  await expect(button('Pause')).toBeVisible()
+  await page.mouse.click(x(20), y)
+  await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime)).toBeGreaterThan(19)
+  await video.click()
+  await expect(button('Play')).toBeVisible()
+  await page.mouse.click(x(duration - 3), y)
+  const seconds = (n: number) => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0')
+  await expect(start).toHaveValue(seconds(duration - 60))
+  await expect(end).toHaveValue(seconds(duration))
+  await page.mouse.click(x(2), y)
+  await expect(start).toHaveValue('00:02')
+  await expect(end).toHaveValue('01:02')
+  // Use actual pointer hits and browser focus, including the lower edge.
+  await page.mouse.click(x(15), box.y + box.height - 1)
+  await page.keyboard.press('ArrowRight')
+  await expect(start).toHaveValue('00:07')
+  await page.keyboard.press('ArrowDown')
+  await expect(video).toHaveJSProperty('volume', .95)
+  await expect(page.locator('.clip-buttons output')).toHaveText('Volume 95%')
+  await page.keyboard.press('ArrowLeft')
+  await expect(start).toHaveValue('00:02')
+  await page.mouse.move(x(20), y)
+  await page.mouse.down()
+  await page.mouse.move(x(30), y)
+  await page.mouse.up()
+  await expect(start).toHaveValue('00:12')
+  await page.keyboard.press('Shift+ArrowLeft')
+  await expect(start).toHaveValue('00:11')
+  await page.locator('[data-side=start]').click()
+  await page.keyboard.press('ArrowRight')
+  await expect(start).toHaveValue('00:16')
+  await expect(end).toHaveValue('01:11')
+  await page.locator('[data-side=end]').click()
+  await page.keyboard.press('ArrowRight')
+  await expect(end).toHaveValue('01:16')
+  await page.mouse.click(x(2), y)
+  await expect(start).toHaveValue('00:02')
+  for (const [edge, offset] of [[box.y + 1, 2], [box.y + box.height - 1, -2]] as const) {
+    await page.mouse.move(x(15), edge)
+    await page.mouse.down()
+    await page.mouse.move(x(15 + offset), edge)
+    const boundary = offset > 0 ? 4 : 2
+    await expect(head).toHaveAttribute('aria-valuenow', String(boundary))
+    await expect(head).toHaveAttribute('aria-valuemin', String(boundary))
+    await expect(page.locator('.clip-buttons time')).toHaveText(seconds(boundary))
+    await expect(video).toHaveJSProperty('currentTime', boundary)
+    await expect(button('Record selection')).toBeDisabled()
+    await page.mouse.up()
+    await expect(start).toHaveValue(offset > 0 ? '00:04' : '00:02')
+    await expect(end).toHaveValue(offset > 0 ? '01:04' : '01:02')
+    await expect(head).toHaveAttribute('aria-valuenow', String(boundary))
+    await expect(video).toHaveJSProperty('paused', true)
+  }
+  await page.mouse.click(x(15), y)
+  await button('Play').click()
+  await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime)).toBeGreaterThan(10)
+  const left = page.locator('[data-side=start]')
+  await left.hover()
+  await page.mouse.down()
+  await page.mouse.move(x(30) - 6, y)
+  await expect(video).toHaveJSProperty('paused', true)
+  await expect(head).toHaveAttribute('aria-valuenow', '30')
+  await expect(page.locator('.clip-buttons time')).toHaveText('00:30')
+  await page.mouse.move(x(10) - 6, y)
+  await expect(head).toHaveAttribute('aria-valuenow', '10')
+  await expect(video).toHaveJSProperty('currentTime', 10)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(start).toHaveValue('00:02')
+  await expect(video).toHaveJSProperty('paused', false)
+  // Only dragging the playhead keeps the original audio playing until release.
+  await head.hover()
+  await page.mouse.down()
+  await page.mouse.move(x(40), y)
+  await expect.poll(() => head.getAttribute('aria-valuenow').then(Number)).toBeGreaterThan(35)
+  await expect(video).toHaveJSProperty('paused', false)
+  expect(await video.evaluate((el: HTMLVideoElement) => el.currentTime)).toBeLessThan(35)
+  await page.mouse.up()
+  await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime)).toBeGreaterThan(35)
+  const neutralColor = await button('Stop').evaluate(el => getComputedStyle(el).backgroundColor)
+  await button('Pause').focus()
+  await page.keyboard.press('Tab')
+  await expect(button('Stop')).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(button('Stop')).toBeDisabled()
+  await expect(head).toHaveAttribute('aria-valuenow', '2')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Shift+ArrowRight')
+  await expect(head).toHaveAttribute('aria-valuenow', '8')
+  await page.mouse.click(x(40), y)
+  await expect(start).toHaveValue('00:02')
+  await expect(end).toHaveValue('01:02')
+  await end.fill('00:05')
+  await end.press('Enter')
+  await expect(head).toHaveAttribute('aria-valuenow', '5')
+  const startLabel = (await start.boundingBox())!
+  expect(startLabel.x + startLabel.width).toBeLessThan((await end.boundingBox())!.x)
+  await page.keyboard.press('Space')
+  await expect(button('Pause')).toBeVisible()
+  await expect(button('Play')).toBeVisible()
+  await expect(head).toHaveAttribute('aria-valuenow', '5')
+  // Act
+  // During a pre-roll the tab can have audio while the selected video's clock is stopped.
+  await video.evaluate((element: HTMLVideoElement) => {
+    element.muted = true
+    element.volume = .23
+    element.setAttribute('data-stalled', '')
+  })
+  await button('Stop').focus()
+  await page.keyboard.press('Tab')
+  await expect(button('Record selection')).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(page.locator('.clip-cancel')).toBeVisible()
+  expect((await timeline.boundingBox())!.y).toBeCloseTo(box.y, 0)
+  await expect(page.getByRole('alert')).toContainText('playback', { timeout: 10000 })
+  await expect(page.locator('.clip-download')).toHaveCount(0)
+  await expect(page.locator('[data-time=start]')).toHaveValue('00:02')
+  await expect(video).toHaveJSProperty('muted', true)
+  await expect(video).toHaveJSProperty('volume', .23)
+  await video.evaluate(element => element.removeAttribute('data-stalled'))
+  await button('Record selection').click()
+  await expect(page.locator('.clip-download, .clip-error')).toBeVisible({ timeout: 15000 })
+  expect(await page.locator('.clip-error').allTextContents()).toEqual([])
+  const preview = page.locator('.audio-preview .play')
+  await expect(preview).toHaveCSS('width', '36px')
+  await expect(preview).toHaveCSS('background-color', neutralColor)
+  await expect(button('Stop')).toHaveCount(0)
+  const downloaded = page.waitForEvent('download')
+  await button('Download WAV').click()
+  const data = await (await downloaded).createReadStream()
+  const chunks: Buffer[] = []
+  for await (const chunk of data) chunks.push(chunk)
+  const wav = Buffer.concat(chunks)
+  // Assert
+  expect(api.jobs).toEqual([])
+  expect(uploadWavError(wav, wav.length)).toBeUndefined()
+  expect(wavDuration(wav, wav.length)).toBe(3)
+  expect(markerLevel(wav, 44, 650)).toBeGreaterThan(.03)
+  expect(markerLevel(wav, wav.length - 7680 * 4, 1450)).toBeGreaterThan(.03)
+  const upload = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/api/audio-scores'))
+  await button('Transcribe').click()
+  expect((await upload).postDataBuffer()?.equals(wav)).toBe(true)
+  await expect(page.locator('.score-title h2')).toContainText('0002–0005', { timeout: 60000 })
+  expect(api.jobs).toHaveLength(1)
+})

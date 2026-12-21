@@ -14,7 +14,14 @@ test('test_scoreEditor_when_touching_chord_then_saves_only_the_selected_note', a
   const button = (name: string) => page.getByRole('button', { name, exact: true })
 
   // Act
+  const play = page.locator('.score-playback .play')
+  const stop = page.locator('.score-playback .stop')
+  await expect(play).toHaveCSS('width', '44px')
+  const neutralColor = await stop.evaluate(el => getComputedStyle(el).backgroundColor)
+  await expect(play).not.toHaveCSS('background-color', neutralColor)
   await button('Edit score').tap()
+  await expect(play).toHaveCSS('background-color', neutralColor)
+  await expect(play).toHaveCSS('width', '44px')
   await button('A4, bar 1, beat 1').tap()
   await button('D4').tap()
   await button('Raise note').tap()

@@ -64,3 +64,17 @@ test('test_PlaybackControls_when_score_requests_stop_then_exposes_stop_action', 
   expect(wrapper.get('.play').attributes('disabled')).toBeDefined()
   expect(wrapper.get('input').attributes('disabled')).toBeDefined()
 })
+
+test('test_PlaybackControls_when_fractional_then_rounds_duration_but_keeps_elapsed_time_until_end', async () => {
+  // Arrange & Act
+  const wrapper = await mountSuspended(PlaybackControls, { props: {
+    status: 'playing', progress: 0.5, elapsedSeconds: 16.75, durationSeconds: 33.5,
+  } })
+  // Assert
+  expect(wrapper.get('.duration').text()).toBe('00:34')
+  expect(wrapper.get('.elapsed').text()).toBe('00:16')
+  expect(wrapper.get('input').attributes('aria-valuetext')).toBe('00:16 of 00:34')
+  await wrapper.setProps({ status: 'paused', progress: 1, elapsedSeconds: 33.5 })
+  expect(wrapper.get('.elapsed').text()).toBe('00:34')
+  wrapper.unmount()
+})

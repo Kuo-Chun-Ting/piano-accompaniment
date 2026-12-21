@@ -333,7 +333,7 @@ async function downloadPdf(version: ScoreVersion): Promise<void> {
         </div>
         <div class="player-controls">
           <PlaybackControls
-            class="score-playback" :status="playbackStatus" :progress="playbackPosition.progress"
+            class="score-playback" :tone="editing ? 'neutral' : 'accent'" :status="playbackStatus" :progress="playbackPosition.progress"
             :elapsed-seconds="playbackPosition.elapsedSeconds"
             :duration-seconds="playbackPosition.totalDurationSeconds || scoreDurationSeconds"
             show-stop :stop-disabled="playbackStatus === 'idle' && playbackPosition.elapsedSeconds === 0"
@@ -527,8 +527,6 @@ async function downloadPdf(version: ScoreVersion): Promise<void> {
 .review-nav span { display: flex; align-items: center; gap: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .review-nav span::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: light-dark(#af6300, #ffb344); }
 .edit-mode { color: var(--label); font-size: 13px; font-weight: 600; }
-.editing-controls :deep(.transport .play) { background: var(--fill); color: var(--label); }
-.editing-controls :deep(.transport .play:not(:disabled):hover) { background: var(--fill-2); }
 .score-controls {
   position: sticky;
   top: 12px;

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { formatElapsedTime } from '../../../shared/ui/elapsedTime'
+import { formatDuration, formatElapsedTime } from '../../../shared/ui/elapsedTime'
 
 test('test_formatElapsedTime_when_duration_is_zero_then_returns_zero_timestamp', () => {
   // Act
@@ -33,4 +33,11 @@ test('test_formatElapsedTime_when_duration_is_negative_or_fractional_then_normal
   // Assert
   expect(negative).toBe('00:00')
   expect(fractional).toBe('00:05')
+})
+
+test('test_formatDuration_when_fractional_then_rounds_totals_to_nearest_second', () => {
+  // Arrange & Act
+  const durations = [33.49, 33.5, 59.5].map(formatDuration)
+  // Assert
+  expect(durations).toEqual(['00:33', '00:34', '01:00'])
 })

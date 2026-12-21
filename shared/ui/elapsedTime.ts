@@ -4,3 +4,7 @@ export function formatElapsedTime(totalSeconds: number): string {
   const secondsPart = (seconds % 60).toString().padStart(2, '0')
   return `${minutesPart}:${secondsPart}`
 }
+
+export function formatDuration(totalSeconds: number): string {
+  return formatElapsedTime(Math.round(totalSeconds))
+}

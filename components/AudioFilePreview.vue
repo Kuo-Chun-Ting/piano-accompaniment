@@ -72,7 +72,7 @@ function onError(): void {
 <template>
   <section class="audio-preview" :aria-label="t('playback.preview')">
     <audio ref="audio" :src="src" preload="metadata" @loadedmetadata="syncTime" @durationchange="syncTime" @timeupdate="syncTime" @play="playing = true" @pause="playing = false" @ended="playing = false" @error="onError" />
-    <PlaybackControls time-layout="below" :status="playing ? 'playing' : 'paused'" :progress="progress" :elapsed-seconds="elapsed" :duration-seconds="duration" :disabled="disabled || !duration" @toggle="toggle" @seek="seek" />
+    <PlaybackControls tone="neutral" time-layout="below" :status="playing ? 'playing' : 'paused'" :progress="progress" :elapsed-seconds="elapsed" :duration-seconds="duration" :disabled="disabled || !duration" @toggle="toggle" @seek="seek" />
     <p v-if="error" role="alert">{{ t('errors.' + error) }}</p>
   </section>
 </template>
@@ -80,8 +80,5 @@ function onError(): void {
 <style scoped>
 .audio-preview { width: 100%; margin: 16px auto 0; }
 audio { display: none; }
-/* Transcribe is the primary action on this card; preview playback stays secondary. */
-.audio-preview :deep(.transport .play) { background: var(--fill); color: var(--label); }
-.audio-preview :deep(.transport .play:not(:disabled):hover) { background: var(--fill-2); }
 p { color: var(--danger); font-size: 12px; line-height: 1.5; margin: 10px 0 0; }
 </style>

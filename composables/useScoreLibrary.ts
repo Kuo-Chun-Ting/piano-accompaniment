@@ -238,7 +238,7 @@ export function useScoreLibrary() {
 
   return {
     scores, opened, persistent, refresh, open, openExample, close, remove, rename, createFromJob,
-    importScores, exportScore, exportCard, exportLibrary, saveScore, saveDraft, saveTransposeOffset,
+    importScores, exportScore, exportCard, exportLibrary, download, saveScore, saveDraft, saveTransposeOffset,
   }
 
   function show(found: OpenedScoreDocument, audio: Blob | null): void {

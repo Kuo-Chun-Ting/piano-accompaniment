@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import ScoreExamples from './ScoreExamples.vue'
+import ClipEditor from './ClipEditor.vue'
+import { canRecordClip } from '~/shared/clip/access'
+import type { ClipSelection } from '~/shared/clip/selection'
 import ProductIcon from './ProductIcon.vue'
 import StudioSurface from './StudioSurface.vue'
 import { MAX_AUDIO_SECONDS, MAX_AUDIO_UPLOAD_BYTES, AUDIO_SCORE_PHASES, audioScorePhase, audioScoreStageKey } from '~/shared/audio-transcription/job'
@@ -15,7 +18,7 @@ const { t } = useI18n()
 const emit = defineEmits<{ busy: [value: boolean]; result: [value: boolean] }>()
 const library = useScoreLibrary()
 const {
-  file, job, error, busy, starting, uploading, reconnecting, cancelling, selectFile, start, cancel, reset, reconnect,
+  file, example, previewFile, job, error, busy, starting, uploading, reconnecting, cancelling, selectFile, start, cancel, reset, reconnect,
   checking, peerUpload, followingPeer, handleMissingJob, connect, restoreNotice, complete,
 } = useAudioScoreWorkspace(library, finishUpload)
 const { scores, opened, persistent } = library
@@ -24,9 +27,15 @@ const uploadHost = ref<HTMLDialogElement | HTMLDivElement | null>(null)
 const uploadOpen = ref(false)
 const dragging = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
-const example = shallowRef<ExamplePreview>()
+const tryExampleButton = ref<HTMLButtonElement | null>(null)
+const examplePicker = ref<'back' | ExamplePreview['slug']>()
 const openingExample = ref(false)
-const previewFile = computed(() => example.value?.file ?? file.value)
+const supportsClips = ref(false)
+const clipEditor = ref(false)
+const recording = ref(false)
+const clip = shallowRef<ClipSelection>()
+const clipSource = ref<HTMLButtonElement>()
+watch(file, () => { clip.value = undefined }, { flush: 'sync' })
 const hasSeparatePreview = computed(() => followingPeer.value && Boolean(previewFile.value))
 const filename = computed(() => previewFile.value?.name || peerUpload.value?.fileName || (job.value?.title ? `${job.value.title}.wav` : ''))
 const filenameParts = computed(() => {
@@ -41,7 +50,11 @@ const { confirmation, progress, error: transferError, prepareImport, prepareExpo
 const importing = computed(() => progress.value === 'Import')
 const locked = computed(() => busy.value || reconnecting.value || saving.value)
 const fileLocked = computed(() => locked.value || Boolean(finishedJob.value) || importing.value || openingExample.value)
-const showExamples = computed(() => !peerUpload.value && !file.value && !job.value && !checking.value && !progress.value && !confirmation.value)
+const choosingSource = computed(() => !previewFile.value && !job.value && !locked.value)
+const submitLabel = computed(() => {
+  if (example.value) return openingExample.value ? t('transcription.opening') : t('examples.open')
+  return job.value?.status === 'failed' ? t('common.retry') : t('transcription.start')
+})
 const needsFile = computed(() => Boolean(job.value && !file.value && !locked.value && !finishedJob.value))
 const stage = computed(() => uploading.value ? 'uploading' : peerUpload.value?.stage ?? job.value?.stage ?? '')
 const phase = computed(() => audioScorePhase(stage.value))
@@ -72,14 +85,20 @@ const transcription = computed(() => {
   return { title, label: locked.value ? statusText.value : t('transcription.failed') }
 })
 /** The shelf shows whenever it has something on it: stored scores or a minimized job. */
-const showShelf = computed(() => scores.value.length > 0 || Boolean(transcription.value && !uploadOpen.value))
+const shelfBeforeEditor = ref(false)
+const showShelf = computed(() => clipEditor.value ? shelfBeforeEditor.value : scores.value.length > 0 || Boolean(transcription.value && !uploadOpen.value))
+const showUpload = computed(() => !showShelf.value || uploadOpen.value)
+const canChooseExample = computed(() => showUpload.value && choosingSource.value && !checking.value && !progress.value && !confirmation.value)
+watch(canChooseExample, allowed => {
+  if (!allowed) examplePicker.value = undefined
+})
 /** Closing leaves the card only when there is a shelf to return to or a job to minimize. */
 const closable = computed(() => showShelf.value || locked.value)
-watch(() => busy.value || importing.value, value => emit('busy', value), { immediate: true })
+watch(() => busy.value || importing.value || recording.value, value => emit('busy', value), { immediate: true })
 watch(opened, value => emit('result', Boolean(value)), { immediate: true })
 
 function finishUpload(savedId?: string): void {
-  if (previewFile.value) return
+  if (previewFile.value || clipEditor.value) return
   const show = uploadOpen.value && !opened.value
   uploadOpen.value = false
   if (savedId && show) void library.open(savedId)
@@ -113,27 +132,58 @@ watch([uploadHost, uploadOpen], ([host, open]) => {
 })
 
 onMounted(async () => {
+  supportsClips.value = canRecordClip()
   await library.refresh()
   const shown = readScoreIdFromUrl()
   const bookmarked = shown && await library.open(shown)
   if (shown && !bookmarked) writeScoreIdToUrl()
   const tracked = connect()
-  if (!bookmarked) uploadOpen.value = tracked || restoreNotice()
+  // The user may have opened the editor while the shelf was loading.
+  if (!bookmarked && (tracked || restoreNotice())) uploadOpen.value = true
 })
 
 function closeScore(): void {
   library.close()
 }
 
+function editClip(): void {
+  if (fileLocked.value || checking.value) return
+  shelfBeforeEditor.value = showShelf.value
+  uploadOpen.value = true
+  clipEditor.value = true
+  error.value = ''
+}
+
+async function leaveClip(): Promise<void> {
+  clipEditor.value = false
+  await nextTick()
+  clipSource.value?.focus()
+}
+
+async function acceptClip(value: File, selection: ClipSelection): Promise<void> {
+  await selectFile(value)
+  if (file.value === value) clip.value = selection
+  clipEditor.value = false
+}
+
+function showExamples(): void {
+  examplePicker.value = example.value?.slug ?? 'back'
+  example.value = undefined
+  error.value = ''
+}
+
+async function backToSources(): Promise<void> {
+  examplePicker.value = undefined
+  await nextTick()
+  tryExampleButton.value?.focus()
+}
+
 function selectExample(preview: ExamplePreview): void {
+  examplePicker.value = undefined
+  uploadOpen.value = true
   error.value = ''
   transferError.value = undefined
   example.value = preview
-}
-
-function removeFile(): void {
-  example.value = undefined
-  reset()
 }
 
 // The preview mix stays out of the upload queue, including on retries.
@@ -154,18 +204,18 @@ async function transcribe(): Promise<void> {
 }
 
 async function openUpload(value?: File): Promise<void> {
-  if (progress.value || openingExample.value) return
+  if (progress.value || openingExample.value || clipEditor.value) return
   transferError.value = undefined
-  if (!value && !locked.value && error.value) removeFile()
+  if (!value && !locked.value && error.value && !clip.value) reset()
   uploadOpen.value = true
   if (!fileLocked.value && value) {
+    examplePicker.value = undefined
     await selectFile(value)
-    if (file.value) example.value = undefined
   }
 }
 
 function importFile(value: File): void {
-  if (!locked.value && !finishedJob.value) void prepareImport(value)
+  if (!locked.value && !finishedJob.value && !clipEditor.value) void prepareImport(value)
 }
 
 async function confirmTransfer(): Promise<void> {
@@ -173,19 +223,22 @@ async function confirmTransfer(): Promise<void> {
   await confirm()
   if (incoming && !transferError.value) {
     uploadOpen.value = false
-    if (file.value && !job.value) reset()
+    if (file.value && !job.value && !clip.value) reset()
   }
 }
 
-/** Closing during transcription minimizes the dialog; otherwise it discards the file. */
+/** Keep completed recordings in this tab until explicitly removed, replaced or saved. */
 function closeUpload(): void {
-  if (importing.value || openingExample.value) return
-  if (!locked.value && !finishedJob.value) removeFile()
+  if (importing.value || openingExample.value || recording.value || (clipEditor.value && checking.value)) return
+  clipEditor.value = false
+  if (!locked.value && !finishedJob.value && !clip.value) reset()
   uploadOpen.value = false
 }
 
 function onUploadCancel(event: Event): void {
   event.preventDefault()
+  if (examplePicker.value) return void backToSources()
+  if (clipEditor.value && !recording.value) return void leaveClip()
   closeUpload()
 }
 
@@ -239,41 +292,55 @@ function onDragLeave(event: DragEvent): void {
     </template>
     <template v-else>
       <ScoreShelf v-if="showShelf || (!transcription && !filename)" :scores="scores" :persistent="persistent" :transcription="transcription"
-        :locked="locked || Boolean(finishedJob)" :progress="progress" :confirmation="confirmation" :transfer-error="transferError && scoreErrorText(transferError, t)"
+        :locked="locked || Boolean(finishedJob) || clipEditor" :progress="progress" :confirmation="confirmation" :transfer-error="transferError && scoreErrorText(transferError, t)"
         @import-file="importFile" @export-library="prepareExport" @export-card="exportCard"
         @clear-error="transferError = undefined" @cancel-transfer="confirmation = undefined" @confirm-transfer="confirmTransfer"
         @open="transferError = undefined; library.open($event)" @remove="library.remove" @rename="library.rename"
         @new-score="openUpload()" @choose-file="openUpload" @show-transcription="uploadOpen = true" />
-      <component :is="showShelf ? 'dialog' : 'div'" ref="uploadHost" :class="{ 'upload-dialog': showShelf, 'choosing-file': showExamples && !example }"
+      <component :is="showShelf ? 'dialog' : 'div'" ref="uploadHost" :class="{ 'upload-dialog': showShelf, 'choosing-file': choosingSource, 'editing-clip': clipEditor }"
         :aria-label="showShelf ? t('transcription.new') : undefined" @cancel="onUploadCancel" @click="onUploadBackdrop">
-        <StudioSurface v-if="!showShelf || uploadOpen" class="audio-import import-panel" :class="{ 'drag-active': dragging }">
-          <div class="drop-zone" :class="{ dragging, selected: filename, disabled: fileLocked }"
+        <StudioSurface v-if="showUpload" class="audio-import import-panel" :class="{ 'drag-active': dragging }">
+          <ClipEditor v-if="clipEditor" :previous="clip" :disabled="fileLocked || checking"
+            @recording="recording = $event" @back="leaveClip" @done="acceptClip" @dragover.prevent @drop.prevent />
+          <div v-else class="drop-zone" :class="{ dragging, selected: filename, disabled: fileLocked, 'picking-example': examplePicker }"
             @dragover.prevent="dragging = !fileLocked" @dragleave="onDragLeave" @drop.prevent="onDrop">
-            <div class="file-row">
-              <label class="file-picker" :class="{ 'file-info': filename }" :title="filename ? t('transcription.another') : undefined">
+            <ScoreExamples v-if="examplePicker" :initial-focus="examplePicker" @back="backToSources" @select="selectExample" />
+            <h2 v-else-if="choosingSource">{{ t('transcription.new') }}</h2>
+            <div v-if="!examplePicker" class="file-row">
+              <label class="file-picker" :class="{ 'file-info': filename }" :title="filename && !example ? t('transcription.another') : undefined">
                 <ProductIcon class="note-icon" />
                 <span v-if="filename" class="filename" :title="filename" :aria-label="filename"><span class="filename-start">{{ filenameParts.start }}</span><span class="filename-tail">{{ filenameParts.tail }}</span></span>
                 <span v-else class="picker-caption"><span>{{ t('transcription.choose') }}</span><span id="audio-file-limit" class="file-limit">{{ t('transcription.limits', limits) }}</span></span>
-                <input ref="fileInput" :aria-label="t('transcription.file')" :aria-describedby="!filename ? 'audio-file-limit' : undefined" type="file" accept=".wav,audio/wav" :disabled="fileLocked" @change="onFile">
+                <svg v-if="choosingSource" class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+                <input v-if="!example" ref="fileInput" :aria-label="t('transcription.file')" :aria-describedby="!filename ? 'audio-file-limit' : undefined" type="file" accept=".wav,audio/wav" :disabled="fileLocked" @change="onFile">
               </label>
-              <button v-if="filename && !fileLocked" class="remove-file" :aria-label="t('transcription.remove')" :title="t('transcription.remove')" @click="removeFile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg></button>
+              <button v-if="clip && file" class="remove-file clip-download" :aria-label="t('clip.download')" :title="t('clip.download')" @click="library.download(file)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3" /></svg>
+              </button>
+              <button v-if="filename && !fileLocked" class="remove-file" :aria-label="t('transcription.remove')" :title="t('transcription.remove')" @click="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg></button>
               <span v-else-if="filename" class="remove-placeholder" aria-hidden="true" />
             </div>
+            <button v-if="supportsClips && canChooseExample && !examplePicker" ref="clipSource" type="button" class="file-picker youtube-source" @click="editClip">
+              <svg class="note-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="0" y="4" width="24" height="16" rx="5" fill="#ed1e2b" /><path fill="white" d="M10 8.5v7l6-3.5z" /></svg>
+              <span class="picker-caption">{{ t('clip.paste') }}<span class="file-limit">{{ t('clip.limits', limits) }}</span></span>
+              <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+            </button>
             <AudioFilePreview v-if="previewFile" :file="previewFile" :disabled="openingExample" />
           </div>
-          <ScoreExamples v-if="showExamples" v-show="!example" @select="selectExample" />
-          <footer class="import-footer">
-            <div class="progress-slot">
+          <footer v-if="!clipEditor && (!choosingSource || error)" class="import-footer">
+            <button v-if="clip && !fileLocked" class="reselect-example reselect-clip" :disabled="checking" @click="editClip">{{ t('clip.reselect') }}</button>
+            <button v-else-if="example && !locked" type="button" class="reselect-example" :disabled="fileLocked || checking" @click="showExamples">{{ t('examples.reselect') }}</button>
+            <div v-else-if="!choosingSource" class="progress-slot">
               <ol v-if="locked && !starting && !hasSeparatePreview && peerUpload?.stage !== 'starting'" class="phase-progress" :class="{ advancing }" :aria-label="t('transcription.phases')">
                 <li v-for="(label, index) in AUDIO_SCORE_PHASES" :key="label"
                   :class="{ complete: index < phase, current: index === phase }"
                   :aria-label="t('transcription.' + label)" :aria-current="index === phase ? 'step' : undefined" />
               </ol>
             </div>
-            <div class="actions">
+            <div v-if="!choosingSource" class="actions">
               <template v-if="hasSeparatePreview && locked && !reconnecting">
                 <p role="status" class="stage">{{ transcription?.title }} · {{ statusText }}</p>
-                <button class="primary" disabled data-test="start-transcription">{{ t('transcription.start') }}</button>
+                <button class="primary" disabled data-test="start-transcription">{{ submitLabel }}</button>
               </template>
               <template v-else-if="locked">
                 <p role="status" aria-live="polite" class="stage">{{ statusText }}</p>
@@ -283,7 +350,7 @@ function onDragLeave(event: DragEvent): void {
               </template>
               <button v-else-if="finishedJob" class="primary" data-test="retry-save" @click="saveFinished">{{ t('common.retry') }}</button>
               <button v-else-if="needsFile" class="primary" data-test="start-transcription" @click="fileInput?.click()">{{ t('transcription.reselect') }}</button>
-              <button v-else class="primary" :disabled="!previewFile || checking || fileLocked" data-test="start-transcription" @click="transcribe">{{ openingExample ? t('transcription.opening') : job?.status === 'failed' ? t('common.retry') : t('transcription.start') }}</button>
+              <button v-else class="primary" :disabled="!previewFile || checking || fileLocked" data-test="start-transcription" @click="transcribe">{{ submitLabel }}</button>
             </div>
             <p v-if="starting && waitSeconds >= 1" class="wait-hint" aria-live="polite">
               <strong>{{ t('transcription.wake') }}</strong> {{ t('transcription.sleep') }}
@@ -291,10 +358,11 @@ function onDragLeave(event: DragEvent): void {
             <p v-if="needsFile" class="file-notice">{{ t('transcription.reselectHint') }}</p>
             <p v-if="error" role="alert" class="error">{{ t('errors.' + error, limits) }}</p>
           </footer>
-          <button v-if="closable && !importing && !openingExample" class="close-upload" type="button" :aria-label="t('common.close')" :title="t('common.close')" @click="closeUpload">
+          <button v-if="closable && !importing && !openingExample && !recording" class="close-upload" type="button" :aria-label="t('common.close')" :title="t('common.close')" @click="closeUpload">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg>
           </button>
         </StudioSurface>
+        <button v-if="canChooseExample && !examplePicker && !clipEditor" ref="tryExampleButton" class="try-example" type="button" @click="showExamples">{{ t('examples.try') }}</button>
       </component>
     </template>
   </section>
@@ -304,15 +372,19 @@ function onDragLeave(event: DragEvent): void {
 .audio-workspace { min-width: 0; }
 .audio-import { position: relative; width: 380px; max-width: 100%; margin: clamp(48px, 15vh, 160px) auto 0; }
 .upload-dialog { width: 380px; max-width: calc(100% - 24px); padding: 0; border: 0; background: transparent; overflow: visible; }
-.upload-dialog.choosing-file { margin: max(60px, min(50dvh - 130px, 100dvh - 445px)) auto auto; }
-.choosing-file:not(.upload-dialog) .audio-import { margin-top: clamp(14px, min(15dvh, 100dvh - 546px), 160px); }
-.choosing-file .drop-zone { padding-bottom: 4px; }
+.choosing-file:not(.upload-dialog) .audio-import { margin-top: clamp(14px, min(15dvh, 100dvh - 450px), 160px); }
 @media (max-height: 540px) {
-  .upload-dialog.choosing-file .audio-import { max-height: calc(100dvh - 72px); overflow-y: auto; }
-  .upload-dialog.choosing-file .audio-import .close-upload { position: fixed; top: 6px; right: max(12px, 50vw - 190px); }
+  .upload-dialog { margin: 60px auto auto; }
+  .upload-dialog .audio-import { max-height: calc(100dvh - 72px); overflow-y: auto; }
+  .upload-dialog .audio-import .close-upload { position: fixed; top: 6px; right: max(12px, 50vw - 190px); }
 }
-.upload-dialog::backdrop { background: #0000004d; }
+.upload-dialog::backdrop { background: light-dark(#0003, #000b); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
 .upload-dialog .audio-import { margin: 0; }
+.editing-clip.upload-dialog:has(.player-host), .editing-clip .audio-import:has(.player-host) { width: 524px; }
+.editing-clip:not(.upload-dialog) .audio-import:has(.player-host) { margin-top: 18px; }
+.editing-clip.upload-dialog .audio-import { max-height: none; overflow: visible; }
+.editing-clip.upload-dialog .clip-editor { max-height: calc(100dvh - 100px); overflow-y: auto; }
+.editing-clip.upload-dialog .audio-import .close-upload { position: absolute; top: -44px; right: 0; }
 .close-upload { position: absolute; top: -44px; right: 0; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--card); color: var(--label-2); }
 .close-upload svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .close-upload:hover { color: var(--label); }
@@ -326,19 +398,38 @@ function onDragLeave(event: DragEvent): void {
 }
 .audio-import.import-panel.drag-active { box-shadow: 0 0 0 3px var(--accent), 0 12px 40px #00000012; }
 .drop-zone { padding: 22px 22px 18px; border-radius: 24px 24px 0 0; }
+.choosing-file .drop-zone { padding: 21px 14px 16px; }
+.choosing-file .picking-example { padding: 0; }
+.drop-zone h2 { margin: 0 10px 9px; font-size: 19px; letter-spacing: -.02em; line-height: 26px; }
 .import-footer { padding: 0 22px 22px; }
 .progress-slot { height: 18px; display: flex; align-items: center; }
 .file-row { display: flex; align-items: center; min-width: 0; gap: 8px; }
-.file-picker { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; flex: 1; gap: 14px; min-height: 76px; border-radius: 12px; cursor: pointer; }
-.selected .file-picker { min-height: 48px; justify-content: flex-start; }
-.file-picker:hover .note-icon { background: var(--fill-2); }
+.file-picker { position: relative; display: flex; align-items: center; min-width: 0; flex: 1; gap: 14px; min-height: 48px; border-radius: 12px; }
+.file-picker:has(input:enabled) { cursor: pointer; }
+.choosing-file .file-picker { min-height: 74px; padding: 8px 11px; }
+@media (max-width: 350px) {
+  .choosing-file .file-picker { gap: 8px; padding-inline: 6px; }
+}
+@media (hover: hover) {
+  .choosing-file .file-picker:hover { background: var(--fill); }
+  .selected .file-picker:has(input:enabled):hover .note-icon { background: var(--fill-2); }
+}
 .note-icon { box-sizing: border-box; width: 44px; height: 48px; flex-shrink: 0; padding: 9px 10px; border-radius: 11px; background: var(--fill); color: var(--label); transition: background .15s; }
-.picker-caption { display: flex; flex-direction: column; gap: 4px; font-size: 15px; font-weight: 500; }
-.file-limit { color: var(--label-2); font-size: 12px; font-weight: 400; }
+.choosing-file .note-icon { width: 26px; height: 30px; padding: 1px; background: transparent; }
+.picker-caption { display: flex; flex-direction: column; flex: 1; gap: 5px; font-size: 15px; font-weight: 550; }
+.file-limit { color: var(--label-2); font-size: 13px; font-weight: 400; text-wrap: balance; }
+.chevron { width: 16px; height: 16px; flex-shrink: 0; fill: none; color: var(--label-3); stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .filename { display: flex; min-width: 0; font-size: 15px; font-weight: 500; white-space: nowrap; }
 .filename-start { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .filename-tail { flex-shrink: 0; }
 button { position: relative; font: inherit; font-size: 15px; padding: 10px 18px; border-radius: 22px; border: 0; background: var(--fill); color: var(--label); cursor: pointer; }
+.youtube-source { width: 100%; text-align: left; background: transparent; }
+.clip-download { color: var(--accent); }
+.try-example, .reselect-example { display: block; min-height: 44px; margin: 3px auto 0; padding: 0 18px; background: transparent; color: light-dark(#0066ce, #54aaff); font-size: 14px; font-weight: 500; }
+.upload-dialog .try-example { color: light-dark(#003e85, #89caff); font-weight: 600; }
+.reselect-example { margin: -10px auto 8px; }
+.reselect-example:disabled { opacity: .5; }
+.try-example:hover, .reselect-example:enabled:hover { text-decoration: underline; text-underline-offset: 3px; }
 input[type="file"] { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 .remove-file { flex-shrink: 0; width: 28px; height: 28px; padding: 0; border-radius: 50%; background: var(--fill); color: var(--label-2); display: grid; place-items: center; }
 .remove-placeholder { flex-shrink: 0; width: 28px; }

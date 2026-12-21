@@ -119,7 +119,7 @@
       <summary>測試環境與計數方式</summary>
       <p>每個標題對應一個測試函式。使用多組參數時，標題旁會標示案例數。各層級和範圍都按案例計數。</p>
       <p>本機與 CI 用 <code>npm run test:e2e</code> 從靜態站（3500）執行 <code>tests/e2e</code> 和 <code>tests/static</code>。<code>tests/fixtures/site.ts</code> 檢查 API 來源並轉送至本機容器（3400）。核心轉譜流程只替換四個 AI 推論工具。</p>
-      <p>日常 E2E 跑 9 項。另有 2 項本機樂譜測試，只在執行 <code>npm run audio:score:verify</code> 時載入《安靜》和《楓》。</p>
+      <p>日常 E2E 跑 10 項。另有 2 項本機樂譜測試，只在執行 <code>npm run audio:score:verify</code> 時載入《安靜》和《楓》。</p>
       <p>歌詞、閱讀、編輯、PDF 與單曲匯入匯出測試用 <code>tests/e2e/restoreJob.ts</code> 載入固定樂譜和鋼琴音軌。重新整理後從瀏覽器讀取已存的譜。</p>
       <p>樂譜儲存測試涵蓋記憶體和 IndexedDB（fake-indexeddb）。書架與上傳視窗的元件測試使用記憶體儲存，模擬縮圖繪製。</p>
     </details>
@@ -153,18 +153,28 @@
           <h2>重新整理後保留語言</h2>
           <dl>
             <dt>Arrange</dt><dd>瀏覽器預設英文與淺色模式。</dd>
-            <dt>Act</dt><dd>切換至繁中後重新整理。</dd>
-            <dt>Assert</dt><dd>選單已收起，頁面語言是 zh-TW，轉譜與外觀按鈕均為繁中。</dd>
+            <dt>Act</dt><dd>切換至繁中後重新整理，再選取 WAV。</dd>
+            <dt>Assert</dt><dd>選單收起，頁面語言是 zh-TW。外觀、試用範例和選檔控制項都使用繁中，選檔後才顯示「開始轉譜」。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="分頁錄音與轉譜" data-file="tests/e2e/clip-recording.spec.ts">
+        <article data-test="test_clipRecording_when_pasting_a_link_then_only_confirmed_wav_is_sent">
+          <h2>貼上連結後錄製最後一次選段並核對送件內容</h2>
+          <dl>
+            <dt>Arrange</dt><dd>在獨立 Chromium 分頁模擬 200 毫秒的耳機延遲。貼入連結，以測試播放器載入影片，點影片播放再點片尾，試聽後改選 00:02 到 00:05。</dd>
+            <dt>Act</dt><dd>載入後按空白鍵，點卡片外的空白處再按一次。點下緣再按方向鍵，調低音量。拖框內平移後用 Shift 微調，再點左右把手調整起訖。播放時拖左端再按 Esc。單獨拖播放頭，用 Tab 選停止並按空白鍵，按右鍵及 Shift 加右鍵，停在終點時按空白鍵重播。影片靜音、音量 23 時用 Tab 和空白鍵啟動錄製，模擬播放停滯，恢復後重錄、下載 WAV，再按「開始轉譜」。</dd>
+            <dt>Assert</dt><dd>首次按鍵播放，點空白處後可暫停且頁面不捲動。停止與錄製按鈕各執行一次。選到的目標持續接受左右鍵，音量提示與影片音量皆為 95%。拖曳時暫停，比對影片實際時間、黑線、左下時間與滑桿界限，平移放開後仍暫停。Esc 還原並續播。拖播放頭時繼續播放，放開才跳轉。停止後仍能用鍵盤。確認卡有 36 px 灰色播放鍵，沒有停止鍵。靠近片尾保留長度。短選段時間不重疊，開始錄製後時間軸不位移。不同步時保留起訖且不產檔，還原音量和靜音。重錄後的三秒 WAV 保留開頭 650 Hz 與結尾 1,450 Hz 標記音。確認後只送一次，內容與下載檔相同。</dd>
           </dl>
         </article>
       </section>
       <section class="scope" data-name="內建範例" data-file="tests/e2e/score-examples.spec.ts">
         <article data-test="test_scoreExamples_when_opened_then_all_three_render_and_play_without_api">
-          <h2>不用轉譜服務也能試聽、看譜和播放</h2>
+          <h2>從空首頁與樂譜架試聽並開啟三首範例</h2>
           <dl>
-            <dt>Arrange</dt><dd>已封鎖 API。首頁提供 Greensleeves、Gymnopédie No. 1 和 Unify。</dd>
-            <dt>Act</dt><dd>從 Try an example 試聽第一首。依序選取三首範例，按 Transcribe 開譜，再選 Original Piano 播放。</dd>
-            <dt>Assert</dt><dd>第一首能試聽。三首都顯示正確曲名和五線譜，播放進度都會前進，全程沒有發出 API 請求。</dd>
+            <dt>Arrange</dt><dd>封鎖轉譜 API，從空樂譜架開始。</dd>
+            <dt>Act</dt><dd>依序試聽三首範例，使用重選與 Esc 返回，再按「開啟範例樂譜」播放原始鋼琴。</dd>
+            <dt>Assert</dt><dd>重選時焦點回到原曲目，返回時回到「試用範例」。三首的時長和曲名正確，樂譜可播放，全程沒有轉譜請求。</dd>
           </dl>
         </article>
       </section>
@@ -174,7 +184,7 @@
           <dl>
             <dt>Arrange</dt><dd>模擬手機直向觸控。D 大調樂譜的第一拍有 D4、F♯4、A4 三個音。</dd>
             <dt>Act</dt><dd>進入編輯模式，點和弦再選 D4。按一次 Raise note，儲存並重新整理，再進入編輯模式。</dd>
-            <dt>Assert</dt><dd>第一拍仍有三個音。D4 變為 E4，F♯4 和 A4 不變。</dd>
+            <dt>Assert</dt><dd>第一拍仍有三個音。D4 變為 E4，F♯4 和 A4 不變。播放鍵在編輯時改用與停止鍵相同的底色，觸控寬度維持 44 px。</dd>
           </dl>
         </article>
       </section>
@@ -352,21 +362,319 @@
           </dl>
         </article>
       </section>
+      <section class="scope" data-name="選段與錄音確認" data-file="tests/component/ClipEditor.test.ts">
+        <article data-test="test_ClipEditor_when_new_link_then_can_record_but_preview_never_captures">
+          <h2>使用自己的連結試聽、調整選段</h2>
+          <dl>
+            <dt>Arrange</dt><dd>貼入新的影片網址並載入播放器。</dd>
+            <dt>Act</dt><dd>開始試聽，再用鍵盤移動起點。</dd>
+            <dt>Assert</dt><dd>播放器使用貼入的影片。起點跨過播放頭時從新起點繼續試聽，沒有錄音或送件。離開時釋放播放器。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_opened_before_shelf_loads_then_direct_transcription_opens_the_score">
+          <h2>樂譜架載入中就進入選段，轉譜完成後自動開啟樂譜</h2>
+          <dl>
+            <dt>Arrange</dt><dd>暫停首次讀取樂譜架，先貼入影片連結進入選段。</dd>
+            <dt>Act</dt><dd>讓空樂譜架載入完成，錄製後直接按「開始轉譜」。</dd>
+            <dt>Assert</dt><dd>儲存新樂譜並直接顯示樂譜編輯器。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_recorded_then_previews_downloads_and_retries_same_file_after_reopening">
+          <h2>重錄或送件失敗時保留原檔</h2>
+          <dl>
+            <dt>Arrange</dt><dd>從已有樂譜的書架開啟播放器。</dd>
+            <dt>Act</dt><dd>試聽後修改起訖並錄製。重錄失敗後返回，送件失敗後關閉再開啟並重試。</dd>
+            <dt>Assert</dt><dd>只錄下最後選定的片段。可下載或重新選段，重試時送出同一份檔案。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_cancelled_then_ignores_late_result_and_preserves_selection">
+          <h2>取消後忽略遲到的錄音</h2>
+          <dl>
+            <dt>Arrange</dt><dd>開始錄製，讓結果延後回來。</dd>
+            <dt>Act</dt><dd>取消後傳回舊檔。</dd>
+            <dt>Assert</dt><dd>保留選段，不顯示舊檔或送件。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_peer_starts_during_recording_then_keeps_our_take_and_waits">
+          <h2>其他分頁送件時保留本頁錄音</h2>
+          <dl>
+            <dt>Arrange</dt><dd>在空樂譜架開啟播放器並開始錄製。</dd>
+            <dt>Act</dt><dd>模擬另一分頁開始上傳，讓本站完成錄音，再結束另一分頁的上傳。</dd>
+            <dt>Assert</dt><dd>確認畫面一直顯示本頁檔名。另一分頁的任務結束後才可送件。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_chrome_cannot_open_sharing_then_prompts_to_focus_and_preserves_selection">
+          <h2>Chrome 無法開啟分頁分享時可重試</h2>
+          <dl>
+            <dt>Arrange</dt><dd>起點設為 00:15，模擬 Chrome 拒絕背景視窗的分享要求。</dd>
+            <dt>Act</dt><dd>按紅色錄製鍵。</dd>
+            <dt>Assert</dt><dd>提示切到前景再試，保留起點與錄製按鈕，不產生檔案或送件。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_playback_is_interrupted_then_stops_recording_and_retains_range">
+          <h2>播放器報錯時保留時間</h2>
+          <dl>
+            <dt>Arrange</dt><dd>將起點改為 01:12 後開始錄製。</dd>
+            <dt>Act</dt><dd>模擬播放器回報無法播放。</dd>
+            <dt>Assert</dt><dd>停止錄音且不產生檔案，顯示錯誤並保留原起點。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_video_is_clicked_then_preview_and_shortcuts_share_its_position">
+          <h2>影片與下方控制共用播放頭</h2>
+          <dl>
+            <dt>Arrange</dt><dd>載入 220 秒影片，預選第一分鐘。</dd>
+            <dt>Act</dt><dd>從影片播放，按右鍵、點影片暫停，再按 Home。</dd>
+            <dt>Assert</dt><dd>播放鍵和時間同步，跳轉前進五秒，Home 回到起點並維持暫停。全程不錄製。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_range_changes_then_keeps_absolute_time_or_clamps_and_replays">
+          <h2>調整範圍時保留播放進度</h2>
+          <dl>
+            <dt>Arrange</dt><dd>控制播放器位置和更新時機。</dd>
+            <dt>Act</dt><dd>暫停再續播，調整兩端並以鍵盤移動播放頭。</dd>
+            <dt>Assert</dt><dd>區間內保持原時間，早於起點就跳轉，晚於終點就停住。重播從起點開始。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_seeking_paused_then_only_preview_position_changes">
+          <h2>暫停中移動播放頭</h2>
+          <dl>
+            <dt>Arrange</dt><dd>載入 12.7 秒影片。</dd>
+            <dt>Act</dt><dd>在起點向左，再向右移動五秒。</dd>
+            <dt>Assert</dt><dd>選段仍為前 12 秒。按試聽才從第五秒開始播。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_typing_during_preview_then_progress_does_not_overwrite_input">
+          <h2>試聽時手動輸入時間</h2>
+          <dl>
+            <dt>Arrange</dt><dd>開始試聽並選取終點欄位。</dd>
+            <dt>Act</dt><dd>輸入一半時推進播放器時間。</dd>
+            <dt>Assert</dt><dd>播放頭繼續前進，已輸入的文字保留。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_native_play_starts_then_applies_pending_seek_and_stops_at_end">
+          <h2>首次播放前選段</h2>
+          <dl>
+            <dt>Arrange</dt><dd>未開始播放時把起點移到 02:00。</dd>
+            <dt>Act</dt><dd>點上方影片播放，等待超過 03:00。</dd>
+            <dt>Assert</dt><dd>選段不會出聲，首次播放套用起點，播放頭停在 03:00。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_space_is_pressed_then_only_preview_shortcuts_consume_it">
+          <h2>選段試聽與按鈕的空白鍵操作</h2>
+          <dl>
+            <dt>Arrange</dt><dd>載入影片，將編輯器掛到頁面。</dd>
+            <dt>Act</dt><dd>在頁面和右把手按空白鍵，另測長按、組字、組合鍵、時間欄、錄製鍵及換連結。</dd>
+            <dt>Assert</dt><dd>只播放與暫停各一次。長按不連續切換，保留輸入欄和按鈕預設行為。離開選段後不再攔截。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_metadata_arrives_after_play_then_keeps_playing_and_unlocks_recording">
+          <h2>載入片長前先播放</h2>
+          <dl>
+            <dt>Arrange</dt><dd>讓播放器起初回報零秒。</dd>
+            <dt>Act</dt><dd>直接按空白鍵啟動試聽，播放器回報 25 秒。</dd>
+            <dt>Assert</dt><dd>取得片長後繼續播放並允許錄製。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_recording_then_ignores_playback_and_keyboard_until_cancel">
+          <h2>錄製時鎖定選段</h2>
+          <dl>
+            <dt>Arrange</dt><dd>模擬收音到第 22 秒。</dd>
+            <dt>Act</dt><dd>讓影片送出不同時間並按空白鍵、右鍵和下鍵。</dd>
+            <dt>Assert</dt><dd>音量不變，進度只跟隨收音，欄位停用，沒有試聽或額外暫停。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_video_pauses_during_seek_then_play_button_recovers_without_timeout">
+          <h2>跳轉時立刻暫停</h2>
+          <dl>
+            <dt>Arrange</dt><dd>啟動影片並向前跳五秒。</dd>
+            <dt>Act</dt><dd>在跳轉位置收到影片暫停事件。</dd>
+            <dt>Assert</dt><dd>播放頭停在目標，立即恢復播放按鈕且不報錯。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_pause_is_delayed_then_retries_after_one_second">
+          <h2>暫停未生效時重試</h2>
+          <dl>
+            <dt>Arrange</dt><dd>模擬播放器持續回報播放中。</dd>
+            <dt>Act</dt><dd>按暫停，先經過 1 秒，再經過 40 毫秒。</dd>
+            <dt>Assert</dt><dd>超過 1 秒才再送一次暫停，按鈕仍顯示播放。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_seek_times_out_then_pauses_after_ten_seconds">
+          <h2>跳轉逾時</h2>
+          <dl>
+            <dt>Arrange</dt><dd>模擬播放器仍停在跳轉前的位置。</dd>
+            <dt>Act</dt><dd>按右鍵，先經過 10 秒，再經過 40 毫秒。</dd>
+            <dt>Assert</dt><dd>超過 10 秒才暫停，提示無法播放並允許重試。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_stopped_mid_seek_then_keeps_start_and_ignores_old_position">
+          <h2>跳轉途中停止</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選取 01:55 到 02:55，試聽並要求跳轉。</dd>
+            <dt>Act</dt><dd>按停止後讓播放器回報先前的位置。</dd>
+            <dt>Assert</dt><dd>停在 01:55，保留選段，停止鍵停用。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_adjusting_by_keyboard_then_only_moves_the_focused_control">
+          <h2>鍵盤一次只調整一個位置</h2>
+          <dl>
+            <dt>Arrange</dt><dd>預選前 60 秒。</dd>
+            <dt>Act</dt><dd>平移 5 秒，縮短終點 1 秒，再微調播放頭。試 Ctrl 加方向鍵和時間欄中的 Home。</dd>
+            <dt>Assert</dt><dd>選段為 00:05 到 01:04，播放頭停在 00:06。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_iframe_changes_playback_then_restores_focus_without_stealing_from_inputs">
+          <h2>影片交還快捷鍵焦點</h2>
+          <dl>
+            <dt>Arrange</dt><dd>讓影片框取得焦點。</dd>
+            <dt>Act</dt><dd>回報緩衝與播放，改在時間欄輸入時回報暫停。</dd>
+            <dt>Assert</dt><dd>緩衝不移焦，開始播放後焦點回到播放鍵，輸入時保留在時間欄。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_drag_is_released_before_pause_arrives_then_shows_only_committed_start">
+          <h2>快速平移後收到延遲暫停事件</h2>
+          <dl>
+            <dt>Arrange</dt><dd>播放中按住上緣，拖到 46 秒。</dd>
+            <dt>Act</dt><dd>在 50 秒放開，之後才收到暫停回報。</dd>
+            <dt>Assert</dt><dd>只跳到 50 秒，保持暫停，按鈕顯示播放。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_trimming_before_first_play_then_mutes_until_paused_and_restarts_at_start">
+          <h2>首次播放前先拖右端</h2>
+          <dl>
+            <dt>Arrange</dt><dd>影片尚未播放，音量 35%。</dd>
+            <dt>Act</dt><dd>把右端拖到 43 秒，緩衝時放開。影片回報播放，隨後暫停。</dd>
+            <dt>Assert</dt><dd>靜音下跳轉，開始播放時立即暫停，確認暫停才還原音量。黑線停在 43 秒，再按播放從 0 秒開始。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_dragging_during_buffering_then_only_seeks_latest_frame_and_preserves_mute">
+          <h2>緩衝時改拖另一端</h2>
+          <dl>
+            <dt>Arrange</dt><dd>影片原本靜音，右端先拖到 35 秒。</dd>
+            <dt>Act</dt><dd>緩衝時把右端改到 51 秒、44 秒，再把左端拉到 12 秒。最後一次跳轉只更新時間。</dd>
+            <dt>Assert</dt><dd>暫停後只送 12 秒。原本的靜音保留，點影片仍可播放。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_cancelled_while_previewing_an_edge_then_restores_the_paused_frame">
+          <h2>取消調整右端</h2>
+          <dl>
+            <dt>Arrange</dt><dd>影片暫停在 0 秒，選段 0–60 秒。</dd>
+            <dt>Act</dt><dd>右端拖到 42 秒，再取消指標操作。</dd>
+            <dt>Assert</dt><dd>恢復 0 秒畫面及 60 秒終點，維持暫停。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_precise_duration_arrives_then_trims_to_the_last_complete_second">
+          <h2>載入後片長變得更精確</h2>
+          <dl>
+            <dt>Arrange</dt><dd>初次回報 220 秒。</dd>
+            <dt>Act</dt><dd>右端拖到片尾時，播放器更新片長為 219.601 秒。</dd>
+            <dt>Assert</dt><dd>右端、黑線及預覽都停在 219 秒，可以錄製。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_dragging_before_mute_is_confirmed_then_waits_for_silence">
+          <h2>等待靜音確認</h2>
+          <dl>
+            <dt>Arrange</dt><dd>影片待播，播放器尚未確認靜音。</dd>
+            <dt>Act</dt><dd>右端拖到 42 秒放開，再回報靜音。</dd>
+            <dt>Assert</dt><dd>確認前不跳轉也不開放錄音，確認後只跳一次。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_an_intermediate_seek_is_skipped_then_uses_the_final_paused_frame">
+          <h2>播放器略過中間秒數</h2>
+          <dl>
+            <dt>Arrange</dt><dd>暫停中拖右端，先要求 42 秒畫面。</dd>
+            <dt>Act</dt><dd>未收到 42 秒的位置就改到 40 秒放開。</dd>
+            <dt>Assert</dt><dd>仍會跳到 40 秒，保持暫停並恢復原音量。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_capture_is_lost_then_discards_the_draft_and_restores_playback">
+          <h2>瀏覽器中斷拖曳</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選段從 0 秒開始，已播到 17 秒。</dd>
+            <dt>Act</dt><dd>左端拉到 30 秒時失去滑鼠捕捉。</dd>
+            <dt>Assert</dt><dd>起點回到 0 秒，從 17 秒繼續播放。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_the_final_seek_is_ignored_then_retries_once_only_while_paused">
+          <h2>放開後影片仍停在上一個位置</h2>
+          <dl>
+            <dt>Arrange</dt><dd>拖右端到 46 秒，播放器已暫停。</dd>
+            <dt>Act</dt><dd>在 40 秒放開，播放器緩衝後仍回報 46 秒。</dd>
+            <dt>Assert</dt><dd>緩衝期間不跳轉。暫停後只從 40 秒靜音重載一次，播放時立即暫停，確認位置才還原音量並開放錄製。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_dragging_after_the_recording_end_then_restores_a_paused_frame">
+          <h2>錄製結束後再次選段</h2>
+          <dl>
+            <dt>Arrange</dt><dd>播放器回報已結束。</dd>
+            <dt>Act</dt><dd>右端拖到 54 秒放開，播放器回報播放和暫停。</dd>
+            <dt>Assert</dt><dd>只重載一次，靜音下立即暫停，黑線停在 54 秒，還原音量後可再次錄製。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_home_during_playback_then_restarts_selection_without_stopping">
+          <h2>播放中用 Home 重聽選段</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選取 01:55–02:55，模擬播放至 02:11。</dd>
+            <dt>Act</dt><dd>按 Home，等播放頭繼續前進後再按停止。</dd>
+            <dt>Assert</dt><dd>Home 從 01:55 續播，停止鍵回到 01:55 並暫停。停止鍵的提示與無障礙標示都不列 Home。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_adjusting_volume_then_only_changes_preview_and_restores_duration">
+          <h2>不同位置按上下鍵只調整試聽音量</h2>
+          <dl>
+            <dt>Arrange</dt><dd>音量從 8% 開始。</dd>
+            <dt>Act</dt><dd>依序在把手、整段、時間欄位和播放頭按上下鍵，另試 Shift 和 Command。</dd>
+            <dt>Assert</dt><dd>音量每次增減 5 個百分點，最低 0%。時間和選段不變，1.2 秒後恢復顯示選段長度。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_reopening_recorded_clip_then_restores_preview_volume">
+          <h2>重新選段保留試聽音量</h2>
+          <dl>
+            <dt>Arrange</dt><dd>使用預設音量 100% 的播放器替身。</dd>
+            <dt>Act</dt><dd>調低一次，完成錄製，再用新播放器重新選段。</dd>
+            <dt>Assert</dt><dd>播放器恢復到 95%，不自動播放。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_dragging_inside_selection_then_only_moves_range_after_threshold">
+          <h2>框內點擊與拖曳的分界</h2>
+          <dl>
+            <dt>Arrange</dt><dd>時間軸每像素代表一秒，從 20 秒處按下。</dd>
+            <dt>Act</dt><dd>先平移 3 像素後放開，再於播放中平移 4 像素，按空白鍵後繼續移至 50 秒處。</dd>
+            <dt>Assert</dt><dd>第一次只跳到 20 秒。第二次到 4 像素才暫停，空白鍵不會續播。放開後範圍變成 30–90 秒，黑線停靠新起點。</dd>
+          </dl>
+        </article>
+      </section>
       <section class="scope" data-name="上傳與書架" data-file="tests/component/AudioScoreWorkspace.test.ts">
         <article data-test="test_AudioScoreWorkspace_when_example_load_fails_then_retries_locally_and_never_uploads">
-          <h2>重新載入範例</h2>
+          <h2>重新載入範例音訊</h2>
           <dl>
-            <dt>Arrange</dt><dd>範例樂譜下載失敗。</dd>
-            <dt>Act</dt><dd>按下重試。</dd>
-            <dt>Assert</dt><dd>只重試載入範例，不上傳音訊。</dd>
+            <dt>Arrange</dt><dd>範例 WAV 下載失敗。</dd>
+            <dt>Act</dt><dd>在清單中再次點選同一首。</dd>
+            <dt>Assert</dt><dd>清單顯示可重試的錯誤，重試只下載範例，不出現轉譜按鈕或建立任務。</dd>
+          </dl>
+        </article>
+        <article data-test="test_AudioScoreWorkspace_when_example_reselected_then_previews_new_choice_until_removed">
+          <h2>試聽、重選與移除範例</h2>
+          <dl>
+            <dt>Arrange</dt><dd>樂譜架為空。</dd>
+            <dt>Act</dt><dd>按「試用範例」，選第一首，重選第三首，再移除。</dd>
+            <dt>Assert</dt><dd>清單列出三種曲目與時長並保留錄音來源。確認畫面顯示所選檔名和「開啟範例樂譜」。移除後回到選檔，全程只讀取兩個範例 WAV。</dd>
+          </dl>
+        </article>
+        <article data-test="test_AudioScoreWorkspace_when_back_during_example_download_then_ignores_late_response">
+          <h2>載入範例途中返回</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已從樂譜架開啟新增對話框，第一首仍在載入。</dd>
+            <dt>Act</dt><dd>按「返回」，讓先前的下載結果稍後送達。</dd>
+            <dt>Assert</dt><dd>取消先前請求，對話框留在來源選擇，不顯示舊範例或轉譜按鈕。</dd>
           </dl>
         </article>
         <article data-test="test_AudioScoreWorkspace_when_user_file_replaces_pending_example_then_only_user_file_is_submitted">
           <h2>下載範例時改用自己的音訊</h2>
           <dl>
             <dt>Arrange</dt><dd>範例仍在下載。</dd>
-            <dt>Act</dt><dd>改選自己的 WAV 並提交轉譜。</dd>
-            <dt>Assert</dt><dd>只提交使用者選的檔案。</dd>
+            <dt>Act</dt><dd>拖入自己的 WAV，讓範例下載結果稍後送達，再按「開始轉譜」。</dd>
+            <dt>Assert</dt><dd>取消範例請求，只提交使用者拖入的檔案。</dd>
           </dl>
         </article>
         <article data-test="test_AudioScoreWorkspace_when_example_has_draft_then_reopens_local_changes_without_fetching_score">
@@ -385,20 +693,20 @@
             <dt>Assert</dt><dd>書架顯示匯入錯誤。</dd>
           </dl>
         </article>
-        <article data-test="test_AudioScoreWorkspace_when_empty_then_disables_transcribe_until_file_selected">
-          <h2>未選檔時的轉譜按鈕</h2>
+        <article data-test="test_AudioScoreWorkspace_when_empty_then_offers_sources_without_submit">
+          <h2>空樂譜架的新增入口</h2>
           <dl>
-            <dt>Arrange</dt><dd>尚未選檔。</dd>
-            <dt>Act</dt><dd>檢查 Transcribe 按鈕。</dd>
-            <dt>Assert</dt><dd>停用 Transcribe。</dd>
+            <dt>Arrange</dt><dd>尚未建立樂譜。</dd>
+            <dt>Act</dt><dd>開啟首頁。</dd>
+            <dt>Assert</dt><dd>卡片內顯示「新增樂譜」、選檔與 WAV 限制。卡片下方顯示「試用範例」，畫面沒有轉譜按鈕或 YouTube 入口。</dd>
           </dl>
         </article>
         <article data-test="test_AudioScoreWorkspace_when_file_selected_then_keeps_picker_separate_from_submit">
-          <h2>選檔與提交分開</h2>
+          <h2>選取與更換本機 WAV</h2>
           <dl>
-            <dt>Arrange</dt><dd>上傳區尚未選檔。</dd>
-            <dt>Act</dt><dd>選取 WAV。</dd>
-            <dt>Assert</dt><dd>檔名和試聽放在一起，選檔不提交。</dd>
+            <dt>Arrange</dt><dd>尚未選檔。</dd>
+            <dt>Act</dt><dd>先選取一個 WAV，再拖入另一個 WAV。</dd>
+            <dt>Assert</dt><dd>確認畫面顯示最新檔名與「開始轉譜」，不顯示範例操作，也不自動送件。</dd>
           </dl>
         </article>
         <article data-test="test_AudioScoreWorkspace_when_wav_dropped_then_selects_file_without_starting_transcription">
@@ -414,7 +722,7 @@
           <dl>
             <dt>Arrange</dt><dd>上傳區尚未選檔。</dd>
             <dt>Act</dt><dd>選取非 WAV 檔案。</dd>
-            <dt>Assert</dt><dd>禁止提交。</dd>
+            <dt>Assert</dt><dd>顯示 WAV 格式提示，隱藏轉譜按鈕，不連線。</dd>
           </dl>
         </article>
         <article data-count="2" data-test="test_AudioScoreWorkspace_when_busy_%s_upload_then_keeps_own_file_for_manual_retry">
@@ -570,11 +878,11 @@
           </dl>
         </article>
         <article data-test="test_AudioScoreWorkspace_when_file_chosen_from_new_score_then_opens_upload_dialog_over_shelf">
-          <h2>從書架新增樂譜</h2>
+          <h2>從樂譜架新增樂譜</h2>
           <dl>
-            <dt>Arrange</dt><dd>書架已有樂譜。</dd>
-            <dt>Act</dt><dd>從書架按 New Score 並選檔。</dd>
-            <dt>Assert</dt><dd>在書架上開啟視窗，範例預設收合，重選顯示 Choose another WAV file。</dd>
+            <dt>Arrange</dt><dd>樂譜架已有一首樂譜。</dd>
+            <dt>Act</dt><dd>按「新增樂譜」，再選取 WAV。</dd>
+            <dt>Assert</dt><dd>「試用範例」在對話框內、卡片外。選檔前沒有轉譜按鈕，選檔後在原對話框顯示檔名。</dd>
           </dl>
         </article>
         <article data-test="test_AudioScoreWorkspace_when_upload_dialog_closed_before_transcribing_then_discards_file">
@@ -678,7 +986,7 @@
           <dl>
             <dt>Arrange</dt><dd>書架只剩一首樂譜。</dd>
             <dt>Act</dt><dd>刪除這首樂譜。</dd>
-            <dt>Assert</dt><dd>回到上傳卡片。</dd>
+            <dt>Assert</dt><dd>回到「新增樂譜」卡片。</dd>
           </dl>
         </article>
         <article data-test="test_AudioScoreWorkspace_when_score_edited_then_saves_lyrics_draft_and_key">
@@ -764,9 +1072,9 @@
         <article data-test="test_AudioScoreWorkspace_when_size_boundary_then_rejects_only_over_25_decimal_MB_without_connecting">
           <h2>上傳前檢查 25 MB 上限</h2>
           <dl>
-            <dt>Arrange</dt><dd>檔案大小剛好等於或超過 25,000,000 位元組。</dd>
-            <dt>Act</dt><dd>選取檔案並嘗試轉譜。</dd>
-            <dt>Assert</dt><dd>只阻擋超限檔案，在連線前顯示提示。</dd>
+            <dt>Arrange</dt><dd>檔案大小略低於、等於或略高於 25,000,000 位元組。</dd>
+            <dt>Act</dt><dd>逐一選檔。</dd>
+            <dt>Assert</dt><dd>只有超限檔案會顯示錯誤並隱藏轉譜按鈕，檢查期間不連線。</dd>
           </dl>
         </article>
         <article data-count="2" data-test="test_AudioScoreWorkspace_when_job_is_%s_then_reload_shows_reselection_without_waking_server">
@@ -781,8 +1089,8 @@
           <h2>檢查 WAV 實際內容</h2>
           <dl>
             <dt>Arrange</dt><dd>無效檔案命名為 WAV。</dd>
-            <dt>Act</dt><dd>選取該檔案並嘗試轉譜。</dd>
-            <dt>Assert</dt><dd>連線前拒絕。</dd>
+            <dt>Act</dt><dd>拖入該檔案。</dd>
+            <dt>Assert</dt><dd>顯示 WAV 格式錯誤，隱藏轉譜按鈕，不連線。</dd>
           </dl>
         </article>
         <article data-count="2" data-test="test_AudioScoreWorkspace_when_api_rejects_upload_%o_then_explains_limit">
@@ -905,6 +1213,14 @@
             <dt>Arrange</dt><dd>本頁已選好 mine.wav，尚未送出。</dd>
             <dt>Act</dt><dd>另一頁開始轉譜並存好樂譜。</dd>
             <dt>Assert</dt><dd>處理時顯示另一首的進度並停用 Transcribe，完成後可自行送出原檔。</dd>
+          </dl>
+        </article>
+        <article data-test="test_AudioScoreWorkspace_when_peer_job_fails_then_keeps_example_ready_to_open">
+          <h2>另一頁轉譜失敗時保留本頁範例</h2>
+          <dl>
+            <dt>Arrange</dt><dd>本頁正在確認 Greensleeves.wav。</dd>
+            <dt>Act</dt><dd>另一個分頁送出的任務回報失敗。</dd>
+            <dt>Assert</dt><dd>本頁仍可重選或開啟原範例，不會要求重新選檔，也不會送出範例。</dd>
           </dl>
         </article>
         <article data-test="test_AudioScoreWorkspace_when_peer_switches_jobs_then_ignores_late_status_and_polls_new_job_once">
@@ -1707,6 +2023,14 @@
             <dt>Assert</dt><dd>顯示可操作的停止鍵。</dd>
           </dl>
         </article>
+        <article data-test="test_PlaybackControls_when_fractional_then_rounds_duration_but_keeps_elapsed_time_until_end">
+          <h2>試聽總長與播放進度</h2>
+          <dl>
+            <dt>Arrange</dt><dd>音訊長度為 33.5 秒。</dd>
+            <dt>Act</dt><dd>檢查播放至一半和結束時的時間。</dd>
+            <dt>Assert</dt><dd>一半時顯示 00:16，總長及播完時顯示 00:34。進度條的無障礙文字與畫面一致。</dd>
+          </dl>
+        </article>
       </section>
       <section class="scope" data-name="播放速度控制" data-file="tests/component/PlaybackTempoControl.test.ts">
         <article data-test="test_PlaybackTempoControl_when_valid_bpm_is_typed_then_emits_bpm_immediately">
@@ -1814,6 +2138,96 @@
       </section>
     </section>
     <section class="level" data-name="Unit">
+      <section class="scope" data-name="使用環境" data-file="tests/unit/clip/access.test.ts">
+        <article data-test="test_canRecordClip_when_desktop_chrome_has_capture_support_then_enables_on_any_host">
+          <h2>依裝置與瀏覽器能力顯示錄製入口</h2>
+          <dl>
+            <dt>Arrange</dt><dd>模擬支援分頁分享的桌面 Chrome。</dd>
+            <dt>Act</dt><dd>切換 Windows、macOS、Android、平板、網站位址及分享能力。</dd>
+            <dt>Assert</dt><dd>支援錄音的桌面 Chrome 在本機及其他網域都能錄製。手機、平板或缺少必要功能時隱藏入口。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="播放器" data-file="tests/unit/clip/player.test.ts">
+        <article data-test="test_createPlayer_when_range_changes_then_requests_both_boundaries_every_time">
+          <h2>試聽跳轉與錄製範圍</h2>
+          <dl>
+            <dt>Arrange</dt><dd>以播放器替身載入影片。</dd>
+            <dt>Act</dt><dd>從 4.2 秒試聽，從 40 秒重載預覽，再錄製片頭十秒與 01:12 到 01:42。</dd>
+            <dt>Assert</dt><dd>隱藏原生控制列和快捷鍵，分別回報播放與暫停事件。試聽不改音量，錄製時取消靜音並設音量 100，傳入完整起訖，結束後還原。靜音時試聽音量顯示 0%，調高後解除靜音。獨立切換靜音不改音量值。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="影片與選段" data-file="tests/unit/clip/selection.test.ts">
+        <article data-test="test_parseVideo_when_url_is_pasted_then_only_known_video_routes_are_accepted">
+          <h2>辨認 YouTube 影片連結</h2>
+          <dl>
+            <dt>Arrange</dt><dd>準備一般、行動版和短連結，以及偽造網域和無效路徑。</dd>
+            <dt>Act</dt><dd>解析來源與影片代碼。</dd>
+            <dt>Assert</dt><dd>僅接受支援的網域、路徑和完整影片代碼。</dd>
+          </dl>
+        </article>
+        <article data-test="test_parseVideo_when_shared_short_or_embed_then_uses_video_id_only">
+          <h2>辨認 Shorts 與嵌入網址中的影片代碼</h2>
+          <dl>
+            <dt>Arrange</dt><dd>準備相同影片代碼的 Shorts 與嵌入連結。</dd>
+            <dt>Act</dt><dd>解析帶有分享參數的連結及其他網域上的同名路徑。</dd>
+            <dt>Assert</dt><dd>僅從 YouTube 網址取出影片代碼，排除分享參數與其他網域。</dd>
+          </dl>
+        </article>
+        <article data-test="test_resizeClip_when_dragged_then_preserves_order_and_caps_duration_at_sixty">
+          <h2>保持選段順序及長度</h2>
+          <dl>
+            <dt>Arrange</dt><dd>在三分鐘影片選取 01:12 到 01:42。</dd>
+            <dt>Act</dt><dd>分別拖動端點和整段，嘗試超出影片或長度上限。</dd>
+            <dt>Assert</dt><dd>片段不超出影片，至少一秒、最多六十秒。</dd>
+          </dl>
+        </article>
+        <article data-test="test_clipName_when_title_contains_unsafe_characters_then_preserves_range_and_extension">
+          <h2>安全檔名保留起訖與副檔名</h2>
+          <dl>
+            <dt>Arrange</dt><dd>曲名含路徑符號、控制字元和超長表情符號。</dd>
+            <dt>Act</dt><dd>組合曲名與時間。</dd>
+            <dt>Assert</dt><dd>檔名可安全編碼，不超過 120 字元，保留時間和 .wav。</dd>
+          </dl>
+        </article>
+        <article data-test="test_clipAt_when_using_video_position_then_preserves_length_or_stops_at_video_end">
+          <h2>從影片時間建立選段</h2>
+          <dl>
+            <dt>Arrange</dt><dd>使用短片與 220 秒影片。</dd>
+            <dt>Act</dt><dd>以不同起點建立預設與 30 秒選段。</dd>
+            <dt>Assert</dt><dd>以完整秒定位，長度最多 60 秒，靠近片尾時往前移，保留選段長度。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="WAV 編碼" data-file="tests/unit/clip/pcm.test.ts">
+        <article data-test="test_encodeClip_when_stereo_then_preserves_rests_and_exact_boundaries">
+          <h2>精確擷取雙聲道與休止</h2>
+          <dl>
+            <dt>Arrange</dt><dd>準備左右聲道不同的固定取樣。</dd>
+            <dt>Act</dt><dd>指定從第二個取樣開始編碼三個音框。</dd>
+            <dt>Assert</dt><dd>長度及每個聲道的音量正確，開頭的休止保留。</dd>
+          </dl>
+        </article>
+        <article data-test="test_encodeClip_when_silent_short_or_over_limit_then_rejects_without_padding">
+          <h2>檢查音量、取樣數與一分鐘上限</h2>
+          <dl>
+            <dt>Arrange</dt><dd>準備恰好一分鐘與多一個取樣的資料。</dd>
+            <dt>Act</dt><dd>分別輸出全靜音、超長、取樣不足與正常檔案。</dd>
+            <dt>Assert</dt><dd>僅接受資料足夠且有聲音的一分鐘 WAV。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="分頁驗證" data-file="tests/unit/clip/capture.test.ts">
+        <article data-count="4" data-test="test_captureTab_when_%s_then_releases_all_tracks_without_playing">
+          <h2>錯誤或取消的分享要立即停止</h2>
+          <dl>
+            <dt>Arrange</dt><dd>模擬其他分頁、螢幕、缺少音軌或取消後才回傳的串流。</dd>
+            <dt>Act</dt><dd>要求取得目前分頁。</dd>
+            <dt>Assert</dt><dd>拒絕該串流，停止每一條音軌和影像軌並清除分頁識別。</dd>
+          </dl>
+        </article>
+      </section>
       <section class="scope" data-name="WAV 上傳限制" data-file="tests/unit/audio-transcription/uploadWav.test.ts">
         <article data-test="test_uploadLimits_when_25_MB_and_60_seconds_then_accepts_exact_limits">
           <h2>25 MB 與 60 秒的邊界</h2>
@@ -4171,6 +4585,14 @@
             <dt>Arrange</dt><dd>秒數分別為 −3 和 5.9。</dd>
             <dt>Act</dt><dd>將秒數轉成分秒格式。</dd>
             <dt>Assert</dt><dd>分別顯示 00:00 和 00:05。</dd>
+          </dl>
+        </article>
+        <article data-test="test_formatDuration_when_fractional_then_rounds_totals_to_nearest_second">
+          <h2>音訊總長四捨五入</h2>
+          <dl>
+            <dt>Arrange</dt><dd>音訊長度分別為 33.49、33.5、59.5 秒。</dd>
+            <dt>Act</dt><dd>將總長轉成分秒格式。</dd>
+            <dt>Assert</dt><dd>分別顯示 00:33、00:34、01:00。</dd>
           </dl>
         </article>
       </section>

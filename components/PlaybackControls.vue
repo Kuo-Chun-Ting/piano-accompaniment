@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import PlaybackIcon from './PlaybackIcon.vue'
 import { useI18n } from 'vue-i18n'
-import { formatElapsedTime } from '~/shared/ui/elapsedTime'
+import { formatDuration, formatElapsedTime } from '~/shared/ui/elapsedTime'
 
 const { t } = useI18n()
 
@@ -12,6 +13,7 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   showStop?: boolean
   stopDisabled?: boolean
+  tone?: 'accent' | 'neutral'
   timeLayout?: 'inline' | 'below'
 }>(), { disabled: false, showStop: false, stopDisabled: false, timeLayout: 'inline' })
 const emit = defineEmits<{ toggle: []; stop: []; seek: [progress: number] }>()
@@ -19,6 +21,8 @@ const label = computed(() => props.status === 'loading' ? t('playback.loading') 
 const draftProgress = ref<number | null>(null)
 const shownProgress = computed(() => draftProgress.value ?? props.progress)
 const shownSeconds = computed(() => draftProgress.value === null ? props.elapsedSeconds : draftProgress.value * props.durationSeconds)
+const duration = computed(() => formatDuration(props.durationSeconds))
+const elapsed = computed(() => shownProgress.value === 1 ? duration.value : formatElapsedTime(shownSeconds.value))
 
 function previewSeek(event: Event): void {
   const value = (event.target as HTMLInputElement).valueAsNumber
@@ -34,18 +38,15 @@ function seek(event: Event): void {
 
 <template>
   <div class="playback-controls" :class="{ 'times-below': timeLayout === 'below' }">
-    <div class="transport">
+    <div class="transport" :class="{ neutral: tone === 'neutral' }">
       <button class="play" type="button" :disabled="disabled || status === 'loading'" :aria-label="label" :title="label" @click="emit('toggle')">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path v-if="status === 'playing'" d="M8 6v12M16 6v12" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" />
-          <path v-else d="M9 5.8a.8.8 0 0 0-1.2.7v11a.8.8 0 0 0 1.2.7l9-5.5a.8.8 0 0 0 0-1.4Z" fill="currentColor" />
-        </svg>
+        <PlaybackIcon :playing="status === 'playing'" />
       </button>
       <button v-if="showStop" class="stop" type="button" :disabled="disabled || stopDisabled" :aria-label="t('playback.stop')" :title="t('playback.stop')" @click="emit('stop')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" /></svg></button>
     </div>
-    <time class="elapsed" :aria-label="t('playback.elapsed')">{{ formatElapsedTime(shownSeconds) }}</time>
-    <input class="overall-progress" type="range" min="0" max="1" step="0.001" :value="shownProgress" :style="{ '--progress': `${shownProgress * 100}%` }" :disabled="disabled" :aria-label="t('playback.progress')" :aria-valuetext="t('playback.position', { elapsed: formatElapsedTime(shownSeconds), total: formatElapsedTime(durationSeconds) })" @input="previewSeek" @change="seek" @pointercancel="draftProgress = null" @blur="draftProgress = null">
-    <time class="duration" :aria-label="t('playback.duration')">{{ formatElapsedTime(durationSeconds) }}</time>
+    <time class="elapsed" :aria-label="t('playback.elapsed')">{{ elapsed }}</time>
+    <input class="overall-progress" type="range" min="0" max="1" step="0.001" :value="shownProgress" :style="{ '--progress': `${shownProgress * 100}%` }" :disabled="disabled" :aria-label="t('playback.progress')" :aria-valuetext="t('playback.position', { elapsed, total: duration })" @input="previewSeek" @change="seek" @pointercancel="draftProgress = null" @blur="draftProgress = null">
+    <time class="duration" :aria-label="t('playback.duration')">{{ duration }}</time>
   </div>
 </template>
 
@@ -54,12 +55,13 @@ function seek(event: Event): void {
 .transport { grid-area: transport; display: flex; gap: 6px; }
 .transport button { display: grid; width: 32px; height: 32px; place-items: center; border: 0; border-radius: 50%; padding: 0; font: inherit; cursor: pointer; transition: transform .1s, background .15s; }
 .transport .play { width: 36px; height: 36px; background: var(--accent-fill); color: #fff; }
-.transport .play:not(:disabled):hover { background: var(--accent-fill-hover); }
+.transport:not(.neutral) .play:not(:disabled):hover { background: var(--accent-fill-hover); }
 .transport svg { width: 20px; height: 20px; }
 .transport .stop svg { width: 16px; height: 16px; }
 .transport button:not(:disabled):active { transform: scale(.92); }
-.transport .stop { align-self: center; background: var(--fill); color: var(--label); }
-.transport .stop:not(:disabled):hover { background: var(--fill-2); }
+.transport .stop { align-self: center; }
+.transport .stop, .neutral .play { background: var(--fill); color: var(--label); }
+.transport .stop:not(:disabled):hover, .neutral .play:not(:disabled):hover { background: var(--fill-2); }
 .transport button:disabled { background: var(--fill); color: var(--label-3); cursor: default; }
 .transport button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .overall-progress { grid-area: track; appearance: none; width: 100%; min-width: 0; height: 20px; margin: 0; background: transparent; cursor: pointer; }
@@ -74,7 +76,7 @@ time { color: var(--label-2); font-size: 12px; font-variant-numeric: tabular-num
 .elapsed { grid-area: elapsed; }
 .duration { grid-area: duration; justify-self: end; }
 .times-below { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'transport track track' 'transport elapsed duration'; column-gap: 12px; row-gap: 0; }
-.times-below .play { width: 40px; height: 40px; }
+@media (pointer: fine) { .times-below .transport:not(.neutral) .play { width: 40px; height: 40px; } }
 @media (pointer: coarse) { .transport button, .transport .play { width: 44px; height: 44px; } .overall-progress { height: 28px; } }
 @media (prefers-reduced-motion: reduce) { .transport button { transition: none; } .transport button:not(:disabled):active { transform: none; } }
 @media (forced-colors: active) { .overall-progress { appearance: auto; } }

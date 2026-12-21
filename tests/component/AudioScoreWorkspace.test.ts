@@ -14,21 +14,24 @@ test('test_AudioScoreWorkspace_when_non_wav_selected_then_blocks_submit', async 
   await chooseFile(wrapper, 'song.mp3')
   // Assert
   expect(wrapper.get('[role=alert]').text()).toContain('WAV')
-  expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeDefined()
+  expect(wrapper.find('[data-test=start-transcription]').exists()).toBe(false)
   expect(mock_fetch).not.toHaveBeenCalled()
   wrapper.unmount()
 })
 
-test('test_AudioScoreWorkspace_when_empty_then_disables_transcribe_until_file_selected', async () => {
+test('test_AudioScoreWorkspace_when_empty_then_offers_sources_without_submit', async () => {
   // Arrange & Act
   const wrapper = await mountAudio()
   // Assert
   expect(wrapper.get('.drop-zone input[type=file]').attributes('aria-label')).toBe('Audio file')
-  expect(wrapper.get('.drop-zone').text()).toContain('Choose a WAV file')
+  expect(wrapper.get('.drop-zone').text()).toContain('Choose an audio file')
   expect(wrapper.find('[aria-label="Remove file"]').exists()).toBe(false)
-  expect(wrapper.get('.file-picker').text()).toContain('Max 60 seconds · 25 MB')
-  expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeDefined()
-  await wrapper.get('[data-test=start-transcription]').trigger('click')
+  expect(wrapper.get('.audio-import h2').text()).toBe('New score')
+  expect(wrapper.get('.file-picker').text()).toContain('WAV · Max 60 seconds · 25 MB')
+  expect(wrapper.get('.try-example').text()).toBe('Try an example')
+  expect(wrapper.find('.audio-import .try-example').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('YouTube')
+  expect(wrapper.find('[data-test=start-transcription]').exists()).toBe(false)
   expect(mock_fetch).not.toHaveBeenCalled()
   wrapper.unmount()
 })
@@ -46,6 +49,8 @@ test('test_AudioScoreWorkspace_when_file_selected_then_keeps_picker_separate_fro
   expect(wrapper.find('[aria-label="Remove file"]').exists()).toBe(true)
   expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeUndefined()
   expect(wrapper.get('[data-test=start-transcription]').text()).toBe('Transcribe')
+  expect(wrapper.find('.try-example').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('Choose another example')
   expect(wrapper.find('input[type=file]').exists()).toBe(true)
   expect(wrapper.get('.drop-zone').find('[data-test=start-transcription]').exists()).toBe(false)
   expect(mock_fetch).not.toHaveBeenCalled()
@@ -79,8 +84,8 @@ test('test_AudioScoreWorkspace_when_file_removed_then_returns_to_empty_without_s
   // Act
   await wrapper.get('[aria-label="Remove file"]').trigger('click')
   // Assert
-  expect(wrapper.get('.drop-zone').text()).toContain('Choose a WAV file')
-  expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeDefined()
+  expect(wrapper.get('.drop-zone').text()).toContain('Choose an audio file')
+  expect(wrapper.find('[data-test=start-transcription]').exists()).toBe(false)
   expect(wrapper.find('[aria-label="Remove file"]').exists()).toBe(false)
   expect(mock_fetch).not.toHaveBeenCalled()
   wrapper.unmount()
@@ -470,7 +475,9 @@ test('test_AudioScoreWorkspace_when_file_chosen_from_new_score_then_opens_upload
   // Act
   await wrapper.get('.new-score').trigger('click')
   expect(uploadDialog(wrapper).open).toBe(true)
-  expect(wrapper.get('[aria-controls="score-examples"]').attributes('aria-expanded')).toBe('false')
+  expect(wrapper.get('dialog .try-example').text()).toBe('Try an example')
+  expect(wrapper.find('.audio-import .try-example').exists()).toBe(false)
+  expect(wrapper.find('[data-test=start-transcription]').exists()).toBe(false)
   await chooseFile(wrapper, 'song.wav')
 
   // Assert
@@ -792,7 +799,7 @@ test('test_AudioScoreWorkspace_when_score_deleted_then_returns_to_upload_card', 
   expect(await store.list()).toEqual([])
   expect(wrapper.find('.score-shelf .grid').exists()).toBe(false)
   expect(wrapper.find('dialog.upload-dialog').exists()).toBe(false)
-  expect(wrapper.text()).toContain('Choose a WAV file')
+  expect(wrapper.text()).toContain('Choose an audio file')
   wrapper.unmount()
 })
 
@@ -1223,7 +1230,7 @@ test('test_AudioScoreWorkspace_when_size_boundary_then_rejects_only_over_25_deci
   // Act & Assert
   await choose(25_000_001)
   expect(wrapper.get('[role=alert]').text()).toContain('25 MB')
-  expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeDefined()
+  expect(wrapper.find('[data-test=start-transcription]').exists()).toBe(false)
   for (const size of [24_999_999, 25_000_000]) {
     await choose(size)
     expect(wrapper.find('[role=alert]').exists()).toBe(false)
@@ -1257,7 +1264,7 @@ test('test_AudioScoreWorkspace_when_invalid_file_named_wav_then_rejects_before_c
   await flushPromises()
   // Assert
   expect(wrapper.get('[role=alert]').text()).toContain('valid WAV')
-  expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeDefined()
+  expect(wrapper.find('[data-test=start-transcription]').exists()).toBe(false)
   expect(mock_fetch).not.toHaveBeenCalled()
   wrapper.unmount()
 })
@@ -1279,13 +1286,74 @@ test.each([
   wrapper.unmount()
 })
 
+test('test_AudioScoreWorkspace_when_example_reselected_then_previews_new_choice_until_removed', async () => {
+  // Arrange
+  mock_fetch.mockResolvedValue(new Blob(['RIFF0000WAVEtest']))
+  const wrapper = await mountAudio()
+
+  // Act
+  await wrapper.get('.try-example').trigger('click')
+
+  // Assert
+  expect(wrapper.get('.audio-import h2').text()).toBe('Try an example')
+  expect(wrapper.find('.try-example').exists()).toBe(false)
+  expect(wrapper.find('.file-picker').exists()).toBe(false)
+  expect(wrapper.find('[data-test=start-transcription]').exists()).toBe(false)
+  expect(wrapper.get('a[href="/examples/credits.html"]').text()).toBe('Recording credits')
+  const rows = wrapper.findAll('#score-examples button')
+  expect(rows.map(row => row.text())).toEqual(['Piano melody 00:34', 'Piano with chords 00:44', 'Vocals with band 00:47'])
+  expect(mock_fetch).not.toHaveBeenCalled()
+
+  // Act & Assert
+  await rows[0]!.trigger('click')
+  await flushPromises()
+  expect(wrapper.get('.filename').text()).toBe('Greensleeves.wav')
+  expect(wrapper.get('[data-test=start-transcription]').text()).toBe('Open example score')
+  expect(wrapper.get('.reselect-example').text()).toBe('Choose another example')
+  await wrapper.get('.reselect-example').trigger('click')
+  expect(wrapper.find('.filename').exists()).toBe(false)
+  await wrapper.findAll('#score-examples button')[2]!.trigger('click')
+  await flushPromises()
+  expect(wrapper.get('.filename').text()).toBe('Unify.wav')
+  await wrapper.get('[aria-label="Remove file"]').trigger('click')
+  expect(wrapper.get('.try-example').text()).toBe('Try an example')
+  expect(wrapper.find('[data-test=start-transcription]').exists()).toBe(false)
+  expect(mock_fetch.mock.calls.map(([url]) => url)).toEqual(['/examples/greensleeves.wav', '/examples/unify.wav'])
+  wrapper.unmount()
+})
+
+test('test_AudioScoreWorkspace_when_back_during_example_download_then_ignores_late_response', async () => {
+  // Arrange
+  const pending = Promise.withResolvers<Blob>()
+  mock_fetch.mockReturnValueOnce(pending.promise)
+  await storeScore()
+  const wrapper = await mountAudio()
+  await wrapper.get('.new-score').trigger('click')
+  await wrapper.get('.try-example').trigger('click')
+  await wrapper.get('#score-examples button').trigger('click')
+  const signal = mock_fetch.mock.calls[0]![1].signal as AbortSignal
+
+  // Act
+  await wrapper.get('.examples header button').trigger('click')
+  pending.resolve(new Blob(['RIFF0000WAVEtest']))
+  await flushPromises()
+
+  // Assert
+  expect(signal.aborted).toBe(true)
+  expect(uploadDialog(wrapper).open).toBe(true)
+  expect(wrapper.get('dialog .try-example').text()).toBe('Try an example')
+  expect(wrapper.find('.filename').exists()).toBe(false)
+  expect(wrapper.find('[data-test=start-transcription]').exists()).toBe(false)
+  wrapper.unmount()
+})
+
 test('test_AudioScoreWorkspace_when_example_load_fails_then_retries_locally_and_never_uploads', async () => {
   // Arrange
   const wrapper = await mountAudio()
   mock_fetch.mockRejectedValue(new Error('Offline'))
 
   // Act
-  await wrapper.get('[aria-controls="score-examples"]').trigger('click')
+  await wrapper.get('.try-example').trigger('click')
   const row = wrapper.get('#score-examples button')
   await row.trigger('click')
   await flushPromises()
@@ -1297,7 +1365,7 @@ test('test_AudioScoreWorkspace_when_example_load_fails_then_retries_locally_and_
   await flushPromises()
   expect(mock_fetch.mock.calls.length).toBeGreaterThan(attempts)
   expect(mock_fetch.mock.calls.every(([url]) => url.startsWith('/examples/'))).toBe(true)
-  expect(wrapper.get('[data-test=start-transcription]').attributes('disabled')).toBeDefined()
+  expect(wrapper.find('[data-test=start-transcription]').exists()).toBe(false)
   expect(trackedId()).toBeNull()
   wrapper.unmount()
 })
@@ -1307,13 +1375,15 @@ test('test_AudioScoreWorkspace_when_user_file_replaces_pending_example_then_only
   const pending = Promise.withResolvers<Blob>()
   mock_fetch.mockReturnValue(pending.promise)
   const wrapper = await mountAudio()
-  await wrapper.get('[aria-controls="score-examples"]').trigger('click')
+  await wrapper.get('.try-example').trigger('click')
   await wrapper.get('#score-examples button').trigger('click')
   const signal = mock_fetch.mock.calls[0]![1].signal as AbortSignal
 
   // Act
-  await chooseFile(wrapper, 'mine.wav')
-  pending.resolve(new Blob(['obsolete']))
+  const file = new File(['RIFF0000WAVEtest'], 'mine.wav')
+  await wrapper.get('.drop-zone').trigger('drop', { dataTransfer: { files: [file] } })
+  await flushPromises()
+  pending.resolve(new Blob(['RIFF0000WAVEtest']))
   await flushPromises()
   mock_fetch.mockResolvedValueOnce({ ready: true }).mockRejectedValueOnce({ statusCode: 409 })
   await wrapper.get('[data-test=start-transcription]').trigger('click')
@@ -1335,7 +1405,7 @@ test('test_AudioScoreWorkspace_when_example_has_draft_then_reopens_local_changes
 
   // Act
   await wrapper.get('.new-score').trigger('click')
-  await wrapper.get('[aria-controls="score-examples"]').trigger('click')
+  await wrapper.get('.try-example').trigger('click')
   await wrapper.get('#score-examples button').trigger('click')
   await flushPromises()
   await wrapper.get('[data-test=start-transcription]').trigger('click')
@@ -1374,7 +1444,7 @@ test('test_AudioScoreWorkspace_when_example_score_missing_then_retries_and_fetch
     .mockResolvedValueOnce(score).mockResolvedValueOnce(preview).mockResolvedValueOnce(score)
   async function selectExample() {
     const wrapper = await mountAudio()
-    await wrapper.get('[aria-controls="score-examples"]').trigger('click')
+    await wrapper.get('.try-example').trigger('click')
     await wrapper.get('#score-examples button').trigger('click')
     await flushPromises()
     return wrapper

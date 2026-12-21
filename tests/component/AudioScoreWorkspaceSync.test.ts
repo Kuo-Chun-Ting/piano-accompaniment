@@ -68,6 +68,28 @@ test('test_AudioScoreWorkspace_when_peer_transcribes_then_keeps_unsubmitted_sele
   wrapper.unmount()
 })
 
+test('test_AudioScoreWorkspace_when_peer_job_fails_then_keeps_example_ready_to_open', async () => {
+  // Arrange
+  const wrapper = await mountAudio()
+  mock_fetch.mockResolvedValueOnce(new Blob(['RIFF0000WAVEtest']))
+  await wrapper.get('.try-example').trigger('click')
+  await wrapper.get('#score-examples button').trigger('click')
+  await flushPromises()
+
+  // Act
+  mock_fetch.mockResolvedValueOnce({ id: 'remote', title: 'Other', status: 'failed', errorCode: 'TRANSCRIPTION_FAILED' })
+  trackJob('remote')
+  await notifyTracking()
+
+  // Assert
+  expect(wrapper.get('.filename').text()).toBe('Greensleeves.wav')
+  expect(wrapper.get('[data-test=start-transcription]').text()).toBe('Open example score')
+  expect(wrapper.get('.reselect-example').attributes('disabled')).toBeUndefined()
+  expect(wrapper.find('[role=alert]').exists()).toBe(false)
+  expect(mock_fetch.mock.calls.map(([url]) => url)).toEqual(['/examples/greensleeves.wav', '/api/audio-scores/remote'])
+  wrapper.unmount()
+})
+
 test('test_AudioScoreWorkspace_when_peer_switches_jobs_then_ignores_late_status_and_polls_new_job_once', async () => {
   // Arrange
   const wrapper = await mountAudio()
