@@ -1,6 +1,6 @@
 # 從 YouTube 選一段音樂轉譜
 
-[從空樂譜架開始](2026-12-20-clip-ux-prototype.html?design=proposal&variant=A) · [從已有樂譜開始](2026-12-20-clip-ux-prototype.html?design=proposal&variant=B) · [在網站錄製](#在本機網站錄製與確認)
+[從空樂譜架開始](2026-12-20-clip-ux-prototype.html?design=proposal&variant=A) · [從已有樂譜開始](2026-12-20-clip-ux-prototype.html?design=proposal&variant=B) · [在網站錄製](#在本機網站錄製與確認) · [選段設計與驗收](2026-12-20-youtube-clip-transcription.md)
 
 ## 在樣板試一次
 

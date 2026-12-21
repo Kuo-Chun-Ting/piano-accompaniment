@@ -32,7 +32,8 @@ Let users specify a song title and artist, then have the application find the so
 ## Features
 
 - Upload a WAV file up to 60 seconds and 25 MB (25,000,000 bytes). The demo processes one recording at a time.
-- In desktop Chrome, select **Paste a YouTube link** and load a video. Click the video or the play button to preview.
+- In desktop Chrome, select **Paste a YouTube link** and load a video. Click the video or the play button to preview. See the [clip guide](docs/2026-12-21-youtube-clip-recording.md) and [recording design](docs/2026-12-20-youtube-clip-transcription.md).
+  - Press Space to play or pause. If you use Tab to focus a button such as Stop or Record, Space activates that button.
   - Click inside the selection or drag the playhead to seek. Click outside to move the clip to a new start.
   - Drag either handle to see the frame at that end. Drag the space inside the selection or its top or bottom edge to move the whole clip and see its new start. The video stays paused when you release. Press Play to hear the selection from the start, or Esc during a drag to cancel it.
   - Left and Right move the playhead by 5 seconds, or 1 second with Shift. Click an end handle to adjust that end, or the top or bottom edge to move the whole clip with the same keys. Up and Down adjust preview volume in 5% steps.
@@ -43,7 +44,7 @@ Let users specify a song title and artist, then have the application find the so
 - Choose **Export** next to a title or in an open score. **PDF** prints the current arrangement. **Score** saves an editable copy with piano audio, saved changes, unsaved edits and transposition.
 - Use **Export** beside **Score Shelf** to back up the whole shelf. Use **Import** or drop either [file](docs/development.md#score-files) onto the shelf. Confirm to add independent copies, even for matching titles.
 - Older scores with WAV audio still play and support PDF. To include them in an editable backup, transcribe the recordings again. Each score has a 40 MiB limit.
-- Edit lyrics directly on the score in half-beat steps. Save your changes and bookmark the score to return to it.
+- Add or delete notes, change their pitch or duration, and edit lyrics in half-beat steps. Save your changes and bookmark the score to return to it.
 - Play the score or the separated piano audio (**Original Piano**), with seeking and tempo control.
 - Cancel transcription or reconnect after refreshing while the server remains running.
 
@@ -85,7 +86,7 @@ flowchart LR
     Models --> Piano[Original Piano playback]
 ```
 
-Nuxt serves the website and starts the Python models. TypeScript prepares the notation and playback data. Docker runs these together on CPU.
+The default Docker Compose setup serves the site and API on localhost. The [Azure demo](docs/development.md#deploy-the-azure-demo) serves a static frontend and runs the API in a separate container. In both setups, the Nuxt server starts the Python models on CPU. TypeScript prepares the notation and playback data.
 
 **Stack:** Nuxt 3, Vue 3, TypeScript, Python, ffmpeg, Zod, VexFlow, Web Audio API, Vitest, and Playwright.
 
@@ -93,8 +94,8 @@ Nuxt serves the website and starts the Python models. TypeScript prepares the no
 
 - Recording requires a secure context (HTTPS or localhost), tab audio sharing, and an embeddable video that plays normally. When playback fails, the selection is kept for another attempt. A recording stays in memory until you leave or reload the page.
 - One recording is processed at a time. Additional requests are rejected rather than queued.
-- Transcription can misidentify notes, repeated strikes, and sustain. Note editing is not available yet.
+- Transcription can misidentify notes, repeated strikes, and sustain.
 - Jobs time out after 30 minutes. A server restart interrupts jobs still running.
-- Uploads, results, and logs are not automatically deleted. See [data storage](docs/development.md#docker-data-and-logs).
-- This is a local, single-server MVP without user authentication or cross-device job history. Docker exposes the website only on localhost.
+- After saving the score and piano audio locally, the browser asks the server to delete the job's uploads, results, and logs. Every 10 minutes, the server removes remaining job directories older than one hour, skipping active work. Files may disappear sooner. See [storage and recovery](docs/development.md#docker-data-and-logs).
+- Neither deployment provides user accounts or cross-device job history.
 - Score playback loads piano samples from an external CDN.

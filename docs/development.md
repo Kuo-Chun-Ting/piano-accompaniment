@@ -174,7 +174,9 @@ Web uploads must be WAV files of at most 25,000,000 bytes and 60 seconds. The pi
 
 The server stores uploads, results, and logs in `.data/audio-scores/<job-id>/`. Docker stores this directory in the `audio-score-data` volume. **`docker compose down -v` deletes the data volume.** The separate `.audio-score-models/` directory survives.
 
-Bookmarks resolve only in the current browser's library. After the server accepts an upload, the browser keeps its job ID and acceptance time in `localStorage`. On return to the same origin within 90 minutes, it checks the shelf first and requests only the missing job. A failed or cancelled job leaves a reselect prompt in the current tab without further requests. The browser requests cleanup only after saving the score and audio locally. A failed download or write leaves the job available for recovery until it expires or the replica stops.
+After saving the score and piano audio locally, the browser [requests deletion](../composables/useScoreLibrary.ts) of the job directory, including the upload, results and job logs. The server [checks every 10 minutes](../server/plugins/audioScore.ts) and [removes inactive directories](../server/services/audioScoreJobs.ts) whose last modification was over an hour ago. Processing updates this timestamp on success, failure or cancellation. If the server restarts mid-job, cleanup uses the last directory modification time.
+
+Bookmarks resolve only in the current browser's library. The browser keeps the job ID and acceptance time in `localStorage` for up to [90 minutes](../shared/audio-transcription/trackedJob.ts). On return to the same origin, it checks the shelf before requesting a missing result. If a download or local write fails, recovery depends on the server files still being available. Neither the cleanup threshold nor the browser's tracking window guarantees availability. A failed or cancelled job prompts the user to reselect a file and stops polling.
 
 ## Rebuild the three example scores
 
