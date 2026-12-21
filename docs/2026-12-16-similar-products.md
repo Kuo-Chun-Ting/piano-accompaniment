@@ -1,62 +1,43 @@
-# 類似產品
+# 音訊轉譜與鋼琴練習產品
 
-**和本專案最接近的是能從完整歌曲抽出鋼琴、轉成可編輯樂譜的網站：Songscription、PianoConvert、BotsForMusic、NutifAI、Tembrica。** 其他產品只轉獨奏鋼琴錄音、改編成鋼琴版、只輸出 MIDI，或只分離音軌。
+2026-12-22 核對公開產品頁、說明文件與商店資料。以下比較公開功能，未實測辨識準確率、付費流程或各地區可用性。
 
-本專案的特色是保留分離出的原曲鋼琴音軌，和樂譜切換播放、重播選取小節，用來對照轉譜結果。第 1 類產品的頁面沒有提到這種對照方式。Ivory 有樂譜同步顯示與循環播放，但只處理獨奏鋼琴。
+本專案讓使用者上傳 WAV，或在桌面版 Chrome [選取 YouTube 片段](2026-12-21-youtube-clip-recording.md)，分享分頁音訊後取得最長 60 秒的 WAV。轉譜後可在合成樂譜與分離出的鋼琴音軌間切換，重播選取的小節，再修改樂譜。
 
-2026-12-16 整理。資料來自產品頁面、商店頁面、說明文件與評測文章，未實際試用；準確度、價格和功能以官網為準。只來自搜尋摘要、未讀到原始頁面的項目另行註明。
+## 從合奏中辨識原曲鋼琴
 
-## 1. 從完整歌曲抽出鋼琴，轉成可編輯樂譜
-
-| 產品 | 形式 | 與本專案的差異 |
+| 產品 | 如何取得鋼琴譜 | 試用與校對 |
 | --- | --- | --- |
-| [Songscription](https://www.songscription.ai/) | 網站 | 單一樂器模式會只擷取該樂器，其餘盡量忽略。另支援多種樂器、多樂器同時轉譜、鋼琴改編、樂譜拍照與 PDF 辨識、以文字指令改譜的 AI 助手。輸入可用 MP3、WAV、M4A、YouTube／Instagram／TikTok 連結或麥克風。輸出 PDF、MIDI、MusicXML、Guitar Pro。免費轉 30 秒，Plus／Pro 每首最長 15 分鐘。 |
-| [PianoConvert（La Touche Musicale）](https://latouchemusicale.com/en/) | 網站 | 匯入時選[多樂器](https://latouchemusicale.crunch.help/en/piano-convert/piano-or-multi-instrument-track-choose-the-right-option-during-import)會先分離鋼琴再轉譜。可貼 YouTube 連結。輸出 MIDI、MusicXML。[編輯器](https://latouchemusicale.crunch.help/en/piano-convert/how-to-edit-my-transcribed-sheet-music-with-the-la-touche-musicale-editor)只開放付費使用。 |
-| [BotsForMusic](https://botsformusic.com/) | 網站 | 付費版可從完整歌曲分離鋼琴再轉譜，免費版每首最長 6 分鐘。僅見於搜尋摘要。 |
-| [NutifAI](https://nutif.ai/tools/piano-transcription) | 網站 | 需要時先分離音軌，輸出 PDF、MIDI、MusicXML、LilyPond。僅見於搜尋摘要。 |
-| [Tembrica](https://tembrica.com/en/audio-to-notes) | 網站 | 用 HTDemucs 分離音軌，輸出鋼琴捲簾、MIDI 和樂譜。偏一般轉譜，不限鋼琴。 |
+| [Piano2Notes](https://klang.io/piano2notes/) | 可上傳、錄音或貼 YouTube、Instagram、TikTok 連結。轉譜模式可辨識合奏裡的鋼琴，另有改編模式。 | [播放器](https://klang.io/help/transcription-viewer/)可切換原始音訊和合成音訊。原始音訊是否只含分離出的鋼琴，說明頁未明示。 |
+| [PianoConvert](https://latouchemusicale.com/en/apps/pianoconvert/) | 可上傳音訊或影片、貼 YouTube 連結或在瀏覽器錄音。轉譜模式要求原曲能清楚聽見鋼琴。 | [編輯器](https://latouchemusicale.crunch.help/en/piano-convert/how-to-edit-my-transcribed-sheet-music-with-the-la-touche-musicale-editor)限付費轉譜與有效訂閱使用。 |
+| [Songscription](https://www.songscription.ai/piano-transcription) | 可上傳、貼連結或錄音。能先分離鋼琴，也可[同時辨識多個聲部](https://www.songscription.ai/)。 | 編輯器可手動改音或用文字要求修改。[免費版](https://www.songscription.ai/pricing)轉每首前 30 秒，Plus 與 Pro 上限為每首 15 分鐘。 |
+| [Bots for Music](https://botsformusic.com/) | 支援錄音、檔案和 YouTube 連結。[Separate & Transcribe](https://botsformusic.com/tutorials/audio-demixing)會先分離鋼琴再轉譜。 | 免費預覽前 30 秒。一般 Pro 轉譜最長 6 分鐘，Model 5.0 最長 5 分鐘。 |
+| [NutifAI](https://nutif.ai/tools/piano-transcription) | 可先從混音分離鋼琴，再辨識和弦與雙手演奏。 | 支援 PDF、MIDI、MusicXML 和 LilyPond。 |
+| [Moises](https://moises.ai/tools/audio-to-sheet-music/) | 選鋼琴等目標樂器後上傳歌曲，系統分離該樂器並產生五線譜。 | 可跟著歌曲播放進度讀譜。 |
 
-## 2. 只轉獨奏鋼琴錄音
+**比較時要分開看兩件事。** 免費預覽歌曲開頭，未必能讓使用者直接試副歌。能切換原音與合成音，也未必能單獨聽到原曲鋼琴。評估產品時，應用同一段合奏副歌實測選段與校對。
 
-需要先有乾淨的鋼琴錄音，混合音樂會影響結果。
+## 樂譜、編輯與練習
 
-| 產品 | 形式 | 特點 |
-| --- | --- | --- |
-| [Piano2Notes（Klangio）](https://klang.io/piano2notes/) | 網站、[iOS](https://apps.apple.com/us/app/piano2notes/id1589420929)、[Android](https://play.google.com/store/apps/details?id=com.piano2notes) | 可上傳、貼 YouTube 連結或直接錄音，有編輯器，輸出 PDF、MIDI、MusicXML。iOS 商店頁說明無法分離多種樂器。另有 Arrangement 模式改編整首歌。 |
-| [Ivory](https://ivory-app.com/) | 網站 | 樂譜與鋼琴捲簾同步顯示，可循環、放慢、分左右手、偵測和弦。[評測](https://bedroomproducersblog.com/2026/03/25/ivory-piano-app/)指出需獨奏鋼琴，無法分離其他樂器。 |
-| [Melody Scanner（Klangio）](https://apps.apple.com/us/app/-/id6472921068) | iOS | 抓旋律與和弦，產生樂譜或互動鋼琴捲簾。免費版限 40 小節，上傳自己的檔案需付費。 |
-| Piano Transcriptionist | iOS | 鋼琴錄音轉 MIDI，再產生樂譜。 |
-| [AnthemScore](https://lunaverus.com/) | 桌面軟體，一次買斷 | Professional 版可編輯、播放，匯出 PDF、MIDI、MusicXML（[版本比較](https://lunaverus.com/compareEditions)）。 |
-| [LoveMyScore](https://www.lovemyscore.pro/convert/audio-to-piano-sheet-music) | 網站 | 頁面說明聲部密集的鋼琴較難轉。輸出 MIDI、MusicXML。 |
-| ScoreCloud | 軟體 | 偏重記譜（[比較文章](https://www.itechguides.com/compare/scorecloud-vs-piano2notes/)）。 |
+| 產品 | 適合比較的功能 |
+| --- | --- |
+| [Ivory](https://ivory-app.com/) | 貼連結、同步五線譜和鋼琴捲簾、點小節跳轉、放慢與循環練習。[Piano 模式](https://ivory-app.com/piano-transcription/)針對獨奏。 |
+| [Melody Scanner](https://melodyscanner.com/) | 網頁編輯器與多種記譜方式。[iOS 版](https://apps.apple.com/us/app/melody-scanner/id6472921068)可從影片、錄音或檔案轉譜，免費版限制 40 小節，無法分離多件樂器。 |
+| [AnthemScore](https://lunaverus.com/) | 有桌面版與線上試用，桌面版可一次購買，編輯與播放功能依版本而異。 |
+| [LoveMyScore](https://www.lovemyscore.pro/convert/piano-transcription) | 網頁錄音或上傳音訊，播放辨識結果並匯出 MIDI、MusicXML。 |
+| [Tembrica](https://tembrica.com/en/audio-to-notes) | 提供樂譜、鋼琴捲簾、逐音分析和 MIDI。可移除鼓聲，未確認可單獨擷取鋼琴。 |
+| [ScoreCloud](https://scorecloud.com/) | 可從 MP3、YouTube 或現場演奏產生旋律與和弦譜。 |
+| [Keys](https://apps.apple.com/us/app/keys-play-any-song-on-piano/id6769897403) | 可循環片段、變速、移調、顯示踏板與匯出 PDF。 |
 
-## 3. 把歌曲改編成鋼琴版
+## 將歌曲重新編成鋼琴曲
 
-產生新的鋼琴編曲，不是抓出原曲的鋼琴部分。
+即使原曲沒有鋼琴，也能產生新的鋼琴聲部。這類結果不宜用來評估原曲鋼琴的辨識準確率。
 
-- [Songscription 鋼琴改編](https://www.songscription.ai/piano-cover-creator)：可選難度，也有鋼琴加人聲、主旋律加和弦譜。
-- Piano2Notes 的 Arrangement 模式。
-- [Musigana](https://www.musigana.com/blog/best-ai-song-to-piano-converters)：顯示落下的音符和 3D 手部示範。
-- [Pop2Piano](https://arxiv.org/abs/2211.00895)：開源研究模型，直接從流行歌產生鋼琴演奏 MIDI。
-- [Keys](https://apps.apple.com/app/id6769897403)：iOS App，只查到名稱。
+- [PianoConvert](https://latouchemusicale.com/en/apps/pianoconvert/) 和 [Piano2Notes](https://klang.io/piano2notes/) 都提供獨立的改編模式。
+- [Songscription](https://www.songscription.ai/piano-cover-creator) 可依難度產生鋼琴獨奏版。[Musigana](https://www.musigana.com/) 也提供鋼琴改編。
+- [Pop2Piano](https://arxiv.org/abs/2211.00895) 是從流行歌曲音訊產生鋼琴演奏的研究模型。
 
-## 4. 音訊轉 MIDI
+## 可單獨比較的處理步驟
 
-供編曲軟體使用，不以樂譜為主（[比較文章](https://www.audiocipher.com/post/audio-to-midi)）。
-
-- [Spotify Basic Pitch](https://basicpitch.spotify.com/)：免費開源，在瀏覽器處理，不上傳音訊。
-- NeuralNote：把 Basic Pitch 包成編曲軟體外掛。
-- RipX DAW：本機軟體，一次買斷。
-- Melodyne：分析結果可先修正再匯出 MIDI。
-- Samplab：有文章指出 2026-09-17 停止服務，未經官網確認。
-
-## 5. 只分離鋼琴音軌
-
-輸出音訊，不產生音符。
-
-- [Moises](https://apps.apple.com/app/id1515796612)：另有和弦偵測、變速與移調，沒有樂譜輸出。
-- [LALAL.AI](https://www.lalal.ai/guides/how-to-remove-piano)
-- [Mubert](https://mubert.com/render/tools/isolate-piano)
-- [MVSEP](https://mvsep.com/tools)
-- [fish.audio](https://fish.audio/audio-separation/piano)
-- [Notevibes](https://notevibes.com/piano-extractor)
+- **音訊轉 MIDI**　[Spotify Basic Pitch](https://basicpitch.spotify.com/)、[NeuralNote](https://github.com/DamRsn/NeuralNote)、[RipX DAW](https://hitnmix.com/ripx-daw/) 和 [Melodyne](https://helpcenter.celemony.com/M5/doc/melodyneAssistant5/en/M5tour_ExportMIDI_otherDAWs?env=dawsWithoutAra) 可用來比較音符擷取。[Samplab 已於 2026-09-17 停止服務](https://www.macrumors.com/2026/10/19/apple-samplab-acquisition/)。
+- **分離鋼琴音軌**　[LALAL.AI](https://www.lalal.ai/guides/how-to-remove-piano/)、[Mubert](https://mubert.com/render/tools/isolate-piano)、[MVSEP](https://www.mvsep.com/en/algorithms)、[Fish Audio](https://fish.audio/stem-splitter/piano/) 和 [Notevibes](https://notevibes.com/piano-extractor) 可用來比較鋼琴音軌中的漏音和其他樂器殘留。

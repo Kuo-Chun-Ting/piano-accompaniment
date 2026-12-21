@@ -1,6 +1,6 @@
 # 第二階段｜後端改成 Python
 
-2026-12-15 移植方案，尚未實作。依 `bb74b95` 整理。[第一階段｜前後端分離](2026-12-14-frontend-backend-separation-design.md) · [待辦事項](../todo.md)
+2026-12-15 提出的移植方案，尚未切換後端。現行 API 依 `95215e3` 核對。[第一階段｜前後端分離](2026-12-14-frontend-backend-separation-design.md) · [待辦事項](../todo.md)
 
 前後端已分開部署。第二階段規劃把後端統一成專案維護者較熟悉的 Python。前端維持 Vue 3 和 TypeScript。**驗收標準是同一份辨識資料產生相同的樂譜、播放事件和編輯提示。** 不調整模型或排譜規則，使用者也不用重轉舊譜。
 
@@ -8,18 +8,20 @@
 
 ## 前後端交換哪些資料？
 
-後端只負責產生原譜和鋼琴音軌。瀏覽器收到結果後建立書架項目，之後的編輯、草稿、移調和匯入匯出都在本機完成。Python 後端不用讀寫書架。
+本機 WAV 和瀏覽器錄製的 YouTube 片段共用上傳端點。後端只接收 WAV，負責管理工作、產生原譜和鋼琴音軌。瀏覽器收到結果後建立書架項目，之後的編輯、草稿、移調和匯入匯出都在本機完成。Python 後端不用讀寫書架。
 
 | 資料 | 現有格式與責任 |
 | --- | --- |
-| 工作狀態 | [AudioScoreJob](../shared/audio-transcription/job.ts) 是 API 的 JSON 外層。保留 `id`、`title`、`status`、`stage`、選填的 `error` 和 `result`。成功時在 `result` 內回傳原譜。 |
+| 工作狀態 | [AudioScoreJob](../shared/audio-transcription/job.ts) 是 API 的 JSON 外層。保留 `id`、`title`、`status`、`stage`、選填的 `errorCode` 和 `result`。成功時在 `result` 內回傳原譜。 |
 | 樂譜來源 | [score-source.schema.json](schemas/score-source.schema.json) 描述 `result` 和本機 `source` 共用的資料結構。必填 `title`、`tempo`、`version`。其中 `version` 是包含小節和提示的樂譜內容。 |
-| 音訊 | 上傳 WAV、下載 FLAC 都用二進位。一般樂譜範例可省略 `referenceAudio`，轉譜成功則必須有音軌和時間對照。[伺服器](../server/services/audioScoreJobs.ts)讀取 `score.json` 後把 `referenceAudio.src` 從 `piano.flac` 換成下載路徑。 |
+| 音訊 | 上傳 WAV、下載 FLAC 都用二進位。獨立的樂譜資料結構允許省略 `referenceAudio`，轉譜成功則必須有音軌和時間對照。[伺服器](../server/services/audioScoreJobs.ts)讀取 `score.json` 後把 `referenceAudio.src` 從 `piano.flac` 換成下載路徑。 |
 | 單首與書架檔 | [單首檔](../shared/score-library/scoreFile.ts)含 `schemaVersion`、`title`、`source`、`edits`、`draft`、`view`，在 `source.referenceAudio.src` 內嵌 FLAC。書架檔含 `schemaVersion` 和 `scores`。這兩種檔案的格式版本目前都是 1。 |
 
 目前只有樂譜來源有獨立的 [JSON Schema 2020-12](https://json-schema.org/draft/2020-12)。沿用 [Zod 定義](../shared/schemas/scoreData.ts)和[產生腳本](../scripts/score-source-schema.ts)，由 Python 和 TypeScript 讀同一份規格。切換 API 前用 OpenAPI 記錄工作狀態、路由、HTTP 狀態碼、錯誤和二進位回應，讓兩版 API 跑同一組案例。新增欄位先維持舊版可讀。變更必填欄位或語意前，先驗證舊站和既有匯入檔。
 
-### 誰檢查轉譜結果？
+### 現行驗證與移植後的分工
+
+目前由 [Node.js 的 `readResult`](../server/services/audioScoreJobs.ts) 呼叫 `parseScoreData`，確認音軌資訊和非空的 FLAC 檔案，再把音軌路徑改成該工作的 API 網址。瀏覽器的 `createFromJob` 目前直接使用回傳結果。下列分工是移植前必須補上的驗證。
 
 [單小節範例](schemas/score-source.example.json)的最後一個高音從兩拍縮成一拍後，欄位仍符合 Schema，但該聲部只剩三拍。沿用同一份 TypeScript 規則檢查這類問題，避免日後要同步修改兩套規則。
 
@@ -137,14 +139,16 @@ sequenceDiagram
 
 Python 3.12 用 FastAPI、Uvicorn 提供 API，用 [Pydantic 回應模型](https://fastapi.tiangolo.com/tutorial/response-model/)描述工作狀態。保留前端讀取的欄位名稱、缺省欄位和錯誤訊息格式。
 
-- **上傳與進度**　沿用[上傳端點](../server/api/audio-scores/index.post.ts)的原始 WAV、檔名標頭、大小與檔頭檢查。上傳完成回 202 與 Job JSON。沿用 `uploading`、`running`、`succeeded`、`failed`、`cancelled` 和現有階段代碼。比對 400、404、409、413、415 與前端讀取的 `message`。
+- **就緒與忙碌**　[`GET /api/ready`](../server/api/ready.get.ts) 回 200、`Cache-Control: no-store` 和兩個布林值 `ready`、`busy`。服務已啟動但名額已滿時，兩者都是 `true`。前端此時不傳檔，後端仍須攔下同時送達的第二份上傳。
+- **上傳與進度**　[上傳端點](../server/api/audio-scores/index.post.ts)接收 `audio/wav` 和經網址編碼的 `X-Audio-Filename`。串流讀取時檢查 25,000,000 位元組上限。依[檔頭與解碼後檢查](../shared/audio-transcription/uploadWav.ts)限制 60 秒。接受工作回 202 和工作資料，保留 `uploading`、`running`、`succeeded`、`failed`、`cancelled` 和現有階段代碼。
+- **錯誤相容性**　[前端](../shared/audio-transcription/jobErrors.ts)依 HTTP 狀態碼及回應本文的 `data.code` 選擇提示。若 WAV 檔頭顯示錄音超過 60 秒，回傳 400 和 `data.code = WAV_TOO_LONG`。接受工作後才從解碼結果判定超長時，回報工作 `status = failed` 和 `errorCode = WAV_TOO_LONG`。兩種路徑都要測，另比對格式錯誤、404、409、413、415 及工作逾時。
 - **工作執行**　同一個容器只開一個 API 服務程序，沿用記憶體內的一個工作名額。接收上傳前先占用名額，第二個請求回 409。用 [Python 子程序](https://docs.python.org/3.12/library/asyncio-subprocess.html)執行已移植的 Python 轉譜命令，沿用[現有 Worker](../server/services/audioScoreWorker.ts)的 `→ 階段` 標準輸出回報進度。先不加入外部佇列或資料庫。
-- **取消與清理**　保留 DELETE 回 202 和 `{"ok":true}`。啟動時設定 `start_new_session=True`。取消或執行超過 30 分鐘時用 `os.killpg` 終止整組子程序，等退出再釋放名額。取消中的工作仍可查到終態。成功後由瀏覽器存好再刪，未清理的工作沿用一小時保留規則。容器重啟或縮到零仍可能遺失工作。
-- **音訊下載**　新舊站都整份下載 FLAC，再從本機 Blob 播放。Python API 只需支援完整 GET，不移植音訊 HEAD 與 Range。[音訊端點測試](../tests/unit/server/audioScoreApi.test.ts)改驗證完整檔案。
+- **取消與清理**　取消請求只中止執行中的工作。已成功的工作保留結果。DELETE 清理進行中的工作回 409，清理完成回 202 和 `{"ok":true}`。啟動時設定 `start_new_session=True`。取消或執行超過 30 分鐘時用 `os.killpg` 終止整組子程序，等退出再釋放名額。取消中的工作仍可查到終態。成功後由瀏覽器存好再刪，未清理的工作沿用一小時保留規則。容器重啟或縮到零仍可能遺失工作。
+- **音訊下載**　新舊站都整份下載 FLAC，再從本機 Blob 播放。目前 Node.js 端點另支援 HEAD 與 Range。移植方案只保留完整 GET，切換前需確認舊站與其他用戶端都不依賴這兩種請求。[音訊端點測試](../tests/unit/server/audioScoreApi.test.ts)改驗證完整檔案。
 - **舊站入口**　切換前確認舊站的書架仍能搬移。舊站仍需使用時，將同一份前端用同源 API 設定建成靜態檔，隨 Python 服務提供，保留原網址、連接埠 3200 和首頁健康檢查。驗證舊網址能讀取原 IndexedDB、下載音軌和匯出書架。移除後端 Node.js 不代表關閉舊站。
 
 ### 移除後端 Node.js 前的驗收
 
 1. **API 相容**　用相同的 WAV、模擬 Worker 和固定結果，比對兩套服務的就緒、上傳、進度、取消、逾時與清理。工作 ID 可以不同，查詢、音軌路徑與刪除必須指向同一筆工作。讓同一版前端分別連兩版 API 完成轉譜、存檔和重開。
 2. **開發與測試指令**　先用 Python 命令驗證轉譜產物，再同步更新[共用專案指令](../PROJECT.md)、[開發文件](development.md)、[測試清單](test-inventory.html)與 [CI](../.github/workflows/deploy.yml) 的重建和驗證指令。前端建置與 TypeScript 驗證仍可使用 Node.js。
-3. **正式容器**　更新 [Dockerfile](../Dockerfile) 的啟動命令、健康檢查和 [E2E 測試入口](../scripts/test-e2e.sh)，後端執行時不依賴 Node.js。保留 FFmpeg 和模型準備程序，模型就緒才啟動 API。確認套件能與現有模型共用 image，再從原始 WAV 重跑《安靜》《楓》，驗證轉譜產物、正式 image E2E 和 Azure 冷啟動。全部通過才切換，失敗時回復上一個驗證通過的後端 image。
+3. **正式容器**　更新 [Dockerfile](../Dockerfile) 的啟動命令、健康檢查和 [E2E 測試入口](../scripts/test-e2e.sh)，後端執行時不依賴 Node.js。保留 FFmpeg、唯讀模型掛載與版本檢查，模型就緒才啟動 API。核對 [Azure 上的 Whisper 本機快取](development.md#read-only-azure-files-models)與離線辨識流程。確認套件能與現有模型共用 image，再從原始 WAV 重跑《安靜》《楓》，驗證轉譜產物、正式 image E2E 和 Azure 冷啟動。全部通過才切換，失敗時回復上一個驗證通過的後端 image。

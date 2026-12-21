@@ -25,7 +25,7 @@ After deployment, check the Actions summary for the new image and cooldown. Star
 ### First ACR cold start
 
 1. Match the active revision and its `.azurecr.io` image digest to the Actions summary. Wait for **0 replicas** after the 300-second cooldown. Avoid requests to the API while waiting.
-2. Open the static site, choose **New Score** if the shelf is visible, select a WAV and click **Transcribe** once. In the browser's Network tab, check that `GET /api/ready` returns `ready: true` and the upload starts automatically. To check startup alone, call `GET /api/ready` directly instead. Either path wakes the app.
+2. Open the static site, choose **New Score** if the shelf is visible, select a WAV and click **Transcribe** once. In the browser's Network tab, check that `GET /api/ready` returns `{"ready":true,"busy":false}` and the upload starts automatically. With `busy: true`, the site keeps the selected file and skips the upload. An upload can still receive HTTP 409 if another request takes the slot first. To check startup alone, call `GET /api/ready` directly instead. Either path wakes the app.
 3. In Log Analytics, match the `PulledImage` event in `ContainerAppSystemLogs` to the new revision, replica and ACR image. Record the pull duration separately from the wait for readiness. Flag cache hits or missing events. If startup fails, inspect that replica's system logs before deciding on [rollback](#deployment-rollback).
 
 ### Read-only Azure Files models
@@ -69,6 +69,8 @@ npm run test:e2e -- tests/e2e/audio-studio.spec.ts
 Both commands build the static site (3500) and the production API image (3400). To reuse an image built from the same backend code, run `npm run test:e2e -- --image <tag>`. Port 3200 stays available.
 
 Import `test` from `tests/fixtures/site.ts` and use `newPage` for isolated browsers. Playwright checks the API origin and forwards requests to the local container. The upload flow runs the production CLI and FFmpeg. The script mounts replacements for four inference commands in the test container only. Use `api.inference` to hold or release an inference step. For flows that start with a completed score, use `restoreJob` from `tests/e2e/restoreJob.ts`. The image starts through its normal model check using a read-only directory of placeholder files and a matching index. Check Azure ingress separately after deployment.
+
+The 10 routine E2E tests include language selection and a three-second tab recording with a local video and a simulated YouTube player. The recording test checks the beginning and end of the audio and compares the downloaded WAV with the submitted bytes. See [project verification rules](../PROJECT.md) for when to record a full minute with a real video.
 
 On Azure, open the new site with zero backend replicas and no pending job. Verify the shelf, a missing bookmark and WAV preview make no API requests. **Transcribe** checks `GET /api/ready` before sending audio. Test cancellation while waiting, then transcribe a one-minute test WAV, play Original Piano and download the PDF. Record startup and transcription times separately. Reload the saved score without a running backend.
 
@@ -176,7 +178,7 @@ Bookmarks resolve only in the current browser's library. After the server accept
 
 ## Rebuild the three example scores
 
-The upload card plays the selected WAV from `public/examples/`. Transcribe opens the saved copy or imports the matching `.score.json` with its isolated piano track. Neither step calls the transcription API.
+Choose **Try an example** below the source picker, then select a recording to preview its WAV from `public/examples/`. **Open example score** opens the saved copy or imports the matching `.score.json` with its isolated piano track. Neither step calls the transcription API.
 
 After a transcription pipeline change, run `npx tsx scripts/build-score-examples.ts` on a machine with the local models installed. To replace one recording, update its WAV, [credits](../public/examples/credits.html) and [catalog entry](../shared/score-library/scoreExamples.ts), then pass its slug, e.g. `npx tsx scripts/build-score-examples.ts unify`. Keep the slug for the same piece so existing edits survive. Use a new slug for a different piece.
 
