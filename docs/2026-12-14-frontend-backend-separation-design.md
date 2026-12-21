@@ -1,10 +1,12 @@
 # 第一階段｜前後端分離
 
-2026-12-14 起草，2026-12-15 依 `bb74b95` 更新。[公開展示待辦](../todo.md) · [現有部署流程](development.md)
+2026-12-14 起草，2026-12-15 依 `bb74b95` 更新。[公開展示待辦](../todo.md) · [現有部署流程](development.md) · [第二階段｜後端改成 Python](2026-12-15-python-backend-design.md)
+
+此設計已於 `407fd9c` 實作。下文保留當時的架構與驗收條件，現行部署步驟見[開發指南](development.md#deploy-the-azure-demo)。
 
 這一階段只分開部署網站和轉譜服務，讓使用者開書架時不用等 AI 服務啟動。前端沿用 Vue 3 和 TypeScript，後端沿用 Node.js 和 TypeScript 管理 API、轉譜工作和排譜，現有的 Python 辨識流程也維持原樣。
 
-## 現況｜網頁和轉譜服務一起啟動
+## 分離前｜網頁和轉譜服務一起啟動
 
 ```mermaid
 flowchart TB
@@ -59,7 +61,7 @@ flowchart TB
 - 前端用 Azure 提供的固定 HTTPS 網址。[Free 方案](https://azure.microsoft.com/en-us/pricing/details/app-service/static/)每訂閱每月共用 100 GB 流量，超額會停服，不自動加收流量費。[單一環境上限 250 MB，所有環境共 500 MB](https://learn.microsoft.com/en-us/azure/static-web-apps/quotas)。發布前量測靜態建置的實際大小。
 - [內建的 Container Apps 代理需要 Standard](https://learn.microsoft.com/en-us/azure/static-web-apps/apis-container-apps)。免費版改由瀏覽器直接連現有後端，WAV 和結果不經靜態網站。後端仍依用量計費。第一版不買新網域、不增加常駐副本或儲存服務。
 
-### 現況與修改範圍
+### 分離前的行為與修改範圍
 
 | 位置 | 現況與設計 |
 | --- | --- |
@@ -88,7 +90,7 @@ flowchart TB
 | 請求 | 用途與失敗處理 |
 | --- | --- |
 | `GET /api/ready`（新增） | 只在開始新轉譜或手動重試前呼叫。恢復已接受的工作時直接查工作 ID。 |
-| `POST /api/audio-scores` | 原始 WAV，沿用 100 MiB 上限和編碼後的檔名。顯示伺服器傳回的格式、大小或忙碌錯誤。 |
+| `POST /api/audio-scores` | 原始 WAV，最多 60 秒、25 MB，檔名經過編碼。顯示伺服器傳回的格式、大小或忙碌錯誤。 |
 | `GET /api/audio-scores/{id}` | 各頁從 `localStorage` 讀取工作編號，執行時每秒查一次。已開譜時在背景恢復。查詢回 404 或音軌下載失敗時，先確認其他頁是否已存好同一份譜。 |
 | `GET /api/audio-scores/{id}/audio` | [下載音軌](../composables/useScoreLibrary.ts)時才把後端網址加到相對路徑，整份下載 16 位元 FLAC。保留儲存的 `source`，重開譜時從本機 Blob 播放。 |
 | `POST /api/audio-scores/{id}/cancel` | 只中止執行中的工作，回傳目前狀態。仍在執行就繼續查詢，已成功就照常存譜。 |
