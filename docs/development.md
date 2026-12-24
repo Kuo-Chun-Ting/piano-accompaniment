@@ -70,7 +70,19 @@ Both commands build the static site (3500) and the production API image (3400). 
 
 Import `test` from `tests/fixtures/site.ts` and use `newPage` for isolated browsers. Playwright checks the API origin and forwards requests to the local container. The upload flow runs the production CLI and FFmpeg. The script mounts replacements for four inference commands in the test container only. Use `api.inference` to hold or release an inference step. For flows that start with a completed score, use `restoreJob` from `tests/e2e/restoreJob.ts`. The image starts through its normal model check using a read-only directory of placeholder files and a matching index. Check Azure ingress separately after deployment.
 
-The 10 routine E2E tests include language selection and a three-second tab recording with a local video and a simulated YouTube player. The recording test checks the beginning and end of the audio and compares the downloaded WAV with the submitted bytes. See [project verification rules](../PROJECT.md) for when to record a full minute with a real video.
+The suite includes language selection and a three-second tab recording with a local video and a simulated YouTube player. The recording test checks the beginning and end of the audio and compares the downloaded WAV with the submitted bytes. See [project verification rules](../PROJECT.md) for when to record a full minute with a real video.
+
+### Studio graphics
+
+Local E2E runs include a WebGL check that compares the rendered room before and after a camera turn. GitHub Actions runs the other tests with WebGL disabled to exercise the fallback views. To reproduce that mode locally, run `PLAYWRIGHT_WEBGL=off npm run test:e2e`. The setting only affects Playwright.
+
+To check the 3D room before each branch push, install the hook once per clone from the repository root. If you already have a pre-push hook, integrate the check with it instead of replacing it.
+
+```bash
+ln -s ../../scripts/pre-push .git/hooks/pre-push
+```
+
+The hook builds the outgoing revision in a temporary directory with your installed dependencies and runs only `studio-3d.spec.ts` on port 3500. It requires Python 3 and Playwright Chromium. If the check fails, Git stops the push. Run `npm run test:e2e -- tests/e2e/studio-3d.spec.ts` to diagnose it in your working directory.
 
 On Azure, open the new site with zero backend replicas and no pending job. Verify the shelf, a missing bookmark and WAV preview make no API requests. **Transcribe** checks `GET /api/ready` before sending audio. Test cancellation while waiting, then transcribe a one-minute test WAV, play Original Piano and download the PDF. Record startup and transcription times separately. Reload the saved score without a running backend.
 

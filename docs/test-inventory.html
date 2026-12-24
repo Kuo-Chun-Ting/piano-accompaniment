@@ -194,6 +194,16 @@
           </dl>
         </article>
       </section>
+      <section class="scope" data-name="本機 3D 琴房" data-file="tests/e2e/studio-3d.spec.ts">
+        <article data-test="test_studio_when_view_is_dragged_in_3d_then_draws_another_side_of_the_room">
+          <h2>琴房成像與轉向</h2>
+          <dl>
+            <dt>Arrange</dt><dd>將時間固定在中午，開啟琴房。確認場景載入，畫布有明暗差異。</dd>
+            <dt>Act</dt><dd>按住滑鼠右鍵，從畫布中央往左拖曳。</dd>
+            <dt>Assert</dt><dd>排除控制列後，場景畫面明顯改變，轉向後仍有明暗細節。</dd>
+          </dl>
+        </article>
+      </section>
       <section class="scope" data-name="琴房選曲與播放" data-file="tests/e2e/studio-room.spec.ts">
         <article data-test="test_studio_when_webgl_is_missing_then_selects_a_book_and_preserves_playback_controls">
           <h2>無 3D 的選曲與續播</h2>

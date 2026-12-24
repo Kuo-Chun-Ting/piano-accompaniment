@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Run the local 3D check on the outgoing tree, independent of uncommitted edits.
+set -euo pipefail
+
+verify_studio() (
+  local revision=$1 snapshot
+  snapshot=$(mktemp -d "${TMPDIR:-/tmp}/piano-studio.XXXXXXXX")
+  trap 'rm -rf "$snapshot"' EXIT
+  git archive "$revision" | tar -x -C "$snapshot"
+  ln -s "$PWD/node_modules" "$snapshot/node_modules"
+  cd "$snapshot"
+  export STATIC_API_ORIGIN=https://api.invalid
+  unset PLAYWRIGHT_WEBGL
+  node_modules/.bin/nuxt generate
+  node_modules/.bin/playwright test tests/e2e/studio-3d.spec.ts
+)
+
+while read -r local_ref revision remote_ref remote_revision; do
+  [[ $remote_ref == refs/heads/* && $local_ref != "(delete)" ]] || continue
+  verify_studio "$revision" </dev/null
+done

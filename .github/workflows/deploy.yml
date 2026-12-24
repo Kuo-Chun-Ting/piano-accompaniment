@@ -58,6 +58,7 @@ jobs:
           cache-to: type=gha,mode=min
       - name: Build the static site and test it with the API image
         env:
+          PLAYWRIGHT_WEBGL: 'off'
           STATIC_API_ORIGIN: ${{ env.CONTAINER_APP_ORIGIN }}
         run: npm run test:e2e -- --image "$IMAGE"
       - uses: docker/login-action@v4
