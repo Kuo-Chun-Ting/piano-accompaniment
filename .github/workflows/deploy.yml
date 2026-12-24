@@ -260,3 +260,64 @@ jobs:
           app_location: static-site
           skip_app_build: true
           output_location: ''
+
+  cloudflare:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: piano-accompaniment-cloudflare
+      cancel-in-progress: false
+    steps:
+      - name: Check Cloudflare configuration and main branch
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        run: |
+          if [[ -z "$ACCOUNT_ID" && "$HAS_TOKEN" == false ]]; then
+            echo "Cloudflare Pages is not configured." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          : "${ACCOUNT_ID:?Missing CLOUDFLARE_ACCOUNT_ID variable}"
+          if [[ "$HAS_TOKEN" != true ]]; then
+            echo "::error::Missing CLOUDFLARE_API_TOKEN secret"
+            exit 1
+          fi
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$head_sha" == "$GITHUB_SHA" ]]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "A newer commit is on main. Skipped Pages." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/download-artifact@v8
+        if: steps.target.outputs.deploy == 'true'
+        with:
+          name: static-site
+          path: static-site
+      - uses: actions/setup-node@v7
+        if: steps.target.outputs.deploy == 'true'
+        with:
+          node-version: 24
+      - name: Compress models in the Pages copy only
+        if: steps.target.outputs.deploy == 'true'
+        working-directory: static-site
+        run: |
+          test -s index.html && test -s studio/index.html || exit 1
+          node --input-type=module <<'NODE'
+          import { appendFileSync, globSync, readFileSync, writeFileSync } from 'node:fs'
+          import { brotliCompressSync } from 'node:zlib'
+          for (const path of globSync('_nuxt/*.glb')) {
+            writeFileSync(path, brotliCompressSync(readFileSync(path)))
+            appendFileSync('_headers', '\n/' + path + '\n  Content-Encoding: br\n  Content-Type: model/gltf-binary\n')
+          }
+          NODE
+      - name: Publish the tested front end to Cloudflare Pages
+        if: steps.target.outputs.deploy == 'true'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          command: pages deploy static-site --project-name=cantabile-piano-studio --branch=main --commit-hash=${{ github.sha }}
