@@ -27,7 +27,7 @@ test -s "$site/index.html"
 size=$(du -sk "$site" | cut -f1)
 echo "Static site: $size KiB"
 if (( size > 250 * 1024 )); then
-  echo "Static site exceeds the Free plan limit." >&2
+  echo "Static site exceeds the 250 MiB project limit." >&2
   exit 1
 fi
 

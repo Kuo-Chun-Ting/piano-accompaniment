@@ -1,6 +1,6 @@
 # 第一階段｜前後端分離
 
-靜態網站和轉譜服務自 `407fd9c` 起分開部署。本文依 `95215e3` 核對現行流程。[部署指南](development.md#deploy-the-azure-demo) · [後續 Python 移植方案](2026-12-15-python-backend-design.md) · [待辦事項](../todo.md)
+靜態網站和轉譜服務自 `407fd9c` 起分開部署。[部署指南](development.md#deploy-to-cloudflare-and-azure) · [後續 Python 移植方案](2026-12-15-python-backend-design.md) · [待辦事項](../todo.md)
 
 ## 分離前的等待時間
 
@@ -26,7 +26,7 @@
 
 ```mermaid
 flowchart TB
-    Static["Azure Static Web Apps Free · Nuxt 3 靜態網站"] -->|HTML、JS、CSS| Browser["瀏覽器 · Vue 3 / TypeScript"]
+    Static["Cloudflare Pages Free · Nuxt 3 靜態網站"] -->|HTML、JS、CSS| Browser["瀏覽器 · Vue 3 / TypeScript"]
     Browser <-->|讀寫樂譜、草稿和音軌| Local[("IndexedDB")]
     Browser <-->|直接呼叫轉譜 API| API
     subgraph Service["Azure Container Apps · 0～1 個副本"]
@@ -35,8 +35,8 @@ flowchart TB
     end
 ```
 
-- [靜態前端](../nuxt.config.ts)用 `STATIC_API_ORIGIN` 指定後端 HTTPS 來源，`nuxt generate` 產生 `.output/static/public`。發布前檢查首頁及[靜態站容量](https://learn.microsoft.com/en-us/azure/static-web-apps/quotas)。保留 `/?score=…`，不為每份譜產生 HTML。
-- 瀏覽器直接呼叫容器的 API，音訊不經靜態站。[內建 Container Apps 代理](https://learn.microsoft.com/en-us/azure/static-web-apps/apis-container-apps)需要 Standard 方案。網站使用 Free 方案，後端另使用 ACR 和 Azure Files。
+- [靜態前端](../nuxt.config.ts)用 `STATIC_API_ORIGIN` 指定後端 HTTPS 來源，`nuxt generate` 產生 `.output/static/public`。發布前檢查首頁、琴房與模型，保留 `/?score=…`，不為每份譜產生 HTML。
+- [Cloudflare Pages 免費方案](https://developers.cloudflare.com/pages/platform/limits/)提供靜態檔案。瀏覽器直接呼叫 Azure Container Apps，音訊不經 Cloudflare。後端使用 ACR 和 Azure Files。
 - [容器](../Dockerfile)掛載唯讀模型，啟動時檢查模型版本與檔案。Azure 上的轉譜程序可在分離鋼琴時把 Whisper 複製到本機快取。[Node.js 工作管理](../server/services/audioScoreJobs.ts)啟動[轉譜子程序](../server/services/audioScoreWorker.ts)，以 FFmpeg 處理音訊、Python 辨識、TypeScript 排譜。
 - [本機樂譜架](../composables/useScoreLibrary.ts)將音軌與樂譜寫入 IndexedDB。瀏覽器無法開啟資料庫時改用記憶體，重整後無法保留。
 
@@ -82,9 +82,9 @@ flowchart TB
 
 ### 發布與回復
 
-[GitHub Actions](../.github/workflows/deploy.yml) 依序執行 `test → publish → deploy`。同一版靜態檔和後端映像通過 E2E 後，將映像推到 GHCR，靜態檔保存為 `static-site`。部署時核對來源與版本，將指定摘要的映像匯入 ACR。摘要不符、模型掛載非唯讀或後端未就緒，都不發布前端。
+[GitHub Actions](../.github/workflows/deploy.yml) 依序執行 `test → publish → deploy → cloudflare`。E2E 通過後，同時將映像推到 Azure Container Registry（ACR）並無損壓縮琴房模型。核對映像摘要、模型內容和 API 網址後，以摘要部署後端。後端就緒且仍是 main 最新版本才發布到 Cloudflare Pages。
 
-前端發布失敗時先查實際版本和 API 相容性。依[回復流程](development.md#deployment-rollback)回復並重新建置兩站。回復部署無法搬移樂譜架或續跑中斷的轉譜。
+前端發布失敗時先查實際版本和 API 相容性。依[回復流程](development.md#deployment-rollback)回復相容的前後端版本。回復部署無法搬移樂譜架或續跑中斷的轉譜。
 
 ### 驗收
 

@@ -2,12 +2,12 @@
 
 ## 公開展示
 
-- [ ] 用 Cloudflare Pages 免費方案建立獨立測試站，與 Azure 比較同一份琴房模型的下載速度。分別測原檔和 Brotli 無損壓縮檔，記錄初次開啟、節點已有快取及瀏覽器重訪的傳輸量與耗時。核對免費額度和費用後再決定是否採用，測試期間維持正式站不變。
+- [x] 比較 Azure 和 Cloudflare Pages 的琴房模型下載速度，驗證無損壓縮後內容一致，採用 Cloudflare Pages 免費方案。
 - [x] 在 macOS Chrome [驗收 YouTube 錄製與轉譜](docs/2026-12-21-youtube-clip-recording.md#在本機網站錄製與確認)。00:00–01:00 和 00:40–01:40 都錄滿 60 秒。第二段下載後直接轉譜，後端收到的 WAV 與下載檔相同。另用 8 秒片段驗證不下載就轉譜。
 - [ ] 在 macOS Chrome 手動選取本站分頁和音訊，補測原生分享選單。另測 Windows 實機與插播廣告時的行為。
-- [x] [分開部署前端與轉譜服務](docs/2026-12-14-frontend-backend-separation-design.md)。Azure Static Web Apps 提供樂譜架和編輯器。開始轉譜或恢復既有工作時才會呼叫 Azure Container Apps。
+- [x] [分開部署前端與轉譜服務](docs/2026-12-14-frontend-backend-separation-design.md)。Cloudflare Pages 提供靜態網站，Azure Container Apps 處理轉譜。
 - [ ] [後端改成 Python](docs/2026-12-15-python-backend-design.md)。逐個移植排譜模組，確認輸出相同，再用 FastAPI 接手 API 和工作管理。
-- [ ] 正式上線前，評估讓 Static Web Apps 成為唯一網站入口，Container Apps 只提供轉譜 API。關閉舊站前，先驗證書架搬移流程，處理無法匯出的舊譜，並將健康檢查從首頁改到 `/api/ready`。
+- [ ] 新版部署穩定後，確認健康檢查改用 `/api/ready`。清理舊 Azure 靜態站、部署金鑰、舊網址跨域權限、Container App 的 `ghcr.io` 連線與專用權杖，以及不再需要的映像中轉權限。保留 ACR 讀取權限與回復所需映像。
 - [ ] 參考[展示站一分鐘實測](docs/reports/2026-12-15-demo-transcription.md)，在 Azure 上用約 1 分鐘的 WAV 測試上傳、進度顯示和取消轉譜。再跑一次完整轉譜，確認樂譜和原曲鋼琴音軌（Original Piano）都能播放、跳轉，並能匯出 PDF。
 - [ ] 重複量測 Azure 從零副本啟動到開始上傳的時間。依[模型與映像實測](docs/reports/2026-12-17-azure-model-storage-benchmark.md)和[同一映像的對照方法](docs/reports/2026-12-18-azure-registry-benchmark.md)，分開記錄拉取映像、準備模型與整體等待時間，再評估縮小映像或將模型打包進映像。
 - [ ] 讓 Azure 容器副本數降到零後，仍能查出轉譜在哪個階段失敗。
@@ -74,7 +74,7 @@
 - [x] 統一 `AGENTS.md` 和 `CLAUDE.md` 的測試範圍與執行時機。
 - [x] 修正正式版建置時找不到 `shared/audio-transcription/job.ts` 的問題。
 - [x] 將 Nuxt、Python、FFmpeg、相依套件和模型準備流程打包成同一個 Docker image。
-- [x] 設定 GitHub Actions，在推送到 `main` 後執行測試，將通過測試的映像推到 GHCR，匯入 ACR 並核對摘要後部署到 Azure Container Apps。閒置時副本數可降到零。
+- [x] 設定 GitHub Actions，測試通過後平行壓縮模型與直推 ACR，核對摘要並部署 Azure 後端。後端就緒後才發布 Cloudflare Pages。[部署計時](docs/reports/2026-12-25-deployment-duration.md)
 - [x] 上傳時檢查 WAV 格式、檔頭和檔案大小。伺服器忙碌時提示使用者稍後再試。
 - [x] 樂譜和音訊存入瀏覽器書架後，通知伺服器刪除該次轉譜檔案。伺服器也會定期清理超過一小時且未在執行的工作目錄，包括音訊、日誌和產出檔案。
 - [x] 在同一個瀏覽器儲存樂譜、參考音訊和編輯草稿。

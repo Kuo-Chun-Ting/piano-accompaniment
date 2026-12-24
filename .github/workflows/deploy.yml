@@ -9,7 +9,8 @@ permissions:
   contents: read
 
 env:
-  IMAGE: ghcr.io/kuo-chun-ting/piano-accompaniment:${{ github.sha }}
+  ACR_NAME: pianoaccompanimentacr
+  IMAGE: piano-accompaniment:${{ github.sha }}
   RESOURCE_GROUP: DefaultResourceGroup-EA
   CONTAINER_APP: piano-accompaniment
   CONTAINER_APP_ORIGIN: https://piano-accompaniment.yellowisland-a6709afb.eastasia.azurecontainerapps.io
@@ -33,10 +34,10 @@ jobs:
     needs: test
     runs-on: ubuntu-24.04
     outputs:
-      digest: ${{ steps.push.outputs.digest }}
+      image: ${{ steps.push.outputs.image }}
     permissions:
       contents: read
-      packages: write
+      id-token: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -61,23 +62,50 @@ jobs:
           PLAYWRIGHT_WEBGL: 'off'
           STATIC_API_ORIGIN: ${{ env.CONTAINER_APP_ORIGIN }}
         run: npm run test:e2e -- --image "$IMAGE"
-      - uses: docker/login-action@v4
+      - uses: azure/login@v3
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Push the tested image to GHCR
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Push the tested image to ACR and compress the Pages models
         id: push
         shell: bash
+        working-directory: .output/static/public
         run: |
-          docker push "$IMAGE"
-          source=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
-          digest=${source#*@}
-          if [[ "$source" != "${IMAGE%:*}@$digest" || ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
-            echo "::error::Missing or invalid GHCR digest for $IMAGE"
+          test -s index.html && test -s studio/index.html || exit 1
+          server=$(az acr show -n "$ACR_NAME" -g "$RESOURCE_GROUP" --query loginServer -o tsv)
+          : "${server:?Missing registry host}"
+          az acr login --name "$ACR_NAME"
+          docker tag "$IMAGE" "$server/$IMAGE"
+
+          node --input-type=module <<'NODE' &
+          import { appendFileSync, globSync, readFileSync, writeFileSync } from 'node:fs'
+          import { brotliCompressSync, brotliDecompressSync } from 'node:zlib'
+          const paths = globSync('_nuxt/*.glb')
+          if (!paths.length) throw new Error('Missing room models')
+          for (const path of paths) {
+            const original = readFileSync(path)
+            const compressed = brotliCompressSync(original)
+            if (!brotliDecompressSync(compressed).equals(original)) throw new Error(path)
+            writeFileSync(path, compressed)
+            appendFileSync('_headers', '\n/' + path + '\n  Content-Encoding: br\n  Content-Type: model/gltf-binary\n')
+            console.log(path, original.length, '->', compressed.length)
+          }
+          NODE
+          compression_pid=$!
+          docker push "$server/$IMAGE"
+          wait "$compression_pid"
+
+          digest=$(az acr repository show -n "$ACR_NAME" --image "$IMAGE" --query digest -o tsv)
+          pinned="$server/$CONTAINER_APP@$digest"
+          if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] ||
+             ! docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$server/$IMAGE" | grep -Fxq "$pinned"; then
+            echo "::error::ACR digest does not match the pushed image"
             exit 1
           fi
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "image=$pinned" >> "$GITHUB_OUTPUT"
+
       - uses: actions/upload-artifact@v7
         with:
           name: static-site
@@ -89,32 +117,34 @@ jobs:
   deploy:
     needs: publish
     runs-on: ubuntu-24.04
+    outputs:
+      ready: ${{ steps.target.outputs.deploy }}
     timeout-minutes: 45
     permissions:
       contents: read
       id-token: write
-      packages: read
     concurrency:
       group: piano-accompaniment-azure
       cancel-in-progress: false
     steps:
-      - name: Check Azure configuration and main branch
+      - name: Check deployment configuration and main branch
         id: target
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          SWA_TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
         run: |
-          if [[ -z "$AZURE_CLIENT_ID$AZURE_TENANT_ID$AZURE_SUBSCRIPTION_ID$SWA_TOKEN" ]]; then
-            echo "Image published. Azure deployment is not configured." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
           : "${AZURE_CLIENT_ID:?Missing AZURE_CLIENT_ID}"
           : "${AZURE_TENANT_ID:?Missing AZURE_TENANT_ID}"
           : "${AZURE_SUBSCRIPTION_ID:?Missing AZURE_SUBSCRIPTION_ID}"
-          : "${SWA_TOKEN:?Missing AZURE_STATIC_WEB_APPS_API_TOKEN}"
+          : "${ACCOUNT_ID:?Missing CLOUDFLARE_ACCOUNT_ID variable}"
+          if [[ "$HAS_TOKEN" != true ]]; then
+            echo "::error::Missing CLOUDFLARE_API_TOKEN secret"
+            exit 1
+          fi
           head_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
           if [[ "$head_sha" == "$GITHUB_SHA" ]]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
@@ -141,44 +171,12 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/download-artifact@v8
-        if: steps.target.outputs.deploy == 'true'
-        with:
-          name: static-site
-          path: static-site
-      - name: Check the downloaded static site
-        if: steps.target.outputs.deploy == 'true'
-        run: test -s static-site/index.html
-
-      - name: Import the tested GHCR image into ACR and verify its digest
-        id: acr
-        if: steps.target.outputs.deploy == 'true'
-        shell: bash
-        env:
-          ACR_NAME: pianoaccompanimentacr
-          SOURCE_DIGEST: ${{ needs.publish.outputs.digest }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          : "${SOURCE_DIGEST:?Missing GHCR digest}"
-          server=$(az acr show --name "$ACR_NAME" --resource-group "$RESOURCE_GROUP" --query loginServer -o tsv)
-          : "${server:?Missing ACR login server}"
-          tag="$CONTAINER_APP:$GITHUB_SHA"
-          az acr import --name "$ACR_NAME" --resource-group "$RESOURCE_GROUP" \
-            --source "${IMAGE%:*}@$SOURCE_DIGEST" --image "$tag" --force \
-            --username "$GITHUB_ACTOR" --password "$GH_TOKEN" --output none
-          imported=$(az acr repository show --name "$ACR_NAME" --image "$tag" --query digest -o tsv)
-          if [[ "$imported" != "$SOURCE_DIGEST" ]]; then
-            echo "::error::ACR digest for $tag does not match GHCR"
-            exit 1
-          fi
-          echo "image=$server/$CONTAINER_APP@$imported" >> "$GITHUB_OUTPUT"
-
       - name: Update Azure Container App and verify the ready revision
         if: steps.target.outputs.deploy == 'true'
         timeout-minutes: 15
         shell: bash
         env:
-          IMAGE: ${{ steps.acr.outputs.image }}
+          IMAGE: ${{ needs.publish.outputs.image }}
         run: |
           : "${IMAGE:?Missing verified ACR image}"
           id=$(az containerapp show --resource-group "$RESOURCE_GROUP" --name "$CONTAINER_APP" --query id -o tsv)
@@ -251,40 +249,20 @@ jobs:
             sleep 15
           done
 
-      - name: Publish the tested front end
-        if: steps.target.outputs.deploy == 'true'
-        uses: Azure/static-web-apps-deploy@v1
-        with:
-          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
-          action: upload
-          app_location: static-site
-          skip_app_build: true
-          output_location: ''
-
   cloudflare:
-    needs: publish
+    needs: deploy
+    if: needs.deploy.outputs.ready == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
       group: piano-accompaniment-cloudflare
       cancel-in-progress: false
     steps:
-      - name: Check Cloudflare configuration and main branch
+      - name: Check main before publishing Pages
         id: target
         env:
           GH_TOKEN: ${{ github.token }}
-          ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
         run: |
-          if [[ -z "$ACCOUNT_ID" && "$HAS_TOKEN" == false ]]; then
-            echo "Cloudflare Pages is not configured." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          : "${ACCOUNT_ID:?Missing CLOUDFLARE_ACCOUNT_ID variable}"
-          if [[ "$HAS_TOKEN" != true ]]; then
-            echo "::error::Missing CLOUDFLARE_API_TOKEN secret"
-            exit 1
-          fi
           head_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
           if [[ "$head_sha" == "$GITHUB_SHA" ]]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
@@ -301,19 +279,6 @@ jobs:
         if: steps.target.outputs.deploy == 'true'
         with:
           node-version: 24
-      - name: Compress models in the Pages copy only
-        if: steps.target.outputs.deploy == 'true'
-        working-directory: static-site
-        run: |
-          test -s index.html && test -s studio/index.html || exit 1
-          node --input-type=module <<'NODE'
-          import { appendFileSync, globSync, readFileSync, writeFileSync } from 'node:fs'
-          import { brotliCompressSync } from 'node:zlib'
-          for (const path of globSync('_nuxt/*.glb')) {
-            writeFileSync(path, brotliCompressSync(readFileSync(path)))
-            appendFileSync('_headers', '\n/' + path + '\n  Content-Encoding: br\n  Content-Type: model/gltf-binary\n')
-          }
-          NODE
       - name: Publish the tested front end to Cloudflare Pages
         if: steps.target.outputs.deploy == 'true'
         uses: cloudflare/wrangler-action@v4

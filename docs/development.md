@@ -1,22 +1,22 @@
 # Development Guide
 
-## Deploy the Azure demo
+## Deploy to Cloudflare and Azure
 
-Push to `main` to run tests and publish the Linux amd64 image to GHCR. The [deployment workflow](../.github/workflows/deploy.yml) tags the image with the full commit SHA. The deploy job skips Azure when all four secrets are unset or a newer commit is on `main`. Partial configuration fails before either site changes.
+Push to `main` to run the [deployment workflow](../.github/workflows/deploy.yml). Cloudflare Pages serves the [site](https://cantabile-piano-studio.pages.dev/). Azure Container Apps runs the API. The old Azure static site no longer receives updates.
 
 Before enabling deployment for the first time:
 
 1. Open the existing `piano-accompaniment` Container App in `DefaultResourceGroup-EA`. Use single revision mode and external HTTPS ingress. Change the Quickstart target port from 80 to **3200** when switching to the real image; this app-wide change can briefly interrupt the sample site.
-2. Keep the [GHCR package](https://github.com/Kuo-Chun-Ting?tab=packages) private and grant this repository Actions access. Use the East Asia Standard registry `pianoaccompanimentacr` with **RBAC Registry Permissions** and ARM audience authentication enabled. Under **Security → Identity** on the Container App, enable **System assigned**. On this registry, grant [AcrPull](https://learn.microsoft.com/en-us/azure/container-apps/managed-identity-image-pull) to the app identity and [Container Registry Data Importer and Data Reader](https://learn.microsoft.com/en-us/azure/container-registry/container-registry-import-images) to `piano-accompaniment-github-deploy`.
+2. Use the East Asia registry `pianoaccompanimentacr` with **RBAC Registry Permissions** and ARM audience authentication. Enable the Container App’s system-assigned identity and grant it **AcrPull**. Grant `piano-accompaniment-github-deploy` **AcrPush** and registry read access on this registry. Keep registry read access when retiring the importer role so the workflow can resolve the login server.
 3. Grant the deployment identity permission to update this app and read its revisions. Configure its GitHub federated credential for the `main` branch of this repo. Set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` in [Actions secrets](https://github.com/Kuo-Chun-Ting/piano-accompaniment/settings/secrets/actions). [Azure OIDC setup](https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect)
-4. Create an Azure Static Web App on the Free plan. Choose **Other** as the deployment source to keep the existing workflow. Copy **Manage deployment token** into the repository's `AZURE_STATIC_WEB_APPS_API_TOKEN` Actions secret.
-5. In the Container App, open **Networking → CORS**. Allow only the static site's HTTPS origin, methods GET, POST and DELETE, and headers `Content-Type` and `X-Audio-Filename`. Check OPTIONS preflight from the new site. CORS does not authenticate callers.
+4. Create the free Cloudflare Pages Direct Upload project `cantabile-piano-studio` with production branch `main`. In GitHub Actions, set the repository variable `CLOUDFLARE_ACCOUNT_ID` and secret `CLOUDFLARE_API_TOKEN` (Pages Edit on that account).
+5. Under Container App **Networking → CORS**, allow `https://cantabile-piano-studio.pages.dev`, methods GET, POST and DELETE, and headers `Content-Type` and `X-Audio-Filename`. Retain the old origin only during rollback coverage. Test OPTIONS from the production site. CORS does not authenticate callers.
 6. [Prepare the Azure Files share](#read-only-azure-files-models) before deploying the API.
 7. Check that `CONTAINER_APP_ORIGIN` in [deploy.yml](../.github/workflows/deploy.yml) matches the Container App's HTTPS origin, without a path. If the hostname changes, update this value and rebuild the site.
 
-The test job runs type checking and unit and component tests. The publish job builds the API image and static site once. Only the static build and E2E step receives `STATIC_API_ORIGIN` from `CONTAINER_APP_ORIGIN`. After E2E passes, the job pushes the tested image and uploads `.output/static/public` as the `static-site` artifact.
+After type checks and tests, the publish job builds a Linux amd64 API image and a static site. E2E uses the image locally and builds the frontend with `STATIC_API_ORIGIN` set to `CONTAINER_APP_ORIGIN`. On success, the job pushes the same image directly to Azure Container Registry (ACR) under the commit SHA while compressing the GLB models with Brotli. It verifies the registry digest against Docker and checks the decompressed models before uploading the site as `static-site`.
 
-Before changing either service, deploy checks the API hostname and the downloaded site's `index.html`. ACR imports the published digest from GHCR using the deploy job's short-lived `GITHUB_TOKEN` with `packages: read`. Rerunning the same commit can replace its ACR tag. Deployment stops if the tag's digest differs from the published digest. The Container App pulls by digest using its own identity. The workflow keeps existing registry connections and publishes the static site only after the requested revision is ready.
+Missing configuration fails the workflow. Before updating the API, the deploy job checks that the commit is still the tip of `main` and that the API hostname matches the build. The Container App pulls by digest using its own identity. After the revision is ready, the Cloudflare job rechecks `main` and publishes the artifact without rebuilding.
 
 The workflow updates the image and [scaling settings](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/container-apps/update?view=rest-resource-manager-containerapps-2025-07-01) in one revision. Before publishing the static site, it checks the [ready revision](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/container-apps-revisions/get-revision?view=rest-resource-manager-containerapps-2025-07-01) for replica limits of 0–1 and the [Container App](https://learn.microsoft.com/en-us/rest/api/resource-manager/containerapps/container-apps/get?view=rest-resource-manager-containerapps-2025-07-01) for a 300-second cooldown. Keep 4 vCPU and 8 GiB for the single worker.
 
@@ -84,7 +84,7 @@ ln -s ../../scripts/pre-push .git/hooks/pre-push
 
 The hook builds the outgoing revision in a temporary directory with your installed dependencies and runs only `studio-3d.spec.ts` on port 3500. It requires Python 3 and Playwright Chromium. If the check fails, Git stops the push. Run `npm run test:e2e -- tests/e2e/studio-3d.spec.ts` to diagnose it in your working directory.
 
-On Azure, open the new site with zero backend replicas and no pending job. Verify the shelf, a missing bookmark and WAV preview make no API requests. **Transcribe** checks `GET /api/ready` before sending audio. Test cancellation while waiting, then transcribe a one-minute test WAV, play Original Piano and download the PDF. Record startup and transcription times separately. Reload the saved score without a running backend.
+Open the Cloudflare site with zero backend replicas and no pending job. Verify the shelf, a missing bookmark and WAV preview make no API requests. **Transcribe** checks `GET /api/ready` before sending audio. Test cancellation while waiting, then transcribe a one-minute test WAV, play Original Piano and download the PDF. Record startup and transcription times separately. Reload the saved score without a running backend.
 
 ### Moving an existing library
 
@@ -92,9 +92,9 @@ Each site has its own IndexedDB. In the original browser, finish any pending tra
 
 ### Deployment rollback
 
-The Container App's `ghcr.io` connection is only for rollback to pre-ACR releases. Keep its pull token valid while those releases are needed. Before expiry, replace it with a classic GitHub token scoped to `read:packages` if GHCR rollback is still required. Once a verified ACR release covers rollback, the app's GHCR connection and dedicated token can be retired. GitHub Actions continues publishing to GHCR with its own short-lived token.
+For a frontend-only rollback, restore the previous compatible production deployment in Cloudflare Pages. Keep the previous ACR digest available for API rollback. Retain the old Azure site, its token and the import role until the cutover has been verified.
 
-To roll back both sites, revert the faulty commit on `main` and push. If static publication failed, check the live site and API compatibility first. For backend-only recovery, copy the complete image reference from a successful [Actions](https://github.com/Kuo-Chun-Ting/piano-accompaniment/actions) summary. Use a previous ACR digest when available.
+For a coordinated rollback, revert the faulty application commit on `main` and push. Check API compatibility first. For backend-only recovery, copy the previous ACR image reference from a successful [Actions](https://github.com/Kuo-Chun-Ting/piano-accompaniment/actions) summary.
 
 ```bash
 az containerapp update -g DefaultResourceGroup-EA -n piano-accompaniment \

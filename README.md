@@ -88,7 +88,7 @@ flowchart LR
     Models --> Piano[Original Piano playback]
 ```
 
-The default Docker Compose setup serves the site and API on localhost. The [Azure demo](docs/development.md#deploy-the-azure-demo) serves a static frontend and runs the API in a separate container. In both setups, the Nuxt server starts the Python models on CPU. TypeScript prepares the notation and playback data.
+The default Docker Compose setup serves the site and API on localhost. The [hosted demo](docs/development.md#deploy-to-cloudflare-and-azure) serves a static frontend and runs the API in a separate container. In both setups, the Nuxt server starts the Python models on CPU. TypeScript prepares the notation and playback data.
 
 **Stack:** Nuxt 3, Vue 3, TypeScript, Python, ffmpeg, Zod, VexFlow, Web Audio API, Vitest, and Playwright.
 

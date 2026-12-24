@@ -33,7 +33,7 @@
 
 ```mermaid
 flowchart TB
-    Site["Azure Static Web Apps · Nuxt 3 靜態網站"] --> Browser["瀏覽器 · Vue 3 / TypeScript"]
+    Site["Cloudflare Pages · Nuxt 3 靜態網站"] --> Browser["瀏覽器 · Vue 3 / TypeScript"]
     Browser <-->|本機讀寫| Shelf[("書架 · IndexedDB")]
     Browser <-->|WAV、工作 JSON、FLAC| API
     subgraph ACA["Azure Container Apps · 同一個 Docker 容器"]
