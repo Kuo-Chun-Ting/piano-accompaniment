@@ -53,6 +53,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockUsePianoPlayback.mockReturnValue({
     status: ref('idle'),
+    awaitingStart: ref(false),
     error: ref(''),
     mode: ref('score'),
     position: ref({
@@ -905,5 +906,23 @@ test('test_ArrangementGrid_when_discarding_review_then_restores_notes_pedal_temp
   await click('Edit score')
   expect(wrapper.get('[aria-label="Review suggestions"]').text()).toBe('1')
   expect(saveScore).not.toHaveBeenCalled()
+  wrapper.unmount()
+})
+
+test('test_ArrangementGrid_when_restoring_source_tempo_then_follows_later_edits', async () => {
+  // Arrange
+  const wrapper = await mountSuspended(ArrangementGrid, {
+    props: { data: buildScore(), saveScore: vi.fn(), studio: true },
+    global: { stubs: { PianoScore: { name: 'PianoScore', template: '<div />' } } },
+  })
+  const practice = wrapper.get<HTMLInputElement>('[aria-label="Playback BPM"]')
+  // Act
+  await practice.setValue('80')
+  await practice.setValue('72')
+  await wrapper.get('[aria-label="Edit score"]').trigger('click')
+  wrapper.getComponent({ name: 'PianoScore' }).vm.$emit('editScore', { tempo: 110 })
+  await nextTick()
+  // Assert
+  expect(practice.element.value).toBe('110')
   wrapper.unmount()
 })

@@ -11,7 +11,8 @@ const SEEK_LATE_SECONDS = 1
 function frameTime(player: ClipPlayer, seconds: number): number {
   // A cue can round up by almost a second. Seeking to the duration itself shows the end screen.
   const duration = player.duration
-  const margin = player.state === 'waiting' ? 1 : PAUSE_ALIGNMENT_SECONDS
+  // A video that has ended plays for a moment when it is loaded again, and must not end once more.
+  const margin = player.state === 'waiting' || player.state === 'ended' ? 1 : PAUSE_ALIGNMENT_SECONDS
   return Math.min(seconds, Math.floor(duration), Math.max(0, duration - margin))
 }
 
@@ -70,6 +71,12 @@ export function useClipPreview(player: Ref<ClipPlayer | undefined>, range: Ref<C
     updatePreview()
   }
 
+  /** YouTube covers a video that has ended with its suggestions. */
+  function restoreFrame(): void {
+    scrub(position.value)
+    finishScrub()
+  }
+
   function releaseFrame(current: ClipPlayer): void {
     if (frame.value?.restoreSound) current.muted = false
     frame.value = undefined
@@ -124,7 +131,8 @@ export function useClipPreview(player: Ref<ClipPlayer | undefined>, range: Ref<C
         frame.value.target = position.value
         return
       }
-      if (previewing.value || current.state === 'playing') pause()
+      // While an earlier seek loads, the new position waits until the player has paused.
+      if (previewing.value || current.state === 'playing' || current.state === 'buffering') pause()
       // Seeking an unstarted or cued iframe would start playback without a click.
       else if (current.state === 'paused') current.seek(position.value)
       return
@@ -158,7 +166,7 @@ export function useClipPreview(player: Ref<ClipPlayer | undefined>, range: Ref<C
     if (!current) return
     if (frame.value) return updateFrame(current, event)
     const now = performance.now()
-    if (waitingForPause(current, now)) return
+    if (waitingForPause(current, now, event)) return
     if (event === 'paused' && pending === 'play' && Math.abs(current.position - position.value) < SEEK_LATE_SECONDS) {
       pending = undefined
       previewing.value = false
@@ -170,13 +178,18 @@ export function useClipPreview(player: Ref<ClipPlayer | undefined>, range: Ref<C
     followPlayer(current)
   }
 
-  function waitingForPause(current: ClipPlayer, now: number): boolean {
+  function waitingForPause(current: ClipPlayer, now: number, event?: ClipPlayer['state']): boolean {
     if (pending !== 'pause') return false
     if (current.state === 'playing' || current.state === 'buffering') {
-      if (now - lastUpdate > PAUSE_RETRY_MS) pause()
+      // YouTube can miss a pause that arrives before the video has started.
+      if (event === 'playing' || now - lastUpdate > PAUSE_RETRY_MS) pause()
       return true
     }
     pending = undefined
+    if (current.state === 'ended' && range.value.end) {
+      restoreFrame()
+      return true
+    }
     if (current.state === 'paused' && range.value.end &&
         Math.abs(current.position - position.value) > PAUSE_ALIGNMENT_SECONDS) {
       current.seek(position.value)

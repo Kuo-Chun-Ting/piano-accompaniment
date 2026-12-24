@@ -128,6 +128,122 @@
     <p id="empty" hidden>找不到符合的測試，請換個關鍵字。</p>
     <!-- 依測試金字塔排列層級。每個範圍共用 data-file，個別測項可覆寫。多組參數用 data-count 標示案例數。 -->
     <section class="level" data-name="E2E">
+      <section class="scope" data-name="跨畫面練習" data-file="tests/e2e/roll-studio.spec.ts">
+        <article data-test="test_studio_when_song_plays_across_views_then_keeps_position_until_reload_then_resets">
+          <h2>跨畫面續播</h2>
+          <dl>
+            <dt>Arrange</dt><dd>琴房開啟範例。</dd>
+            <dt>Act</dt><dd>從五線譜切到紙捲及琴房並重開。</dd>
+            <dt>Assert</dt><dd>切換時進度連續，重新整理後回到曲首且不自動播放。</dd>
+          </dl>
+        </article>
+        <article data-test="test_studio_when_note_is_clicked_then_shows_its_key_and_keeps_the_place">
+          <h2>點音查鍵</h2>
+          <dl>
+            <dt>Arrange</dt><dd>開啟五線譜。</dd>
+            <dt>Act</dt><dd>點音頭。</dd>
+            <dt>Assert</dt><dd>顯示對應琴鍵且不改進度。</dd>
+          </dl>
+        </article>
+        <article data-test="test_studio_when_opened_on_a_phone_then_keys_are_wide_enough_and_nothing_overflows">
+          <h2>手機樂譜工作區</h2>
+          <dl>
+            <dt>Arrange</dt><dd>設定手機寬度。</dd>
+            <dt>Act</dt><dd>標記小節並切換視圖。</dd>
+            <dt>Assert</dt><dd>琴鍵可辨識，畫面寬度不溢出。</dd>
+          </dl>
+        </article>
+        <article data-test="test_studio_when_phone_is_on_its_side_then_shows_both_staves_between_controls_and_keys">
+          <h2>橫向縮放與選音</h2>
+          <dl>
+            <dt>Arrange</dt><dd>以 844 × 390 視窗進入琴房。</dd>
+            <dt>Act</dt><dd>開譜並點選第一個音頭。</dd>
+            <dt>Assert</dt><dd>上下譜表完整，沒有橫向溢出，點音後琴鍵亮起。</dd>
+          </dl>
+        </article>
+        <article data-test="test_studio_when_seeking_in_reading_mode_then_the_playing_line_stays_on_the_visible_page">
+          <h2>閱讀跨頁跳轉</h2>
+          <dl>
+            <dt>Arrange</dt><dd>在琴房選原音，進入閱讀模式播放。</dd>
+            <dt>Act</dt><dd>從曲首跳到 65%，再回到 25%。</dd>
+            <dt>Assert</dt><dd>進度到達指定位置，正在演奏的譜行出現在可見頁面內。</dd>
+          </dl>
+        </article>
+        <article data-test="test_studio_when_original_runs_out_then_keeps_the_chosen_place_across_views_until_score_resumes">
+          <h2>錄音結尾以後的定位</h2>
+          <dl>
+            <dt>Arrange</dt><dd>以原音播放錄音較短的範例。</dd>
+            <dt>Act</dt><dd>在五線譜跳到錄音以外的段落，經紙捲回到琴房，選樂譜續播。</dd>
+            <dt>Assert</dt><dd>在指定位置暫停，跨畫面不回跳。樂譜接著播放，停止回到曲首。</dd>
+          </dl>
+        </article>
+        <article data-test="test_studio_when_seeking_or_turning_a_phone_in_the_editor_then_keeps_the_line_in_view">
+          <h2>手機編輯時跳轉與旋轉</h2>
+          <dl>
+            <dt>Arrange</dt><dd>在窄螢幕打開五線譜編輯。</dd>
+            <dt>Act</dt><dd>暫停時點選五處拍位，切成橫向再轉回。</dd>
+            <dt>Assert</dt><dd>進度線在畫面內，旋轉不改變拍位。</dd>
+          </dl>
+        </article>
+        <article data-test="test_studio_when_paused_viewing_other_bars_then_toggling_the_keys_preserves_the_reading_position">
+          <h2>暫停閱讀時切換琴鍵</h2>
+          <dl>
+            <dt>Arrange</dt><dd>在譜後段暫停，再自行捲回曲首。</dd>
+            <dt>Act</dt><dd>收起琴鍵再展開。</dd>
+            <dt>Assert</dt><dd>保留閱讀位置和播放拍位。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="琴房選曲與播放" data-file="tests/e2e/studio-room.spec.ts">
+        <article data-test="test_studio_when_webgl_is_missing_then_selects_a_book_and_preserves_playback_controls">
+          <h2>無 3D 的選曲與續播</h2>
+          <dl>
+            <dt>Arrange</dt><dd>停用 WebGL。</dd>
+            <dt>Act</dt><dd>換曲、播放、暫停再重開。</dd>
+            <dt>Assert</dt><dd>保留曲目且可找譜與新增。</dd>
+          </dl>
+        </article>
+        <article data-test="test_studio_when_transcription_finishes_in_the_background_then_keeps_the_current_piece_until_opened">
+          <h2>製作期間回琴房</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選擇 WAV 並開始轉譜。</dd>
+            <dt>Act</dt><dd>關閉進度畫面後完成工作。</dd>
+            <dt>Assert</dt><dd>當前曲不被打斷，點提示可開新譜。</dd>
+          </dl>
+        </article>
+        <article data-test="test_studio_when_phone_is_horizontal_then_both_staves_fit_above_the_keys">
+          <h2>橫向手機的雙手譜</h2>
+          <dl>
+            <dt>Arrange</dt><dd>以繁中觸控視窗進入琴房。</dd>
+            <dt>Act</dt><dd>輕點開譜，比較 740 × 360 和 667 × 350 的畫面。</dd>
+            <dt>Assert</dt><dd>進度條寬度至少 50 像素，首行高低音譜表都在播放列與琴鍵之間。</dd>
+          </dl>
+        </article>
+        <article data-test="test_studio_when_a_wav_is_reselected_then_cancels_and_reconnects_the_next_job_without_an_extra_upload">
+          <h2>重選音檔與接續轉譜</h2>
+          <dl>
+            <dt>Arrange</dt><dd>以窄螢幕試聽第一首 WAV，暫停後端推論。</dd>
+            <dt>Act</dt><dd>重選、送出、取消、重送，再重新載入並放行推論。</dd>
+            <dt>Assert</dt><dd>第一首停止。開啟第二首的樂譜。重連未另開第三筆工作。</dd>
+          </dl>
+        </article>
+        <article data-test="test_studio_when_the_phone_rotates_then_the_last_key_signature_is_tappable_above_the_piano">
+          <h2>手機移調選單</h2>
+          <dl>
+            <dt>Arrange</dt><dd>在琴鍵展開時編輯樂譜。</dd>
+            <dt>Act</dt><dd>打開調號選單，直向與橫向各捲到底，點最後一項。</dd>
+            <dt>Assert</dt><dd>最末選項在琴鍵上方，點一下就能移調。</dd>
+          </dl>
+        </article>
+        <article data-test="test_studio_when_visiting_a_saved_link_then_opens_that_piece_and_keeps_the_intake_choice">
+          <h2>以指定樣式開啟樂譜連結</h2>
+          <dl>
+            <dt>Arrange</dt><dd>開琴房並等三本範例就緒。</dd>
+            <dt>Act</dt><dd>從帶有 B 版選擇與《Greensleeves》曲目的連結進站，回到琴房再開啟新增。</dd>
+            <dt>Assert</dt><dd>連結直接開啟《Greensleeves》。回到琴房後曲目不變，網址只保留 B 版選擇。「＋」顯示來源小卡。</dd>
+          </dl>
+        </article>
+      </section>
       <section class="scope" data-name="音訊上傳與轉譜" data-file="tests/e2e/audio-studio.spec.ts">
         <article data-test="test_audio_studio_when_tab_replaced_then_resumes_accepted_job_without_reupload">
           <h2>不同分頁接續同一筆轉譜</h2>
@@ -352,6 +468,1114 @@
       </section>
     </section>
     <section class="level" data-name="Component">
+      <section class="scope" data-name="新增樂譜" data-file="tests/component/RollIntake.test.ts">
+        <article data-count="2" data-test="test_RollIntake_when_clip_is_shown_on_%s_then_leaves_the_cursors_to_the_system">
+          <h2>剪輯使用系統游標</h2>
+          <dl>
+            <dt>Arrange</dt><dd>分別開啟長布與放映室。</dd>
+            <dt>Act</dt><dd>載入影片並進入選段。</dd>
+            <dt>Assert</dt><dd>剪輯畫面沒有加入自訂手勢圖。</dd>
+          </dl>
+        </article>
+        <article data-count="2" data-test="test_RollIntake_when_a_clip_is_made_then_every_page_shows_only_the_agreed_words ($language)">
+          <h2>剪輯文字</h2>
+          <dl>
+            <dt>Arrange</dt><dd>分別使用英文和繁體中文。</dd>
+            <dt>Act</dt><dd>貼連結、選段、錄製、試聽並產生琴譜。</dd>
+            <dt>Assert</dt><dd>來源頁沒有標題，各頁按鈕、提示和階段名稱符合定案文字。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollIntake_when_loading_and_clipping_then_keeps_the_removed_titles_for_screen_readers">
+          <h2>剪輯的螢幕閱讀器文字</h2>
+          <dl>
+            <dt>Arrange</dt><dd>影片仍在載入。</dd>
+            <dt>Act</dt><dd>完成載入，再按錄製。</dd>
+            <dt>Assert</dt><dd>載入狀態、選段與錄製標題不顯示，但仍可讀出。取消鍵讀作取消錄製。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollIntake_when_recording_is_cancelled_then_stain_follows_the_take_and_the_clip_stays">
+          <h2>錄製進度與取消</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選取 00:15 到 00:45。</dd>
+            <dt>Act</dt><dd>錄到第 12 秒後取消。</dd>
+            <dt>Assert</dt><dd>染色進度從 0% 到 40%，取消後清除。影片和選段保留，沒有產生錄音。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollIntake_when_service_is_starting_then_only_says_how_long_it_takes">
+          <h2>等候轉譜服務</h2>
+          <dl>
+            <dt>Arrange</dt><dd>錄音完成，轉譜服務尚未啟動。</dd>
+            <dt>Act</dt><dd>開始產生琴譜並等候兩秒。</dd>
+            <dt>Assert</dt><dd>顯示啟動狀態，只提示約需一分鐘。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollIntake_when_clip_is_shown_then_buttons_have_names_but_no_tooltips">
+          <h2>剪輯按鈕</h2>
+          <dl>
+            <dt>Arrange</dt><dd>影片可播放。</dd>
+            <dt>Act</dt><dd>檢查每個按鈕和起訖時間欄的名稱與標題。</dd>
+            <dt>Assert</dt><dd>保留無障礙名稱，不重複顯示提示。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollIntake_when_link_is_sent_again_while_loading_then_loads_it_once">
+          <h2>連續送出</h2>
+          <dl>
+            <dt>Arrange</dt><dd>影片仍在載入。</dd>
+            <dt>Act</dt><dd>連續送出同一連結。</dd>
+            <dt>Assert</dt><dd>只建立一個播放器。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollIntake_when_link_is_pasted_on_%s_then_waits_for_the_load_button">
+          <h2>連結確認</h2>
+          <dl>
+            <dt>Arrange</dt><dd>分別開啟 A、B 版。</dd>
+            <dt>Act</dt><dd>貼上有效連結，再按載入。</dd>
+            <dt>Assert</dt><dd>按下前停在原處，按下後載入一次。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollIntake_when_link_is_sent_then_lowers_the_screen_once_the_video_plays">
+          <h2>影片布幕</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已送出影片連結。</dd>
+            <dt>Act</dt><dd>等候影片可播放。</dd>
+            <dt>Assert</dt><dd>準備完成才放下布幕。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollIntake_when_video_cannot_play_then_keeps_the_paper_and_the_link">
+          <h2>影片載入失敗</h2>
+          <dl>
+            <dt>Arrange</dt><dd>連結對應的影片不可用。</dd>
+            <dt>Act</dt><dd>嘗試載入。</dd>
+            <dt>Assert</dt><dd>保留來源和連結。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollIntake_when_theatre_video_fails_while_the_card_folds_then_keeps_the_card_and_the_reason">
+          <h2>收卡片時影片失敗</h2>
+          <dl>
+            <dt>Arrange</dt><dd>在放映室送出禁止嵌入的影片連結，卡片開始收起。</dd>
+            <dt>Act</dt><dd>播放器回報錯誤。</dd>
+            <dt>Assert</dt><dd>卡片保持開啟，顯示原因並保留連結。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollIntake_when_text_is_not_a_video_then_explains_without_loading">
+          <h2>連結格式</h2>
+          <dl>
+            <dt>Arrange</dt><dd>準備新增影片。</dd>
+            <dt>Act</dt><dd>輸入無效文字。</dd>
+            <dt>Assert</dt><dd>顯示原因，不載入播放器。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollIntake_when_another_video_is_wanted_then_returns_to_the_paper_with_the_link">
+          <h2>更換連結</h2>
+          <dl>
+            <dt>Arrange</dt><dd>影片已出現。</dd>
+            <dt>Act</dt><dd>按換連結。</dd>
+            <dt>Assert</dt><dd>回到原輸入欄並保留網址。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollIntake_when_recorded_then_shows_the_sound_and_keeps_it_while_choosing_again">
+          <h2>重新選段</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已完成錄製。</dd>
+            <dt>Act</dt><dd>再次選擇片段。</dd>
+            <dt>Assert</dt><dd>保留上次音訊。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollIntake_when_browser_cannot_record_on_%s_then_says_so_only_after_record_is_pressed">
+          <h2>不支援錄製的瀏覽器</h2>
+          <dl>
+            <dt>Arrange</dt><dd>分別用兩種新增樣式開啟無法錄製分頁的瀏覽器。</dd>
+            <dt>Act</dt><dd>輸入連結，載入影片，按下錄製。</dd>
+            <dt>Assert</dt><dd>按下前可選段。按下後才說明限制。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollIntake_when_shown_as_a_theatre_then_asks_on_a_card_and_drops_the_cloth_for_the_video">
+          <h2>放映前的來源選擇</h2>
+          <dl>
+            <dt>Arrange</dt><dd>開啟放映式樣板。</dd>
+            <dt>Act</dt><dd>選擇影片來源。</dd>
+            <dt>Assert</dt><dd>先顯示輸入欄，確認影片後才展開長布。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollIntake_when_pointer_is_released_beside_the_cloth_then_closes_only_if_pressed_there ($condition)">
+          <h2>拖出長布</h2>
+          <dl>
+            <dt>Arrange</dt><dd>開啟影片剪輯，分別從布上與布外按下。</dd>
+            <dt>Act</dt><dd>將指標放開於布外。</dd>
+            <dt>Assert</dt><dd>只有在同一塊空白處按下又放開才關閉。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollIntake_when_$version_opens_with_a_$pointer_pointer_then_focuses_$focused">
+          <h2>觸控與桌面開啟新增樂譜</h2>
+          <dl>
+            <dt>Arrange</dt><dd>分別以粗略指標的觸控裝置與精確指標的桌面環境開啟兩版。</dd>
+            <dt>Act</dt><dd>從「＋」進入來源選擇。</dd>
+            <dt>Assert</dt><dd>觸控時焦點在來源區域，點輸入欄才叫出鍵盤。桌面可直接貼上連結。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="平面琴鍵" data-file="tests/component/RollKeyboard.test.ts">
+        <article data-test="test_RollKeyboard_when_notes_sound_then_marks_hands_and_the_next_keys">
+          <h2>演奏琴鍵</h2>
+          <dl>
+            <dt>Arrange</dt><dd>兩手有音符。</dd>
+            <dt>Act</dt><dd>播放樂譜。</dd>
+            <dt>Assert</dt><dd>標出左右手與下一組鍵。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollKeyboard_when_next_keys_turned_off_then_shows_only_sounding_keys">
+          <h2>關閉預告</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已啟用琴鍵。</dd>
+            <dt>Act</dt><dd>隱藏下一音。</dd>
+            <dt>Assert</dt><dd>只標出目前按鍵。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollKeyboard_when_a_note_is_held_then_shows_it_alone">
+          <h2>試彈琴鍵</h2>
+          <dl>
+            <dt>Arrange</dt><dd>有預告鍵。</dd>
+            <dt>Act</dt><dd>按住單鍵。</dd>
+            <dt>Assert</dt><dd>只標出試彈的琴鍵。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollKeyboard_when_closed_then_hides_keys_and_can_open_again">
+          <h2>收起琴鍵</h2>
+          <dl>
+            <dt>Arrange</dt><dd>鍵盤可見。</dd>
+            <dt>Act</dt><dd>收起再展開。</dd>
+            <dt>Assert</dt><dd>鍵盤重新顯示。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollKeyboard_when_finger_slides_then_presses_each_key_once">
+          <h2>琴鍵滑奏</h2>
+          <dl>
+            <dt>Arrange</dt><dd>手指按在鍵上。</dd>
+            <dt>Act</dt><dd>滑過相鄰琴鍵。</dd>
+            <dt>Assert</dt><dd>每鍵只觸發一次。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollKeyboard_when_window_given_then_widens_the_keys_and_moves_to_it">
+          <h2>鍵盤放大</h2>
+          <dl>
+            <dt>Arrange</dt><dd>指定音高範圍。</dd>
+            <dt>Act</dt><dd>切換可見鍵盤。</dd>
+            <dt>Assert</dt><dd>鍵寬和位置隨範圍調整。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="共用演奏" data-file="tests/component/PlaybackFlow.test.ts">
+        <article data-test="test_playback_when_seeking_while_loading_then_score_keyboard_and_room_change_together_and_stop_wins">
+          <h2>載入中定位與停止</h2>
+          <dl>
+            <dt>Arrange</dt><dd>真實播放器接上延遲就緒的原音。</dd>
+            <dt>Act</dt><dd>跨小節定位，停止後才讓音源就緒。</dd>
+            <dt>Assert</dt><dd>譜、琴鍵和琴房同步到目標，停止後沒有舊音重啟。</dd>
+          </dl>
+        </article>
+        <article data-test="test_playback_when_starting_from_rest_then_no_key_or_note_moves_before_the_sound_is_ready">
+          <h2>首次載入</h2>
+          <dl>
+            <dt>Arrange</dt><dd>讓錄音延後就緒。</dd>
+            <dt>Act</dt><dd>從停止狀態按播放，稍後放行錄音。</dd>
+            <dt>Assert</dt><dd>就緒前沒有預先按鍵或標出音頭，就緒後一起動。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="五線譜與琴鍵" data-file="tests/component/RollScore.test.ts">
+        <article data-test="test_RollScore_when_tempo_changes_while_playing_then_a_page_turned_by_hand_stays">
+          <h2>手動翻頁後調速</h2>
+          <dl>
+            <dt>Arrange</dt><dd>播放時手動翻到第二頁。</dd>
+            <dt>Act</dt><dd>調整速度。</dd>
+            <dt>Assert</dt><dd>播放延續且頁碼保持不變。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_tempo_changes_while_reading_then_the_pages_beside_follow_without_turning">
+          <h2>閱讀相鄰頁</h2>
+          <dl>
+            <dt>Arrange</dt><dd>閱讀模式已開啟。</dd>
+            <dt>Act</dt><dd>改變速度。</dd>
+            <dt>Assert</dt><dd>兩側頁面同步更新且頁碼不變。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_practice_tempo_changes_then_staves_and_reading_mark_only_the_current_one">
+          <h2>五線譜與閱讀曲速</h2>
+          <dl>
+            <dt>Arrange</dt><dd>原速 120。</dd>
+            <dt>Act</dt><dd>調速、進入閱讀、再調速並還原。</dd>
+            <dt>Assert</dt><dd>只印當前曲速，保留原譜。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_reopened_then_returns_to_its_beat_without_playing">
+          <h2>靜音續讀</h2>
+          <dl>
+            <dt>Arrange</dt><dd>曾中途離開。</dd>
+            <dt>Act</dt><dd>重開樂譜。</dd>
+            <dt>Assert</dt><dd>回到上次拍位並保持暫停。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_song_has_not_started_then_shows_only_where_to_put_the_hands">
+          <h2>起手提示</h2>
+          <dl>
+            <dt>Arrange</dt><dd>尚未播放。</dd>
+            <dt>Act</dt><dd>查看鍵盤。</dd>
+            <dt>Assert</dt><dd>只提示準備位置。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_paper_is_moved_by_hand_then_score_and_keys_are_at_the_same_beat">
+          <h2>捲紙時譜與琴鍵同步</h2>
+          <dl>
+            <dt>Arrange</dt><dd>樂曲尚未播放。</dd>
+            <dt>Act</dt><dd>紙捲移到第 6 拍，途中經過一個短音，隨後停住。</dd>
+            <dt>Assert</dt><dd>琴鍵與音頭同在第 6 拍。經過的短音只短暫按下琴鍵，不點亮音頭。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_paper_moves_within_a_bar_then_remembers_only_where_it_comes_to_rest">
+          <h2>捲紙停住後記錄位置</h2>
+          <dl>
+            <dt>Arrange</dt><dd>暫停在第 2 小節。</dd>
+            <dt>Act</dt><dd>在同一小節內連續移動紙捲，再停住。</dd>
+            <dt>Assert</dt><dd>移動時不記錄，停住後只記錄一次最後的拍位。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_handle_moves_then_keeps_playing_or_pausing_as_it_was">
+          <h2>拖曳定位</h2>
+          <dl>
+            <dt>Arrange</dt><dd>分別播放及暫停。</dd>
+            <dt>Act</dt><dd>拖動播放頭。</dd>
+            <dt>Assert</dt><dd>當前狀態不變。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_note_is_picked_while_playing_then_pauses_and_shows_only_its_key">
+          <h2>選音與試彈</h2>
+          <dl>
+            <dt>Arrange</dt><dd>播放中。</dd>
+            <dt>Act</dt><dd>選取單音。</dd>
+            <dt>Assert</dt><dd>暫停並顯示該音的琴鍵。</dd>
+          </dl>
+        </article>
+        <article data-count="3" data-test="test_RollScore_when_music_is_commanded_after_picking_a_note_then_shows_the_music_again ($condition)">
+          <h2>選音後清除標示</h2>
+          <dl>
+            <dt>Arrange</dt><dd>暫停並點選另一小節的音。</dd>
+            <dt>Act</dt><dd>分別重新定位、播放與停止。</dd>
+            <dt>Assert</dt><dd>選音標示消失。定位和播放時顯示當拍的琴鍵與音頭，停止後只提示起手位置。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_placed_on_any_barline_of_a_long_song_then_keys_and_mark_are_in_that_bar">
+          <h2>長曲的小節定位</h2>
+          <dl>
+            <dt>Arrange</dt><dd>用實際播放器開啟 49 小節的樂譜。</dd>
+            <dt>Act</dt><dd>逐一定位到每個小節開頭，再按標記。</dd>
+            <dt>Assert</dt><dd>琴鍵與標記都落在該小節。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_song_ends_then_waits_at_the_first_bar">
+          <h2>回到曲首</h2>
+          <dl>
+            <dt>Arrange</dt><dd>用實際播放器在最後一小節播放原音。</dd>
+            <dt>Act</dt><dd>原音播完。</dd>
+            <dt>Assert</dt><dd>回到第一小節並記錄位置，琴鍵放開，只提示起手位置。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_ribbon_is_set_moved_and_removed_then_reports_its_bar">
+          <h2>移動練習織帶</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已有練習曲。</dd>
+            <dt>Act</dt><dd>標記、移動並移除織帶。</dd>
+            <dt>Assert</dt><dd>記錄正確小節或清空標記。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_reading_then_keeps_music_keys_and_playback">
+          <h2>閱讀模式</h2>
+          <dl>
+            <dt>Arrange</dt><dd>開啟樂譜。</dd>
+            <dt>Act</dt><dd>切到閱讀。</dd>
+            <dt>Assert</dt><dd>保留樂譜、鍵盤及播放控制。</dd>
+          </dl>
+        </article>
+        <article data-count="2" data-test="test_RollScore_when_%s_plays_then_keys_and_noteheads_follow_the_written_score">
+          <h2>兩種音源的五線譜</h2>
+          <dl>
+            <dt>Arrange</dt><dd>載入同一首曲子的兩種音源。</dd>
+            <dt>Act</dt><dd>分別播放樂譜和原音。</dd>
+            <dt>Assert</dt><dd>琴鍵和音頭都跟著當拍的音符。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_sound_loads_then_shows_everything_at_the_beat_it_will_start_from">
+          <h2>等待音訊</h2>
+          <dl>
+            <dt>Arrange</dt><dd>開啟樂曲。</dd>
+            <dt>Act</dt><dd>分別在首次播放和跳到第 4 小節時等待載入。</dd>
+            <dt>Assert</dt><dd>琴鍵與音頭都已在即將開始的拍位，不留在上一拍。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_stopped_then_releases_keys_and_noteheads">
+          <h2>回到曲首</h2>
+          <dl>
+            <dt>Arrange</dt><dd>當拍有音符。</dd>
+            <dt>Act</dt><dd>按停止。</dd>
+            <dt>Assert</dt><dd>琴鍵放開，音頭恢復原色。</dd>
+          </dl>
+        </article>
+        <article data-test="test_useRollPlayhead_when_notes_sound_then_colours_their_noteheads_until_they_stop">
+          <h2>音頭提示</h2>
+          <dl>
+            <dt>Arrange</dt><dd>五線譜包含兩個小節。</dd>
+            <dt>Act</dt><dd>播放後清除發聲音符。</dd>
+            <dt>Assert</dt><dd>音頭依左右手上色，結束後清除。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_play_is_focused_then_page_keys_still_turn_but_space_stays_on_play">
+          <h2>播放鍵與翻頁</h2>
+          <dl>
+            <dt>Arrange</dt><dd>在閱讀畫面聚焦播放鈕。</dd>
+            <dt>Act</dt><dd>按空白鍵、Page Down 和 Page Up。</dd>
+            <dt>Assert</dt><dd>播放鈕保留空白鍵。兩次翻頁先到第二頁再回到第一頁。</dd>
+          </dl>
+        </article>
+        <article data-count="2" data-test="test_RollScore_when_music_moves_while_reading_then_shows_its_page (%s)">
+          <h2>跨頁跟譜</h2>
+          <dl>
+            <dt>Arrange</dt><dd>以閱讀模式開啟三頁樂譜。</dd>
+            <dt>Act</dt><dd>播放及暫停時分別前後定位。</dd>
+            <dt>Assert</dt><dd>頁面跟著樂曲位置切換。</dd>
+          </dl>
+        </article>
+        <article data-count="2" data-test="test_RollScore_when_reading_starts_then_opens_at_the_music_only_while_it_plays ($status)">
+          <h2>進入閱讀</h2>
+          <dl>
+            <dt>Arrange</dt><dd>視窗停在首頁，進度在末頁。</dd>
+            <dt>Act</dt><dd>播放及暫停時分別進入閱讀。</dd>
+            <dt>Assert</dt><dd>播放時顯示末頁，暫停時保留首頁。</dd>
+          </dl>
+        </article>
+        <article data-count="3" data-test="test_RollScore_when_page_was_turned_by_hand_then_returns_only_to_follow_the_music ($condition)">
+          <h2>手動翻頁</h2>
+          <dl>
+            <dt>Arrange</dt><dd>手動翻至第二頁。</dd>
+            <dt>Act</dt><dd>重新定位、按播放或點音符。</dd>
+            <dt>Assert</dt><dd>前兩者回到演奏頁，點音符時維持第二頁。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_reading_ends_then_scrolls_to_the_row_being_played">
+          <h2>退出閱讀</h2>
+          <dl>
+            <dt>Arrange</dt><dd>播放中的譜行位於後頁。</dd>
+            <dt>Act</dt><dd>按 Esc 返回。</dd>
+            <dt>Assert</dt><dd>瀏覽畫面捲到該行。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_room_key_is_pressed_during_loading_then_pauses_before_preview">
+          <h2>琴房待播時試彈</h2>
+          <dl>
+            <dt>Arrange</dt><dd>演奏音色仍在載入。</dd>
+            <dt>Act</dt><dd>點琴房的中央 C。</dd>
+            <dt>Assert</dt><dd>先暫停待播，再試彈指定音。</dd>
+          </dl>
+        </article>
+        <article data-count="3" data-test="test_RollScore_when_edit_selection_remains_after_%s_then_the_keys_follow_only_the_player">
+          <h2>編輯時的試聽與演奏</h2>
+          <dl>
+            <dt>Arrange</dt><dd>暫停並選取一個與播放位置不同的音。</dd>
+            <dt>Act</dt><dd>跳轉、停止或播放後再暫停。</dd>
+            <dt>Assert</dt><dd>選音不再佔用琴鍵。停止時全部放開，暫停時對應目前拍位。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollScore_when_auditioning_the_same_selection_after_play_then_pauses_and_shows_that_key_again">
+          <h2>重聽選取的音</h2>
+          <dl>
+            <dt>Arrange</dt><dd>開始演奏，編輯器仍保留剛才的選取。</dd>
+            <dt>Act</dt><dd>再次點這個音。</dd>
+            <dt>Assert</dt><dd>暫停演奏、試聽並重新標示對應琴鍵。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="樂譜架" data-file="tests/component/RollShelf.test.ts">
+        <article data-test="test_RollShelf_when_scores_listed_then_shows_count_times_and_the_song_on_the_stand">
+          <h2>樂譜架清單</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已開啟其中一首。</dd>
+            <dt>Act</dt><dd>查看清單。</dd>
+            <dt>Assert</dt><dd>數量、時間和琴架曲目正確。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollShelf_when_order_changes_then_sorts_by_last_opening_or_title">
+          <h2>曲目順序</h2>
+          <dl>
+            <dt>Arrange</dt><dd>收藏多首曲目。</dd>
+            <dt>Act</dt><dd>切換最近開啟與曲名。</dd>
+            <dt>Assert</dt><dd>依選項重排。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollShelf_when_searching_then_filters_and_says_when_nothing_matches">
+          <h2>搜尋樂譜</h2>
+          <dl>
+            <dt>Arrange</dt><dd>有數首作品。</dd>
+            <dt>Act</dt><dd>搜尋曲名。</dd>
+            <dt>Assert</dt><dd>只列相符作品，無結果時顯示提示。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollShelf_when_an_example_was_removed_then_still_offers_it">
+          <h2>移除範例</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已移除一首範例。</dd>
+            <dt>Act</dt><dd>查看範例區。</dd>
+            <dt>Assert</dt><dd>仍可重新開啟。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollShelf_when_song_actions_pressed_then_tells_listening_reading_and_editing_apart">
+          <h2>樂譜操作</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選定作品。</dd>
+            <dt>Act</dt><dd>分別按演奏、閱讀、編輯。</dd>
+            <dt>Assert</dt><dd>發出對應操作。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollShelf_when_book_is_placed_then_waits_for_the_user_to_choose_where">
+          <h2>固定樂譜</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已選取書本。</dd>
+            <dt>Act</dt><dd>選擇放到琴旁。</dd>
+            <dt>Assert</dt><dd>等使用者指定位置。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollShelf_when_book_is_taken_back_then_empties_only_its_place">
+          <h2>收回樂譜</h2>
+          <dl>
+            <dt>Arrange</dt><dd>琴旁已有書。</dd>
+            <dt>Act</dt><dd>收回其中一本。</dd>
+            <dt>Assert</dt><dd>只清空對應位置。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollShelf_when_renamed_in_place_then_emits_trimmed_title_only_if_it_changed">
+          <h2>重新命名</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已有曲名。</dd>
+            <dt>Act</dt><dd>輸入名稱並確認。</dd>
+            <dt>Assert</dt><dd>去除首尾空白，有改名才更新。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollShelf_when_rename_escaped_then_keeps_title">
+          <h2>取消改名</h2>
+          <dl>
+            <dt>Arrange</dt><dd>編輯曲名中。</dd>
+            <dt>Act</dt><dd>按 Esc。</dd>
+            <dt>Assert</dt><dd>保留原名。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollShelf_when_deleting_then_only_removes_after_confirmation">
+          <h2>刪除確認</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選擇樂譜。</dd>
+            <dt>Act</dt><dd>要求刪除。</dd>
+            <dt>Assert</dt><dd>確認後才移除。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollShelf_when_exporting_one_song_then_offers_both_formats">
+          <h2>單曲匯出</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已有作品。</dd>
+            <dt>Act</dt><dd>打開匯出選單。</dd>
+            <dt>Assert</dt><dd>提供兩種格式。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollShelf_when_transfer_waits_for_confirmation_then_names_it_and_emits_the_answer">
+          <h2>匯入確認</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選擇匯入檔案。</dd>
+            <dt>Act</dt><dd>檢查提示並回應。</dd>
+            <dt>Assert</dt><dd>顯示名稱並送出選擇。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollShelf_when_transcribing_then_new_score_shows_the_job_and_import_waits">
+          <h2>轉譜中新增</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已有轉譜工作。</dd>
+            <dt>Act</dt><dd>按新增。</dd>
+            <dt>Assert</dt><dd>顯示進度並暫停匯入。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollShelf_when_storage_is_not_persistent_then_says_scores_are_not_kept">
+          <h2>暫存提醒</h2>
+          <dl>
+            <dt>Arrange</dt><dd>瀏覽器無法長期儲存。</dd>
+            <dt>Act</dt><dd>查看樂譜架。</dd>
+            <dt>Assert</dt><dd>告知關閉後不保留。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="紙捲操作" data-file="tests/component/RollStage.test.ts">
+        <article data-test="test_RollStage_when_volume_changes_then_keys_that_still_sound_follow_it">
+          <h2>試音途中調音量</h2>
+          <dl>
+            <dt>Arrange</dt><dd>紙捲已有試音。</dd>
+            <dt>Act</dt><dd>調整音量。</dd>
+            <dt>Assert</dt><dd>已起音的琴鍵也跟隨。</dd>
+          </dl>
+        </article>
+        <article data-count="2" data-test="test_RollStage_when_dragging_during_%s_loading_then_moves_the_player_before_the_next_frame">
+          <h2>載入時手動捲紙</h2>
+          <dl>
+            <dt>Arrange</dt><dd>兩種音源正在載入。</dd>
+            <dt>Act</dt><dd>拖紙後按停止，再放開手指。</dd>
+            <dt>Assert</dt><dd>拍位立即移動，停止後放手不續播。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStage_when_playing_then_paper_follows_the_player">
+          <h2>紙捲同步</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選擇樂譜演奏。</dd>
+            <dt>Act</dt><dd>播放樂曲。</dd>
+            <dt>Assert</dt><dd>紙捲跟著進度移動。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStage_when_bar_is_chosen_then_moves_the_player_without_starting_it">
+          <h2>紙捲定位</h2>
+          <dl>
+            <dt>Arrange</dt><dd>播放已暫停。</dd>
+            <dt>Act</dt><dd>選擇小節。</dd>
+            <dt>Assert</dt><dd>定位後仍暫停。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStage_when_paper_is_wheeled_then_moves_the_player_at_once">
+          <h2>捲動紙捲</h2>
+          <dl>
+            <dt>Arrange</dt><dd>樂曲已載入。</dd>
+            <dt>Act</dt><dd>使用滾輪。</dd>
+            <dt>Assert</dt><dd>不等下一個畫面更新，播放位置立即移動。</dd>
+          </dl>
+        </article>
+        <article data-count="3" data-test="test_RollStage_when_paper_is_moved_by_hand_then_presses_every_key_it_passes ($movement)">
+          <h2>手動走紙不漏鍵</h2>
+          <dl>
+            <dt>Arrange</dt><dd>載入每小節左右手各有一個音的樂曲。</dd>
+            <dt>Act</dt><dd>分別快速拖曳、滾動及放手滑行，越過兩個以上的小節。</dd>
+            <dt>Assert</dt><dd>經過的每個音都通知琴鍵按下。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStage_when_keys_were_passed_then_lets_them_up_without_moving_the_player_again">
+          <h2>經過的琴鍵抬起</h2>
+          <dl>
+            <dt>Arrange</dt><dd>將紙捲拖到第 6 拍。</dd>
+            <dt>Act</dt><dd>停住 0.15 秒。</dd>
+            <dt>Assert</dt><dd>經過的琴鍵先按下再抬起，播放位置只移動一次。</dd>
+          </dl>
+        </article>
+        <article data-count="5" data-test="test_RollStage_when_music_or_view_changes_while_the_paper_still_moves_then_lets_go_of_it ($change)">
+          <h2>結束紙捲滑行</h2>
+          <dl>
+            <dt>Arrange</dt><dd>拖曳紙捲後放手，紙捲仍在滑行。</dd>
+            <dt>Act</dt><dd>分別切到五線譜、切到琴房、播放、停止，或用播放列定位。</dd>
+            <dt>Assert</dt><dd>滑行立即結束且不再發聲。停止後在曲首，定位後在新位置，其餘留在原位。</dd>
+          </dl>
+        </article>
+        <article data-count="6" data-test="test_RollStage_when_moved_by_hand_while_the_music_is_on_then_pauses_and_only_a_released_drag_plays_on ($gesture, $status)">
+          <h2>演奏中用手移動</h2>
+          <dl>
+            <dt>Arrange</dt><dd>樂曲正在播放或載入。</dd>
+            <dt>Act</dt><dd>分別拖曳紙捲、拖曳縮圖和使用滾輪，再放手。</dd>
+            <dt>Assert</dt><dd>移動時暫停並跟到新位置。拖曳放手後續播一次，滾輪則保持暫停。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStage_when_paper_is_touched_without_moving_then_song_has_still_not_started">
+          <h2>輕碰紙捲</h2>
+          <dl>
+            <dt>Arrange</dt><dd>樂曲尚未開始。</dd>
+            <dt>Act</dt><dd>按住紙捲不移動，再於曲首向前滾動。</dd>
+            <dt>Assert</dt><dd>位置不變，樂曲仍未開始。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStage_when_beat_comes_back_a_rounding_error_early_then_strikes_each_key_once">
+          <h2>避免重複發聲</h2>
+          <dl>
+            <dt>Arrange</dt><dd>播放器回傳的拍位因換算略早一點。</dd>
+            <dt>Act</dt><dd>將紙捲拖到一個音的起點，再越過它。</dd>
+            <dt>Assert</dt><dd>每個琴鍵只發聲一次。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStage_when_recording_is_chosen_then_moving_the_paper_presses_keys_without_a_sound">
+          <h2>原音模式走紙</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選擇「原音」。</dd>
+            <dt>Act</dt><dd>拖曳紙捲越過三個小節。</dd>
+            <dt>Assert</dt><dd>經過的琴鍵都按下，不另外發聲。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStage_when_paper_is_wheeled_during_playback_then_keeps_the_first_turn_of_the_wheel">
+          <h2>播放中滾動紙捲</h2>
+          <dl>
+            <dt>Arrange</dt><dd>從第 3 小節播放，暫停時播放位置會略為前進。</dd>
+            <dt>Act</dt><dd>滾動一次。</dd>
+            <dt>Assert</dt><dd>紙捲從暫停處移動四拍，不漏掉第一次滾動。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStage_when_controls_move_a_paused_song_then_paper_goes_there">
+          <h2>暫停定位</h2>
+          <dl>
+            <dt>Arrange</dt><dd>音樂已暫停。</dd>
+            <dt>Act</dt><dd>操作播放列。</dd>
+            <dt>Assert</dt><dd>紙捲跟到新位置。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStage_when_hidden_behind_the_room_then_stops_drawing_and_keeps_its_side">
+          <h2>隱藏紙捲</h2>
+          <dl>
+            <dt>Arrange</dt><dd>紙捲在前景。</dd>
+            <dt>Act</dt><dd>回到琴房。</dd>
+            <dt>Assert</dt><dd>停止繪製並保留閱讀狀態。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStage_when_ribbon_is_pressed_then_goes_to_its_bar (narrow: $narrow)">
+          <h2>練習織帶</h2>
+          <dl>
+            <dt>Arrange</dt><dd>在寬、窄兩種畫面分別標記第 4 小節。</dd>
+            <dt>Act</dt><dd>按紙捲旁的織帶。</dd>
+            <dt>Assert</dt><dd>兩種畫面都跳回第 4 小節，窄畫面收起縮圖後仍可使用織帶。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStage_when_sound_fails_then_says_why">
+          <h2>播放失敗</h2>
+          <dl>
+            <dt>Arrange</dt><dd>音訊無法取得。</dd>
+            <dt>Act</dt><dd>播放音樂。</dd>
+            <dt>Assert</dt><dd>顯示錯誤原因。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStage_when_score_is_opened_from_the_room_then_measures_the_place_of_the_paper_again">
+          <h2>首次展開紙捲</h2>
+          <dl>
+            <dt>Arrange</dt><dd>琴房開啟時，隱藏的紙捲和讀取條寬度都為零。</dd>
+            <dt>Act</dt><dd>從琴房進入閱讀畫面。</dd>
+            <dt>Assert</dt><dd>顯示後才量測讀取條與鍵盤，紙捲取得正確的寬度及位置。</dd>
+          </dl>
+        </article>
+        <article data-count="3" data-test="test_RollStage_when_keys_are_pressed_then_lights_exactly_their_holes_in_the_bar ($condition)">
+          <h2>紙捲讀取線</h2>
+          <dl>
+            <dt>Arrange</dt><dd>紙捲在起點。</dd>
+            <dt>Act</dt><dd>播放、快速捲動和同音連彈。</dd>
+            <dt>Assert</dt><dd>只有按下的琴鍵對應的孔位亮起。</dd>
+          </dl>
+        </article>
+        <article data-count="3" data-test="test_RollStage_when_drag_interrupted_by_%s_then_clears_preview_before_next_frame">
+          <h2>紙捲拖曳中斷</h2>
+          <dl>
+            <dt>Arrange</dt><dd>手動捲過短音。</dd>
+            <dt>Act</dt><dd>停止、載入或取消拖曳。</dd>
+            <dt>Assert</dt><dd>立即清除試音與按鍵，不誤觸續播。</dd>
+          </dl>
+        </article>
+        <article data-count="4" data-test="test_RollStage_when_another_$pointerType_touches_$surface_then_only_the_first_finger_controls_the_drag">
+          <h2>手指與觸控筆操作紙捲或縮圖</h2>
+          <dl>
+            <dt>Arrange</dt><dd>播放時以第一指拖動。</dd>
+            <dt>Act</dt><dd>用第二指或筆尖按下、移動、放開或取消，最後放開第一指。</dd>
+            <dt>Assert</dt><dd>第二指或筆尖不改動位置，第一指放開才續播一次。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="工作區切換" data-file="tests/component/RollStudio.test.ts">
+        <article data-count="4" data-test="test_RollStudio_when_pointer_used_on_%s_then_shortcut_runs_once_until_tab">
+          <h2>焦點與重複觸發</h2>
+          <dl>
+            <dt>Arrange</dt><dd>指標操作原生滑桿、自訂滑桿、按鈕或音源選單。</dd>
+            <dt>Act</dt><dd>按播放、重播、跳段，切換圖示、關閉選單並用 Tab 聚焦。</dd>
+            <dt>Assert</dt><dd>圖示更新或選單關閉後，播放器每次只收到一個指令。Tab 後由控制項處理。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_selecting_or_reading_then_leaves_arrows_to_the_score">
+          <h2>選音與閱讀</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選取音符或進入閱讀。</dd>
+            <dt>Act</dt><dd>按方向鍵與空白鍵。</dd>
+            <dt>Assert</dt><dd>保留選音與翻頁，空白鍵控制播放。閱讀時 Tab 會略過背景導覽。</dd>
+          </dl>
+        </article>
+        <article data-count="2" data-test="test_RollStudio_when_%s_receives_keys_then_shares_transport_and_respects_controls">
+          <h2>工作區快捷鍵</h2>
+          <dl>
+            <dt>Arrange</dt><dd>開啟五線譜或紙捲。</dd>
+            <dt>Act</dt><dd>播放、重播、移拍、調速、調音量，切到書架。</dd>
+            <dt>Assert</dt><dd>兩個畫面共用控制，開書架後不干擾背景播放。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_walking_or_orbiting_then_only_orbit_uses_arrows_for_playback">
+          <h2>琴房快捷鍵</h2>
+          <dl>
+            <dt>Arrange</dt><dd>在琴前選曲。</dd>
+            <dt>Act</dt><dd>兩種視角下按方向鍵、空白鍵、Home 與減速鍵。</dd>
+            <dt>Assert</dt><dd>只有環繞時方向鍵控制播放器。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_returning_then_stands_the_last_opened_book_in_a_quiet_room">
+          <h2>回到琴房</h2>
+          <dl>
+            <dt>Arrange</dt><dd>曾經開啟作品。</dd>
+            <dt>Act</dt><dd>重新進站。</dd>
+            <dt>Assert</dt><dd>保留作品與織帶，從曲首等待播放。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_last_book_was_deleted_then_leaves_the_stand_empty">
+          <h2>空琴架</h2>
+          <dl>
+            <dt>Arrange</dt><dd>上次的作品已移除。</dd>
+            <dt>Act</dt><dd>回到琴房。</dd>
+            <dt>Assert</dt><dd>不自動替換其他作品。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_first_visited_then_sets_out_three_examples">
+          <h2>首次進站</h2>
+          <dl>
+            <dt>Arrange</dt><dd>沒有本機記錄。</dd>
+            <dt>Act</dt><dd>進入琴房。</dd>
+            <dt>Assert</dt><dd>琴架一本，琴旁兩本範例。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_link_names_a_song_then_opens_its_score">
+          <h2>指定曲目</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已有樂譜網址。</dd>
+            <dt>Act</dt><dd>開啟連結。</dd>
+            <dt>Assert</dt><dd>直接顯示該譜。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_moving_between_views_then_keeps_the_same_player">
+          <h2>跨畫面播放</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已有一首曲目。</dd>
+            <dt>Act</dt><dd>切換琴房、五線譜與紙捲。</dd>
+            <dt>Assert</dt><dd>沿用同一個播放器。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_another_book_is_put_on_the_stand_then_stops_the_old_song_and_waits">
+          <h2>琴架換曲</h2>
+          <dl>
+            <dt>Arrange</dt><dd>原曲正在播放。</dd>
+            <dt>Act</dt><dd>放上另一本書。</dd>
+            <dt>Assert</dt><dd>原曲暫停，新曲等候播放。</dd>
+          </dl>
+        </article>
+        <article data-count="3" data-test="test_RollStudio_when_%s_pressed_on_the_shelf_then_goes_straight_there">
+          <h2>樂譜架直達</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已有樂譜收藏。</dd>
+            <dt>Act</dt><dd>選擇播放、閱讀或編輯。</dd>
+            <dt>Assert</dt><dd>直接執行指定操作。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_editing_starts_on_the_roll_then_returns_to_it_afterwards">
+          <h2>從紙捲進入編輯</h2>
+          <dl>
+            <dt>Arrange</dt><dd>正在看紙捲。</dd>
+            <dt>Act</dt><dd>開始再結束編輯。</dd>
+            <dt>Assert</dt><dd>返回紙捲。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_place_and_ribbon_reported_then_remembers_them_for_that_song">
+          <h2>各曲練習記錄</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選定作品。</dd>
+            <dt>Act</dt><dd>指定位置和織帶，切換作品再切回。</dd>
+            <dt>Assert</dt><dd>織帶持久保存，播放位置只在本次開啟期間保留。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_current_song_deleted_then_clears_the_stand_and_its_marks">
+          <h2>移除當前曲</h2>
+          <dl>
+            <dt>Arrange</dt><dd>作品在架上。</dd>
+            <dt>Act</dt><dd>確認刪除。</dd>
+            <dt>Assert</dt><dd>清空琴架並移除該曲標記。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_current_song_renamed_then_stand_uses_new_title">
+          <h2>琴架曲名</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已選定作品。</dd>
+            <dt>Act</dt><dd>重新命名。</dd>
+            <dt>Assert</dt><dd>琴架同步顯示新名稱。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_draft_is_reported_again_then_saves_only_changes">
+          <h2>重複草稿</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已有未存修改。</dd>
+            <dt>Act</dt><dd>再次送出相同內容。</dd>
+            <dt>Assert</dt><dd>只有新修改才寫入。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_adding_then_asks_one_question_and_offers_no_examples">
+          <h2>新增來源</h2>
+          <dl>
+            <dt>Arrange</dt><dd>琴房可用。</dd>
+            <dt>Act</dt><dd>開啟新增樂譜。</dd>
+            <dt>Assert</dt><dd>提供音訊和影片入口，範例留在樂譜架。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_job_finishes_while_waiting_then_opens_the_new_score">
+          <h2>等待轉譜</h2>
+          <dl>
+            <dt>Arrange</dt><dd>停留在製作畫面。</dd>
+            <dt>Act</dt><dd>轉譜完成。</dd>
+            <dt>Assert</dt><dd>直接開啟新譜。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_job_finishes_after_leaving_then_only_tells_the_user">
+          <h2>背景轉譜</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已離開製作畫面。</dd>
+            <dt>Act</dt><dd>轉譜完成。</dd>
+            <dt>Assert</dt><dd>提示完成並保留當前曲。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_saving_finished_job_fails_then_retry_stores_it_without_transcribing_again">
+          <h2>轉譜結果重存</h2>
+          <dl>
+            <dt>Arrange</dt><dd>結果儲存失敗。</dd>
+            <dt>Act</dt><dd>再試一次。</dd>
+            <dt>Assert</dt><dd>重存結果，不重跑轉譜。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_wav_dropped_then_opens_the_sheet_with_that_file_and_keeps_the_song">
+          <h2>拖入音訊</h2>
+          <dl>
+            <dt>Arrange</dt><dd>琴架已有書。</dd>
+            <dt>Act</dt><dd>拖入 WAV。</dd>
+            <dt>Assert</dt><dd>開啟檔案確認，琴架不變。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_non_wav_dropped_then_explains_until_the_sheet_is_opened_again">
+          <h2>不支援的檔案</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已拖入無效檔案。</dd>
+            <dt>Act</dt><dd>關閉後重開新增畫面。</dd>
+            <dt>Assert</dt><dd>原錯誤不再顯示。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_score_file_dropped_then_adds_it_after_confirmation_without_changing_the_stand">
+          <h2>拖入樂譜檔案</h2>
+          <dl>
+            <dt>Arrange</dt><dd>琴架已有書。</dd>
+            <dt>Act</dt><dd>拖入並確認匯入。</dd>
+            <dt>Assert</dt><dd>加入樂譜架且不換曲。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_something_covers_the_score_then_its_shortcuts_stay_quiet">
+          <h2>背景快捷鍵</h2>
+          <dl>
+            <dt>Arrange</dt><dd>另一個畫面覆蓋樂譜。</dd>
+            <dt>Act</dt><dd>按編輯快捷鍵。</dd>
+            <dt>Assert</dt><dd>背景樂譜不作動。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_typing_in_the_room_then_opens_the_shelf_but_space_does_not">
+          <h2>直接搜尋</h2>
+          <dl>
+            <dt>Arrange</dt><dd>位於琴房。</dd>
+            <dt>Act</dt><dd>輸入文字或按空白鍵。</dd>
+            <dt>Assert</dt><dd>輸入文字開啟搜尋，空白鍵保留播放功能。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_walking_in_the_room_then_letters_are_steps_and_slash_searches">
+          <h2>走動時的鍵盤操作</h2>
+          <dl>
+            <dt>Arrange</dt><dd>從琴房地板開始走動。</dd>
+            <dt>Act</dt><dd>按移動鍵，再按斜線。</dd>
+            <dt>Assert</dt><dd>移動鍵留給琴房，斜線才開啟搜尋。</dd>
+          </dl>
+        </article>
+        <article data-count="2" data-test="test_RollStudio_when_pointer_is_released_outside_the_page_then_closes_only_if_pressed_there ($condition)">
+          <h2>拖出面板</h2>
+          <dl>
+            <dt>Arrange</dt><dd>分別開啟樂譜架與新增樂譜。</dd>
+            <dt>Act</dt><dd>從面板內和外側空白處按下，在外側放開。</dd>
+            <dt>Assert</dt><dd>從面板內開始的操作保留面板。</dd>
+          </dl>
+        </article>
+        <article data-count="2" data-test="test_RollStudio_when_page_opened_by_$entrance_is_closed_then_returns_the_focus_there">
+          <h2>關閉後的焦點</h2>
+          <dl>
+            <dt>Arrange</dt><dd>從琴房或工作區開啟面板。</dd>
+            <dt>Act</dt><dd>關閉面板。</dd>
+            <dt>Assert</dt><dd>焦點回到先前開啟面板的按鈕。</dd>
+          </dl>
+        </article>
+        <article data-count="2" data-test="test_RollStudio_when_shelf_opens_by_$condition_then_moves_the_focus_into_it">
+          <h2>開啟樂譜架時的焦點</h2>
+          <dl>
+            <dt>Arrange</dt><dd>安排按鈕和搜尋快捷鍵兩種入口。</dd>
+            <dt>Act</dt><dd>從琴房開啟樂譜架。</dd>
+            <dt>Assert</dt><dd>焦點移入架內。只有主動搜尋會進入輸入欄。</dd>
+          </dl>
+        </article>
+        <article data-count="2" data-test="test_RollStudio_when_first_visit_is_cut_short_after_%i_examples_then_the_next_one_brings_the_rest">
+          <h2>首次下載中斷</h2>
+          <dl>
+            <dt>Arrange</dt><dd>第一次開琴房，範例譜剛開始下載，或只收到第一首。</dd>
+            <dt>Act</dt><dd>中斷載入，重開琴房。</dd>
+            <dt>Assert</dt><dd>補齊缺少的譜。琴架和琴旁讀取預留的位置，第三個自選位置仍空著。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_examples_were_taken_away_then_does_not_bring_them_back">
+          <h2>使用者移除範例</h2>
+          <dl>
+            <dt>Arrange</dt><dd>樂譜架只留一首範例，使用者已收回琴旁的書。</dd>
+            <dt>Act</dt><dd>重新打開琴房。</dd>
+            <dt>Assert</dt><dd>不重新下載其他範例，保留原先擺放。</dd>
+          </dl>
+        </article>
+        <article data-count="2" data-test="test_RollStudio_when_other_examples_are_still_loading_then_address_names_the_song_only_on_its_score ($condition)">
+          <h2>範例下載中的琴房與樂譜網址</h2>
+          <dl>
+            <dt>Arrange</dt><dd>首次開啟琴房，先載入琴架上的範例，讓另外兩首保持下載中。</dd>
+            <dt>Act</dt><dd>留在琴房或主動打開五線譜。</dd>
+            <dt>Assert</dt><dd>琴房保留原網址，開啟五線譜才出現該曲的 score 參數。</dd>
+          </dl>
+        </article>
+        <article data-count="2" data-test="test_RollStudio_when_focus_was_on_the_room_then_closing_returns_it_to_what_opened_the_page ($condition)">
+          <h2>從琴房開啟面板後回到入口</h2>
+          <dl>
+            <dt>Arrange</dt><dd>瀏覽器將焦點留在琴房。</dd>
+            <dt>Act</dt><dd>用按鈕開啟新增樂譜或直接輸入曲名搜尋，接著關閉面板。</dd>
+            <dt>Assert</dt><dd>按鈕開啟時回到原按鈕，直接輸入時回到琴房。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_stopping_from_room_then_stops_the_shared_player">
+          <h2>從琴房停止演奏</h2>
+          <dl>
+            <dt>Arrange</dt><dd>琴房顯示正在播放的曲目。</dd>
+            <dt>Act</dt><dd>按琴房的停止。</dd>
+            <dt>Assert</dt><dd>同一部播放器收到停止指令。</dd>
+          </dl>
+        </article>
+        <article data-test="test_RollStudio_when_playing_the_loading_song_from_the_shelf_then_keeps_its_start_request">
+          <h2>從樂譜架再次播放載入中的曲子</h2>
+          <dl>
+            <dt>Arrange</dt><dd>琴架上的曲子正在載入。</dd>
+            <dt>Act</dt><dd>打開樂譜架，再按同一首的播放。</dd>
+            <dt>Assert</dt><dd>關閉樂譜架，保留原有的播放請求。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="琴房操作" data-file="tests/component/StudioRoom.test.ts">
+        <article data-test="test_StudioRoom_when_focus_moves_between_buttons_then_only_window_blur_cancels_press">
+          <h2>切換焦點時的手勢</h2>
+          <dl><dt>Arrange</dt><dd>開啟琴房。</dd><dt>Act</dt><dd>按下另一個按鈕，先讓原按鈕失焦，再切換視窗。</dd><dt>Assert</dt><dd>換按鈕不打斷按壓，切換視窗時才取消。</dd></dl>
+        </article>
+        <article data-test="test_roomCamera_when_dragging_scene_then_look_opposes_drag_and_orbit_keeps_direction">
+          <h2>自由觀看與環繞</h2>
+          <dl><dt>Arrange</dt><dd>從琴前記錄視線與鏡頭位置。</dd><dt>Act</dt><dd>向左下拖，反向拖回，再切到環繞向左拖。</dd><dt>Assert</dt><dd>視線先向右上再回原方向。環繞時鏡頭向右繞。</dd></dl>
+        </article>
+        <article data-test="test_StudioRoom_when_hovering_objects_then_only_book_titles_appear">
+          <h2>物件名稱</h2>
+          <dl><dt>Arrange</dt><dd>琴房已開啟。</dd><dt>Act</dt><dd>移過琴房物件與自選譜。</dd><dt>Assert</dt><dd>只顯示曲名。</dd></dl>
+        </article>
+        <article data-test="test_StudioRoom_when_webgl_unavailable_then_keeps_library_intake_and_score_controls">
+          <h2>琴房備援</h2>
+          <dl>
+            <dt>Arrange</dt><dd>瀏覽器無法建立 WebGL。</dd>
+            <dt>Act</dt><dd>操作功能列。</dd>
+            <dt>Assert</dt><dd>可開譜、播放、編輯及新增。</dd>
+          </dl>
+        </article>
+        <article data-test="test_StudioRoom_when_opening_settings_then_ambience_is_opt_in_and_window_is_adjustable">
+          <h2>琴房環境</h2>
+          <dl>
+            <dt>Arrange</dt><dd>首次進入琴房。</dd>
+            <dt>Act</dt><dd>設定開窗幅度。</dd>
+            <dt>Assert</dt><dd>顯示開度，環境聲預設關閉。</dd>
+          </dl>
+        </article>
+        <article data-test="test_StudioRoom_when_intake_is_open_then_space_does_not_play_the_score">
+          <h2>新增畫面的空白鍵</h2>
+          <dl>
+            <dt>Arrange</dt><dd>新增畫面蓋住琴房。</dd>
+            <dt>Act</dt><dd>按空白鍵。</dd>
+            <dt>Assert</dt><dd>背景樂譜保持暫停。</dd>
+          </dl>
+        </article>
+        <article data-test="test_StudioRoom_when_switching_from_automatic_to_manual_then_search_is_opt_in">
+          <h2>天氣設定</h2>
+          <dl>
+            <dt>Arrange</dt><dd>留有先前版本的位置。</dd>
+            <dt>Act</dt><dd>開啟設定，再選更改城市。</dd>
+            <dt>Assert</dt><dd>清除舊位置，使用者選擇手動搜尋才出現輸入欄。</dd>
+          </dl>
+        </article>
+        <article data-test="test_StudioRoom_when_partially_dimming_then_switching_off_then_dial_recalls_start_of_last_drag">
+          <h2>燈座旋鈕</h2>
+          <dl>
+            <dt>Arrange</dt><dd>亮度調到 48%。</dd>
+            <dt>Act</dt><dd>一次拖曳經過 12% 到熄燈。</dd>
+            <dt>Assert</dt><dd>顯示 0%，並保留 48% 供下次點亮。</dd>
+          </dl>
+        </article>
+        <article data-test="test_StudioRoom_when_touching_tempo_without_change_then_adjusts_and_restores_speed_once">
+          <h2>輕點速度滑桿</h2>
+          <dl>
+            <dt>Arrange</dt><dd>開啟琴房設定，原速為 88。</dd>
+            <dt>Act</dt><dd>輕點速度滑桿至 112，再按還原。</dd>
+            <dt>Assert</dt><dd>瀏覽器只送出 input 時仍會調速。補送 change 不重複調速，還原後回到 88。</dd>
+          </dl>
+        </article>
+        <article data-test="test_StudioRoom_when_closing_preferences_with_escape_then_restores_the_invoking_control">
+          <h2>還原琴房的練習速度和鍵盤焦點</h2>
+          <dl>
+            <dt>Arrange</dt><dd>原速 88，練習速度 65</dd>
+            <dt>Act</dt><dd>從右上角開啟設定，按還原再按 Esc</dd>
+            <dt>Assert</dt><dd>焦點進入設定，還原送出 88，關閉後焦點回到右上角設定按鈕</dd>
+          </dl>
+        </article>
+        <article data-test="test_StudioRoom_when_resetting_from_the_toolbar_then_returns_keyboard_control_to_the_room">
+          <h2>還原後的鍵盤操作</h2>
+          <dl>
+            <dt>Arrange</dt><dd>在已載入的琴房聚焦還原視角按鈕。</dd>
+            <dt>Act</dt><dd>按一下按鈕。</dd>
+            <dt>Assert</dt><dd>鏡頭歸位且鍵盤焦點回到琴房，可直接打字搜尋。</dd>
+          </dl>
+        </article>
+        <article data-test="test_StudioRoom_when_switching_sources_then_shares_the_light_rain_toggle">
+          <h2>共用光雨開關</h2>
+          <dl>
+            <dt>Arrange</dt><dd>開啟琴房設定。</dd>
+            <dt>Act</dt><dd>在原音下切換光雨，再切回樂譜。</dd>
+            <dt>Assert</dt><dd>兩種音源沿用同一開關，播放列沒有速度和光雨捷徑。</dd>
+          </dl>
+        </article>
+        <article data-count="2" data-test="test_StudioRoom_when_playing_%s_then_one_playhead_follows_pause_seek_and_stop">
+          <h2>琴房演奏同步</h2>
+          <dl>
+            <dt>Arrange</dt><dd>載入原音或樂譜。</dd>
+            <dt>Act</dt><dd>播放、暫停、移到休止處，再停止。</dd>
+            <dt>Assert</dt><dd>琴房依演奏狀態顯示音頭、琴鍵與踏板，停止時清除。</dd>
+          </dl>
+        </article>
+        <article data-test="test_StudioRoom_when_stopped_during_opening_then_does_not_play_on_ready">
+          <h2>開蓋中停止</h2>
+          <dl>
+            <dt>Arrange</dt><dd>琴蓋關閉。</dd>
+            <dt>Act</dt><dd>開始播放後立即停止。</dd>
+            <dt>Assert</dt><dd>開蓋完成也不會發聲。</dd>
+          </dl>
+        </article>
+        <article data-test="test_StudioRoom_when_music_advances_under_a_drag_then_only_release_seeks">
+          <h2>琴房進度拖曳</h2>
+          <dl>
+            <dt>Arrange</dt><dd>在演奏期間拖曳進度。</dd>
+            <dt>Act</dt><dd>讓音樂繼續，放開後再拖曳並取消。</dd>
+            <dt>Assert</dt><dd>播放時把手不回跳，放開定位一次，取消後回到目前進度。</dd>
+          </dl>
+        </article>
+        <article data-test="test_StudioRoom_when_score_changes_then_uses_the_players_notes_for_the_book_and_lights">
+          <h2>琴架譜頁與光雨</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已選好作品，等待演奏資料。</dd>
+            <dt>Act</dt><dd>提供這首歌的音符位置。</dd>
+            <dt>Assert</dt><dd>把同一組音符交給琴房繪出譜頁和光雨。</dd>
+          </dl>
+        </article>
+      </section>
       <section class="scope" data-name="首頁" data-file="tests/component/StudioPage.test.ts">
         <article data-test="test_StudioPage_when_opened_then_shows_brand_and_audio_workspace">
           <h2>首頁品牌與音訊工作區</h2>
@@ -362,7 +1586,33 @@
           </dl>
         </article>
       </section>
+      <section class="scope" data-name="試聽與播放器" data-file="tests/component/ClipPreview.test.ts">
+        <article data-count="2" data-test="test_useClipPreview_when_stopped_while_loading_then_trimming_shows_the_frame_and_allows_recording ($condition)">
+          <h2>載入途中停止後修剪</h2>
+          <dl>
+            <dt>Arrange</dt><dd>按播放後，分別在播放器回報未開始之前和之後停止。</dd>
+            <dt>Act</dt><dd>將選段終點拖到 20 秒。</dd>
+            <dt>Assert</dt><dd>只暫停一次。靜音載入 20 秒的畫面，完成後恢復聲音，沒有錯誤並可錄製。</dd>
+          </dl>
+        </article>
+        <article data-test="test_useClipPreview_when_the_video_data_stops_without_an_error_then_play_loads_it_again">
+          <h2>影片資料中斷後重播</h2>
+          <dl>
+            <dt>Arrange</dt><dd>試聽時載入中斷，YouTube 沒有回報錯誤。</dd>
+            <dt>Act</dt><dd>等候逾 10 秒，再按播放。</dd>
+            <dt>Assert</dt><dd>先提示無法播放。再次播放時重新載入，恢復後清除提示。</dd>
+          </dl>
+        </article>
+      </section>
       <section class="scope" data-name="選段與錄音確認" data-file="tests/component/ClipEditor.test.ts">
+        <article data-test="test_ClipEditor_when_recording_then_holds_the_button_down_and_asks_to_share_only_until_it_starts">
+          <h2>錄製狀態</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選好影片片段。</dd>
+            <dt>Act</dt><dd>按錄製並開始擷取。</dd>
+            <dt>Assert</dt><dd>保留錄製狀態，擷取開始後隱藏分享提示。</dd>
+          </dl>
+        </article>
         <article data-test="test_ClipEditor_when_new_link_then_can_record_but_preview_never_captures">
           <h2>使用自己的連結試聽、調整選段</h2>
           <dl>
@@ -515,6 +1765,38 @@
             <dt>Assert</dt><dd>停在 01:55，保留選段，停止鍵停用。</dd>
           </dl>
         </article>
+        <article data-count="2" data-test="test_ClipEditor_when_%s_is_pressed_before_the_video_starts_then_it_stays_stopped">
+          <h2>影片開始前停止</h2>
+          <dl>
+            <dt>Arrange</dt><dd>按下播放，影片仍在載入。</dd>
+            <dt>Act</dt><dd>分別按停止和暫停，再讓播放器回報已開始播放。</dd>
+            <dt>Assert</dt><dd>立即再次暫停，維持停止狀態。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_stopped_while_a_paused_seek_is_loading_then_shows_the_start_frame">
+          <h2>暫停定位途中停止</h2>
+          <dl>
+            <dt>Arrange</dt><dd>暫停時移到 5 秒，影片仍在載入。</dd>
+            <dt>Act</dt><dd>按停止，等影片載入完成。</dd>
+            <dt>Assert</dt><dd>畫面和播放位置回到選段起點。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_the_video_ends_then_brings_its_last_frame_back_in_silence">
+          <h2>影片播完後恢復畫面</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選取影片最後 10 秒並試聽。</dd>
+            <dt>Act</dt><dd>播放到影片結尾。</dd>
+            <dt>Assert</dt><dd>靜音載回最後畫面，完成後恢復聲音並可錄製。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_recording_fails_at_the_end_then_brings_the_video_back_and_can_record_again">
+          <h2>片尾錄製失敗</h2>
+          <dl>
+            <dt>Arrange</dt><dd>開始錄製，影片播到結尾。</dd>
+            <dt>Act</dt><dd>回報沒有錄到聲音，等畫面恢復後再按錄製。</dd>
+            <dt>Assert</dt><dd>影片回到選段起點，可再次錄製。</dd>
+          </dl>
+        </article>
         <article data-test="test_ClipEditor_when_adjusting_by_keyboard_then_only_moves_the_focused_control">
           <h2>鍵盤一次只調整一個位置</h2>
           <dl>
@@ -635,12 +1917,44 @@
             <dt>Assert</dt><dd>播放器恢復到 95%，不自動播放。</dd>
           </dl>
         </article>
+        <article data-count="2" data-test="test_ClipEditor_when_an_end_is_dragged_past_its_limit_then_only_that_end_reacts_and_stops_there ($side)">
+          <h2>拖曳超出行程</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選取片頭 60 秒，分別按住起點和終點。</dd>
+            <dt>Act</dt><dd>拖到行程內，再拖出邊界，移回後放開。</dd>
+            <dt>Assert</dt><dd>只有按住的一端標示為拖曳中並移動，超出時停在邊界。另一端不變，放開後清除標示。</dd>
+          </dl>
+        </article>
         <article data-test="test_ClipEditor_when_dragging_inside_selection_then_only_moves_range_after_threshold">
           <h2>框內點擊與拖曳的分界</h2>
           <dl>
             <dt>Arrange</dt><dd>時間軸每像素代表一秒，從 20 秒處按下。</dd>
             <dt>Act</dt><dd>先平移 3 像素後放開，再於播放中平移 4 像素，按空白鍵後繼續移至 50 秒處。</dd>
             <dt>Assert</dt><dd>第一次只跳到 20 秒。第二次到 4 像素才暫停，空白鍵不會續播。放開後範圍變成 30–90 秒，黑線停靠新起點。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_time_is_typed_with_a_point_then_reads_minutes_and_seconds">
+          <h2>用手機數字鍵盤定位選段</h2>
+          <dl>
+            <dt>Arrange</dt><dd>載入長度 220 秒的影片</dd>
+            <dt>Act</dt><dd>在起點欄輸入 1.30、1.65、1:32 和 1,30</dd>
+            <dt>Assert</dt><dd>小數點與逗號都可分隔分秒，錯誤秒數保留原值，冒號仍可使用</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_a_typed_start_is_near_the_end_then_keeps_that_start_and_shortens_only_the_tail">
+          <h2>靠近片尾的起點</h2>
+          <dl>
+            <dt>Arrange</dt><dd>一段 104 秒影片，原本選前 60 秒。</dd>
+            <dt>Act</dt><dd>把起點改為 1.30，再輸入 1:44。</dd>
+            <dt>Assert</dt><dd>選段先變成 90 至 104 秒，最後保留片尾一秒。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ClipEditor_when_rotating_while_typing_%s_then_keeps_the_text_until_committed">
+          <h2>旋轉時保留時間輸入</h2>
+          <dl>
+            <dt>Arrange</dt><dd>游標留在起點或終點，輸入分秒。</dd>
+            <dt>Act</dt><dd>將時間軸改為橫向寬度再縮窄，最後確認輸入。</dd>
+            <dt>Assert</dt><dd>輸入中的文字保留，完成後起訖秒數正確。</dd>
           </dl>
         </article>
       </section>
@@ -1421,6 +2735,14 @@
         </article>
       </section>
       <section class="scope" data-name="樂譜操作與草稿" data-file="tests/component/ArrangementGrid.test.ts">
+        <article data-test="test_ArrangementGrid_when_restoring_source_tempo_then_follows_later_edits">
+          <h2>還原後改原速</h2>
+          <dl>
+            <dt>Arrange</dt><dd>練習速度從 80 還原為 72。</dd>
+            <dt>Act</dt><dd>改譜面原速為 110。</dd>
+            <dt>Assert</dt><dd>播放器跟隨新原速。</dd>
+          </dl>
+        </article>
         <article data-test="test_ArrangementGrid_when_editing_during_playback_then_undo_restores_schedule_and_pdf_uses_saved_markings">
           <h2>復原踏板修改與匯出 PDF</h2>
           <dl>
@@ -1801,6 +3123,22 @@
         </article>
       </section>
       <section class="scope" data-name="譜面跳轉與捲動" data-file="tests/component/PianoScore.test.ts">
+        <article data-test="test_PianoScore_when_editing_at_a_practice_tempo_then_the_mark_opens_the_original_one">
+          <h2>編輯原譜速度</h2>
+          <dl>
+            <dt>Arrange</dt><dd>練習速度 72。</dd>
+            <dt>Act</dt><dd>點擊速度標記。</dd>
+            <dt>Assert</dt><dd>譜面印 72，編輯欄顯示原速 96。</dd>
+          </dl>
+        </article>
+        <article data-count="2" data-test="test_PianoScore_when_tempo_is_marked_then_shows_only_the_current_one ($condition)">
+          <h2>原速與練習速度</h2>
+          <dl>
+            <dt>Arrange</dt><dd>原速 96。</dd>
+            <dt>Act</dt><dd>分別用原速與 72 顯示譜面。</dd>
+            <dt>Assert</dt><dd>只有一個速度標記。</dd>
+          </dl>
+        </article>
         <article data-test="test_PianoScore_when_system_is_clicked_then_emits_exact_measure_position">
           <h2>點譜跳轉到小節內的位置</h2>
           <dl>
@@ -1823,6 +3161,30 @@
             <dt>Arrange</dt><dd>樂譜有兩行，每行四小節。</dd>
             <dt>Act</dt><dd>進入編輯模式。</dd>
             <dt>Assert</dt><dd>每小節都可加入和弦，每行只出現一次和弦與踏板提示。</dd>
+          </dl>
+        </article>
+        <article data-count="5" data-test="test_PianoScore_when_pages_are_turned_for_it_then_never_scrolls_itself ($condition)">
+          <h2>閱讀模式捲動</h2>
+          <dl>
+            <dt>Arrange</dt><dd>以分頁和一般模式顯示樂譜，再以紙捲遮住五線譜。</dd>
+            <dt>Act</dt><dd>播放到下一行或右側邊緣。</dd>
+            <dt>Assert</dt><dd>一般模式依需要捲動，分頁模式保持頁面位置。</dd>
+          </dl>
+        </article>
+        <article data-test="test_PianoScore_when_previewing_a_seek_then_only_the_handle_moves">
+          <h2>譜行定位預覽</h2>
+          <dl>
+            <dt>Arrange</dt><dd>進度線與把手在同一拍。</dd>
+            <dt>Act</dt><dd>拖動把手，先不放開，再放開。</dd>
+            <dt>Assert</dt><dd>拖曳只改變把手，放開才送出定位。</dd>
+          </dl>
+        </article>
+        <article data-test="test_PianoScore_when_stopped_behind_the_room_then_returns_to_the_top_on_reveal_only">
+          <h2>在琴房停止後回到譜首</h2>
+          <dl>
+            <dt>Arrange</dt><dd>五線譜已捲到後半段。</dd>
+            <dt>Act</dt><dd>切回琴房，停止後再開五線譜。</dd>
+            <dt>Assert</dt><dd>譜面重新顯示時回到頂部，單純關閉浮層不捲動。</dd>
           </dl>
         </article>
       </section>
@@ -2031,8 +3393,32 @@
             <dt>Assert</dt><dd>一半時顯示 00:16，總長及播完時顯示 00:34。進度條的無障礙文字與畫面一致。</dd>
           </dl>
         </article>
+        <article data-test="test_PlaybackControls_when_waiting_for_sound_then_can_pause_before_it_starts">
+          <h2>載入時暫停</h2>
+          <dl>
+            <dt>Arrange</dt><dd>音源仍在載入。</dd>
+            <dt>Act</dt><dd>按下暫停鍵。</dd>
+            <dt>Assert</dt><dd>按鈕可用，送出一次暫停指令。</dd>
+          </dl>
+        </article>
+        <article data-test="test_PlaybackControls_when_drag_returns_to_origin_without_change_then_follows_the_music">
+          <h2>把手回到原點</h2>
+          <dl>
+            <dt>Arrange</dt><dd>音樂播放中。</dd>
+            <dt>Act</dt><dd>把手拖開再回原位放開，瀏覽器沒有發出變更事件。</dd>
+            <dt>Assert</dt><dd>不跳轉，時間和把手繼續跟隨演奏。</dd>
+          </dl>
+        </article>
       </section>
       <section class="scope" data-name="播放速度控制" data-file="tests/component/PlaybackTempoControl.test.ts">
+        <article data-test="test_PlaybackTempoControl_when_enter_confirms_tempo_then_releases_keyboard_focus">
+          <h2>確認速度</h2>
+          <dl>
+            <dt>Arrange</dt><dd>在速度欄位輸入數字。</dd>
+            <dt>Act</dt><dd>分別在選字時及輸入完成後按 Enter。</dd>
+            <dt>Assert</dt><dd>選字時保留焦點，確認輸入後可操作播放器。</dd>
+          </dl>
+        </article>
         <article data-test="test_PlaybackTempoControl_when_valid_bpm_is_typed_then_emits_bpm_immediately">
           <h2>輸入有效速度</h2>
           <dl>
@@ -2138,6 +3524,761 @@
       </section>
     </section>
     <section class="level" data-name="Unit">
+      <section class="scope" data-name="琴房動作與空間" data-file="tests/unit/roomDesign.test.ts">
+        <article data-test="test_roomTarget_when_pointer_hits_visible_parts_then_only_controls_activate">
+          <h2>物件操作邊界</h2>
+          <dl><dt>Arrange</dt><dd>將配重裝在擺桿上，將旋鈕與拉繩裝在燈座上。</dd><dt>Act</dt><dd>分別指向控制件、外殼、遮蔽物與隱藏部位。</dd><dt>Assert</dt><dd>只命中可見控制件。外殼只轉動視角，隱藏部位不攔截。</dd></dl>
+        </article>
+        <article data-test="test_handPose_when_looking_around_then_only_grabbable_parts_open_the_hand">
+          <h2>琴房指標</h2><p>空白處和地板保留箭頭，遠處的窗把顯示食指，近處簾邊才張開手。</p>
+        </article>
+        <article data-test="test_handPose_when_dragging_in_the_room_then_open_hand_closes">
+          <h2>抓取與環視</h2>
+          <dl><dt>Arrange</dt><dd>準備配重、拉繩、旋鈕、書與譜頁。</dd><dt>Act</dt><dd>移入後按住。</dd><dt>Assert</dt><dd>張開的手變成握住。</dd></dl>
+        </article>
+        <article data-test="test_pullTravel_when_dragging_past_either_limit_then_follows_projected_stroke">
+          <h2>拉繩行程</h2>
+          <dl><dt>Arrange</dt><dd>取得投影後的行程。</dd><dt>Act</dt><dd>向上、向下拖至中點與盡頭。</dd><dt>Assert</dt><dd>繩頭不超過兩端，在中點移動一半。</dd></dl>
+        </article>
+        <article data-test="test_pullReturn_when_released_then_the_cord_returns_along_its_axis">
+          <h2>拉繩回彈</h2>
+          <p>點按時只沿繩子輕動，拉過後從放手處回到原位。兩者都在 240 毫秒內停下。</p>
+        </article>
+        <article data-test="test_handPose_when_outside_room_actions_then_leaves_system_cursor_alone">
+          <h2>系統游標</h2>
+          <dl><dt>Arrange</dt><dd>準備剪輯木夾、文字、複製與調整大小等狀態。</dd><dt>Act</dt><dd>查詢移入與按住的手形。</dd><dt>Assert</dt><dd>不指定琴房手勢。</dd></dl>
+        </article>
+        <article data-test="test_pressFrame_when_user_taps_or_holds_then_finishes_press_before_release">
+          <h2>食指按壓</h2>
+          <dl><dt>Arrange</dt><dd>準備五格按壓動作。</dd><dt>Act</dt><dd>分別輕點和長按。</dd><dt>Assert</dt><dd>輕點也播完整動作，長按維持彎指，放開後復位。</dd></dl>
+        </article>
+        <article data-test="test_handPose_when_pointing_then_press_keeps_the_index_finger">
+          <h2>琴房點按</h2>
+          <dl><dt>Arrange</dt><dd>準備琴鍵與可點物件。</dd><dt>Act</dt><dd>比較移入與按下。</dd><dt>Assert</dt><dd>兩者都用食指。</dd></dl>
+        </article>
+        <article data-test="test_tempoAfterDrag_when_dragging_both_ways_then_weight_follows_screen_motion">
+          <h2>節拍器配重</h2>
+          <dl><dt>Arrange</dt><dd>琴房已開啟。</dd><dt>Act</dt><dd>上下拖動並超過兩端。</dd><dt>Assert</dt><dd>模型同向移動，速度限於 40 至 200。</dd></dl>
+        </article>
+        <article data-test="test_route_when_piano_blocks_window_then_all_segments_clear_furniture">
+          <h2>行走路線</h2>
+          <dl>
+            <dt>Arrange</dt><dd>琴與窗戶之間有家具。</dd>
+            <dt>Act</dt><dd>點窗邊地板，再向琴和牆走。</dd>
+            <dt>Assert</dt><dd>路線繞開家具，步行停在障礙物前。</dd>
+          </dl>
+        </article>
+        <article data-test="test_orbitDistance_when_viewing_all_angles_then_stays_inside_shelves">
+          <h2>環繞邊界</h2>
+          <dl>
+            <dt>Arrange</dt><dd>從琴前開始，設定最遠距離。</dd>
+            <dt>Act</dt><dd>水平繞行一圈，每度記錄一次位置。</dd>
+            <dt>Assert</dt><dd>鏡頭不穿牆或書櫃。</dd>
+          </dl>
+        </article>
+        <article data-test="test_lidPose_when_performing_then_stow_before_lift_and_rest_prop_last">
+          <h2>開蓋順序</h2>
+          <dl>
+            <dt>Arrange</dt><dd>琴蓋關閉。</dd>
+            <dt>Act</dt><dd>依序取出動畫中的三個時點。</dd>
+            <dt>Assert</dt><dd>先收納，接著抬蓋，最後支起支桿。</dd>
+          </dl>
+        </article>
+        <article data-test="test_dimmer_when_crossing_zero_then_remembers_brightness_at_grab">
+          <h2>連續調光</h2>
+          <dl>
+            <dt>Arrange</dt><dd>燈亮度為八成。</dd>
+            <dt>Act</dt><dd>拖到四成，再從四成拖到零。</dd>
+            <dt>Assert</dt><dd>亮度可連續調整，熄燈前的四成可恢復。</dd>
+          </dl>
+        </article>
+        <article data-test="test_clickSchedule_when_enabled_mid_beat_then_uses_next_musical_beat">
+          <h2>節拍聲</h2>
+          <dl>
+            <dt>Arrange</dt><dd>分別位於第 3.25 拍和正拍。</dd>
+            <dt>Act</dt><dd>開啟節拍器。</dd>
+            <dt>Assert</dt><dd>拍間開啟等到下一拍，正拍開啟立即發聲。</dd>
+          </dl>
+        </article>
+        <article data-test="test_cityAt_when_accurate_or_crossing_boundary_then_only_report_confident_city">
+          <h2>城市辨識</h2>
+          <dl>
+            <dt>Arrange</dt><dd>準備台北、維也納和海上的測試位置。</dd>
+            <dt>Act</dt><dd>比對定位精度及行政區界線。</dd>
+            <dt>Assert</dt><dd>只有定位範圍能確定城市時才顯示地名。</dd>
+          </dl>
+        </article>
+        <article data-test="test_chamber_when_exported_then_all_physical_parts_have_blender_nodes">
+          <h2>琴房模型</h2>
+          <dl>
+            <dt>Arrange</dt><dd>讀取網站實際載入的 Blender 輸出檔。</dd>
+            <dt>Act</dt><dd>核對場景節點名稱。</dd>
+            <dt>Assert</dt><dd>包含 88 鍵、演奏機構、燈具、窗扇與室內外陳設。</dd>
+          </dl>
+        </article>
+        <article data-test="test_orbitDistance_when_level_with_chair_then_camera_stops_before_its_back">
+          <h2>低角度環繞</h2>
+          <dl>
+            <dt>Arrange</dt><dd>鏡頭在椅背高度。</dd>
+            <dt>Act</dt><dd>朝搖椅方向拉遠。</dd>
+            <dt>Assert</dt><dd>鏡頭停在椅背前且與鋼琴保有距離。</dd>
+          </dl>
+        </article>
+        <article data-test="test_roomIllumination_when_night_dimmed_then_ambient_remains_and_window_light_stays_local">
+          <h2>區分夜間燈光與窗外明暗</h2>
+          <dl>
+            <dt>Arrange</dt><dd>固定窗簾開度，比較晝夜</dd>
+            <dt>Act</dt><dd>將燈光由零調到一半再調到全亮，白天再合簾</dd>
+            <dt>Assert</dt><dd>夜裡有環境光，燈光只改變室內明暗，白天拉簾會變暗</dd>
+          </dl>
+        </article>
+        <article data-test="test_roomFieldOfView_when_wings_slide_out_then_portrait_keeps_lamp_in_view">
+          <h2>窄畫面保留琴旁兩側</h2>
+          <dl>
+            <dt>Arrange</dt><dd>以小尺寸 iPhone 和寬螢幕看琴前</dd>
+            <dt>Act</dt><dd>播放並展開收納槽</dd>
+            <dt>Assert</dt><dd>直向畫面擴大視野以容納燈座，寬螢幕視野維持原狀</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="螢幕鍵盤" data-file="tests/unit/studioKeyboard.test.ts">
+        <article data-test="test_trackStudioKeyboard_when_rotated_then_keep_the_field_visible_without_losing_its_value">
+          <h2>輸入時旋轉螢幕</h2>
+          <dl>
+            <dt>Arrange</dt><dd>在連結欄位保留文字與焦點</dd>
+            <dt>Act</dt><dd>鍵盤開啟時縮短可見區域並偏移上緣</dd>
+            <dt>Assert</dt><dd>輸入欄回到可見範圍，內容與焦點不變，失焦後還原</dd>
+          </dl>
+        </article>
+        <article data-test="test_trackStudioKeyboard_when_zoomed_or_resizing_a_slider_then_leave_the_view_alone">
+          <h2>區分放大畫面與螢幕鍵盤</h2>
+          <dl>
+            <dt>Arrange</dt><dd>畫面放大兩倍</dd>
+            <dt>Act</dt><dd>聚焦文字欄再改為滑桿</dd>
+            <dt>Assert</dt><dd>放大畫面和操作滑桿都不移動面板</dd>
+          </dl>
+        </article>
+        <article data-test="test_trackStudioKeyboard_when_a_half_beat_lyric_has_focus_then_keep_it_above_the_keyboard">
+          <h2>半拍歌詞的輸入位置</h2>
+          <dl>
+            <dt>Arrange</dt><dd>在手機上打開鍵盤，歌詞欄位於可見範圍外。</dd>
+            <dt>Act</dt><dd>點選半拍的歌詞輸入欄。</dd>
+            <dt>Assert</dt><dd>輸入欄捲回可見範圍，保留歌詞和焦點。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="手機編輯操作" data-file="tests/component/RollEditing.test.ts">
+        <article data-test="test_PianoScore_when_a_tap_ends_on_an_empty_staff_then_adds_a_note_only_if_it_began_there ($condition)">
+          <h2>放手位置與新增音符</h2>
+          <dl>
+            <dt>Arrange</dt><dd>在音符或空白譜表按下。</dd>
+            <dt>Act</dt><dd>面板開啟後，手指在空白處放開。</dd>
+            <dt>Assert</dt><dd>只有起點也在空白處才新增音符。</dd>
+          </dl>
+        </article>
+        <article data-test="test_PianoScore_when_editing_starts_in_the_studio_then_shows_the_row_only_if_needed ($condition)">
+          <h2>編輯位置</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選取已在畫面內或被擋住的譜行。</dd>
+            <dt>Act</dt><dd>開始編輯。</dd>
+            <dt>Assert</dt><dd>僅在譜行被擋住時捲動。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="紙捲孔位" data-file="tests/unit/roll/rollGeometry.test.ts">
+        <article data-test="test_holeRect_when_note_is_due_then_its_front_edge_meets_the_bar_above_its_key">
+          <h2>讀取線與起音</h2>
+          <dl>
+            <dt>Arrange</dt><dd>給定音高及起音時刻。</dd>
+            <dt>Act</dt><dd>計算起音時的孔位。</dd>
+            <dt>Assert</dt><dd>前緣位於讀取線並對齊琴鍵。</dd>
+          </dl>
+        </article>
+        <article data-test="test_holeRect_when_keys_repeat_then_leaves_paper_between_them">
+          <h2>重複音</h2>
+          <dl>
+            <dt>Arrange</dt><dd>同一音高連續出現。</dd>
+            <dt>Act</dt><dd>計算孔位範圍。</dd>
+            <dt>Assert</dt><dd>孔與孔之間留有間隔。</dd>
+          </dl>
+        </article>
+        <article data-test="test_holeRect_when_note_is_%s_then_is_not_on_the_paper">
+          <h2>可見區域</h2>
+          <dl>
+            <dt>Arrange</dt><dd>設定不在可見範圍內的音。</dd>
+            <dt>Act</dt><dd>計算孔位。</dd>
+            <dt>Assert</dt><dd>不繪製該音。</dd>
+          </dl>
+        </article>
+        <article data-test="test_wrapPaper_when_paper_turns_over_the_spool_then_its_length_never_jumps">
+          <h2>紙捲轉折</h2>
+          <dl>
+            <dt>Arrange</dt><dd>指定滾軸與紙長。</dd>
+            <dt>Act</dt><dd>計算紙張經過滾軸的路徑。</dd>
+            <dt>Assert</dt><dd>紙張長度連續。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="影片時間刻度" data-file="tests/unit/roll/clipScale.test.ts">
+        <article data-test="test_scaleMarks_when_shown_on_%s_then_leaves_room_for_the_numbers">
+          <h2>時間軸刻度</h2>
+          <dl>
+            <dt>Arrange</dt><dd>設定不同寬度與片長。</dd>
+            <dt>Act</dt><dd>排列時間標記。</dd>
+            <dt>Assert</dt><dd>數字間保留可讀間距。</dd>
+          </dl>
+        </article>
+        <article data-test="test_scaleMarks_when_width_is_unknown_then_shows_nothing">
+          <h2>時間軸初次載入</h2>
+          <dl>
+            <dt>Arrange</dt><dd>尚未量到時間軸寬度。</dd>
+            <dt>Act</dt><dd>計算刻度。</dd>
+            <dt>Assert</dt><dd>暫不顯示數字。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="布面圖樣" data-file="tests/unit/roll/clothPrint.test.ts">
+        <article data-test="test_splitWords_when_text_is_%s_then_finds_the_pieces_that_can_wrap">
+          <h2>布面斷行</h2>
+          <dl>
+            <dt>Arrange</dt><dd>輸入各種字串。</dd>
+            <dt>Act</dt><dd>拆分字詞。</dd>
+            <dt>Assert</dt><dd>僅在可換行處分開。</dd>
+          </dl>
+        </article>
+        <article data-test="test_fitTiles_when_edge_is_not_a_whole_number_of_tiles_then_stretches_them_evenly">
+          <h2>布邊接縫</h2>
+          <dl>
+            <dt>Arrange</dt><dd>布邊長度無法整除圖樣。</dd>
+            <dt>Act</dt><dd>排列連續布紋。</dd>
+            <dt>Assert</dt><dd>均勻拉伸以填滿邊界。</dd>
+          </dl>
+        </article>
+        <article data-test="test_readSlices_when_frame_is_filled_then_keeps_the_middle">
+          <h2>布框中央</h2>
+          <dl>
+            <dt>Arrange</dt><dd>框線素材含填滿區。</dd>
+            <dt>Act</dt><dd>讀取切片範圍。</dd>
+            <dt>Assert</dt><dd>保留框線中央的底紋。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="長布動態" data-file="tests/unit/roll/clothMotion.test.ts">
+        <article data-test="test_travelAt_when_time_runs_then_moves_between_frames_and_stays_at_the_end">
+          <h2>放布進度</h2>
+          <dl>
+            <dt>Arrange</dt><dd>指定動畫影格。</dd>
+            <dt>Act</dt><dd>在兩幀之間與終點後取樣。</dd>
+            <dt>Assert</dt><dd>平滑前進，到達終點後停止。</dd>
+          </dl>
+        </article>
+        <article data-test="test_layBends_when_between_frames_and_rows_then_blends_both">
+          <h2>布料彎曲</h2>
+          <dl>
+            <dt>Arrange</dt><dd>指定相鄰影格與布料橫列。</dd>
+            <dt>Act</dt><dd>計算中間位置。</dd>
+            <dt>Assert</dt><dd>形狀同時反映兩列與兩幀。</dd>
+          </dl>
+        </article>
+        <article data-test="test_layBends_when_part_is_the_rest_then_ignores_time">
+          <h2>靜止布面</h2>
+          <dl>
+            <dt>Arrange</dt><dd>指定已靜止的布段。</dd>
+            <dt>Act</dt><dd>在不同時間讀取形狀。</dd>
+            <dt>Assert</dt><dd>布面維持原狀。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="琴鍵圖樣" data-file="tests/unit/roll/keyArt.test.ts">
+        <article data-test="test_keyStyle_when_key_is_%s_then_its_front_leans_towards_the_player">
+          <h2>鍵面透視</h2>
+          <dl>
+            <dt>Arrange</dt><dd>取鍵盤兩側的琴鍵。</dd>
+            <dt>Act</dt><dd>計算前緣位置。</dd>
+            <dt>Assert</dt><dd>鍵面朝演奏者方向展開。</dd>
+          </dl>
+        </article>
+        <article data-test="test_keyStyle_when_key_is_in_the_middle_then_its_front_is_straight">
+          <h2>中央琴鍵</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選取中央的鍵。</dd>
+            <dt>Act</dt><dd>計算前緣。</dd>
+            <dt>Assert</dt><dd>前緣保持平直。</dd>
+          </dl>
+        </article>
+        <article data-test="test_keyStyle_when_key_is_%s_then_shows_the_part_of_the_picture_around_it">
+          <h2>鍵面裁切</h2>
+          <dl>
+            <dt>Arrange</dt><dd>從鍵盤圖中指定一鍵。</dd>
+            <dt>Act</dt><dd>計算對應材質的位置。</dd>
+            <dt>Assert</dt><dd>只顯示該鍵附近的圖樣。</dd>
+          </dl>
+        </article>
+        <article data-test="test_trackStyle_when_window_is_given_then_widens_and_slides_the_keyboard">
+          <h2>琴鍵範圍</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選取部分音域。</dd>
+            <dt>Act</dt><dd>計算整列尺寸與位移。</dd>
+            <dt>Assert</dt><dd>展開選取的鍵位並對齊視窗。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="長布形狀" data-file="tests/unit/roll/clothSheet.test.ts">
+        <article data-test="test_shapeSheet_when_hanging_still_then_lies_on_the_page_between_both_rollers">
+          <h2>靜止長布</h2>
+          <dl>
+            <dt>Arrange</dt><dd>指定上下捲軸。</dd>
+            <dt>Act</dt><dd>布幕停妥。</dd>
+            <dt>Assert</dt><dd>長布貼合兩軸間的工作區。</dd>
+          </dl>
+        </article>
+        <article data-test="test_shapeSheet_when_falling_then_shows_the_lower_end_of_the_cloth_first">
+          <h2>落幕順序</h2>
+          <dl>
+            <dt>Arrange</dt><dd>布幕開始展開。</dd>
+            <dt>Act</dt><dd>檢查初始可見範圍。</dd>
+            <dt>Assert</dt><dd>先露出長布下緣。</dd>
+          </dl>
+        </article>
+        <article data-test="test_shapeSheet_when_cloth_is_wound_then_touches_the_roller_without_slipping">
+          <h2>捲布貼合</h2>
+          <dl>
+            <dt>Arrange</dt><dd>長布收捲。</dd>
+            <dt>Act</dt><dd>計算布與滾軸的接點。</dd>
+            <dt>Assert</dt><dd>布料沿著軸面移動且保持接觸。</dd>
+          </dl>
+        </article>
+        <article data-test="test_shapeSheet_when_the_end_swings_then_the_lower_roller_goes_with_it">
+          <h2>下軸擺動</h2>
+          <dl>
+            <dt>Arrange</dt><dd>布幕下緣晃動。</dd>
+            <dt>Act</dt><dd>讀取下軸位置。</dd>
+            <dt>Assert</dt><dd>下軸和長布同步。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="踏板把手" data-file="tests/component/ScorePedalLane.test.ts">
+        <article data-test="test_ScorePedalLane_when_finger_slips_then_selects_only_after_release_without_editing ($edge)">
+          <h2>輕觸踏板把手</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選一段踏板，準備按住起點或終點。</dd>
+            <dt>Act</dt><dd>手指移動兩個像素再放開。</dd>
+            <dt>Assert</dt><dd>放開後才開啟面板，踏板的起訖時間不變。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ScorePedalLane_when_dragging_then_snaps_from_the_grabbed_edge_and_keeps_the_other_fixed ($edge)">
+          <h2>踏板起點與終點</h2>
+          <dl>
+            <dt>Arrange</dt><dd>踏板從第 1 拍延續到第 3 拍，每半拍寬 20 像素。</dd>
+            <dt>Act</dt><dd>從把手中央向內拖動 24 像素。</dd>
+            <dt>Assert</dt><dd>拖動的一端移動半拍，另一端保持原位。</dd>
+          </dl>
+        </article>
+        <article data-test="test_ScorePedalLane_when_another_finger_lifts_and_the_drag_is_cancelled_then_leaves_the_score_alone">
+          <h2>中斷踏板拖曳</h2>
+          <dl>
+            <dt>Arrange</dt><dd>以第一根手指拖動踏板的起點。</dd>
+            <dt>Act</dt><dd>抬起另一根手指，再取消原本的手勢。</dd>
+            <dt>Assert</dt><dd>譜面還原原來的位置，沒有編輯或選取踏板。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="琴架曲速" data-file="tests/unit/chamberTempo.test.ts">
+        <article data-test="test_markPage_when_changing_tempo_and_restoring_then_prints_only_current_bpm">
+          <h2>琴架速度標記</h2>
+          <dl>
+            <dt>Arrange</dt><dd>原速 67。</dd>
+            <dt>Act</dt><dd>調至 77 再還原。</dd>
+            <dt>Assert</dt><dd>每次重繪僅有一個速度標記。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="光雨與琴旁樂譜" data-file="tests/unit/chamber.test.ts">
+        <article data-test="test_lightSegment_when_a_note_arrives_then_its_tip_meets_the_key_and_its_length_decays">
+          <h2>光束落鍵</h2>
+          <dl>
+            <dt>Arrange</dt><dd>指定起音與時值。</dd>
+            <dt>Act</dt><dd>推進拍位。</dd>
+            <dt>Assert</dt><dd>前端落到鍵面，音止後消失。</dd>
+          </dl>
+        </article>
+        <article data-test="test_bookGesture_when_dragging_a_volume_then_only_a_drop_on_the_stand_opens_it">
+          <h2>拖書上架</h2>
+          <dl>
+            <dt>Arrange</dt><dd>琴旁有可選的書。</dd>
+            <dt>Act</dt><dd>點擊、橫滑或拖放。</dd>
+            <dt>Assert</dt><dd>點書或放上琴架才開譜。</dd>
+          </dl>
+        </article>
+        <article data-test="test_browseBooks_when_one_position_is_on_the_stand_then_swiping_skips_it_without_reordering_slots">
+          <h2>琴旁選書</h2>
+          <dl>
+            <dt>Arrange</dt><dd>一本書已在琴架。</dd>
+            <dt>Act</dt><dd>左右翻找。</dd>
+            <dt>Assert</dt><dd>略過該本，保留原順序。</dd>
+          </dl>
+        </article>
+        <article data-test="test_windowPart_when_only_the_edge_or_latch_is_reachable_then_the_rest_turns">
+          <h2>窗邊抓取</h2><p>玻璃和布面只能轉頭。窗把與內緣遠處可點，近處可抓。</p>
+        </article>
+        <article data-test="test_twoFingerGesture_when_fingers_move_then_distinguishes_turn_from_zoom">
+          <h2>雙指移動</h2><p>單指先移動時等待方向明確，兩指同向轉頭，張合改距離。</p>
+        </article>
+        <article data-test="test_withinReach_when_at_the_piano_then_distant_objects_yield_to_the_camera">
+          <h2>琴前的操作範圍</h2>
+          <p>從琴前能拿取側槽的書、調燈、選書櫃和地板。遠處的物件把拖曳留給鏡頭。</p>
+        </article>
+        <article data-test="test_withinReach_when_approaching_the_window_then_the_whole_window_becomes_available_together">
+          <h2>窗邊的操作範圍</h2>
+          <p>走近時兩片窗簾和窗扇同時可用，退開後一起停用。</p>
+        </article>
+        <article data-test="test_startsTurn_when_dragging_across_the_window_then_only_horizontal_motion_adjusts_it">
+          <h2>窗邊的拖曳方向</h2>
+          <p>走近後橫拖窗簾或窗扇，直拖轉頭。環繞時兩方向都轉動鏡頭。</p>
+        </article>
+        <article data-test="test_startsTurn_when_dragging_%s_in_orbit_%s_by_%i_pixels_then_respects_object_gestures">
+          <h2>房間物件與轉頭手勢</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選用書櫃、搖椅、琴蓋、譜頁、燈座、窗扇和自選譜等物件。</dd>
+            <dt>Act</dt><dd>分別在走動、環繞模式從物件上拖曳。</dd>
+            <dt>Assert</dt><dd>手勢超過點按範圍時，只有無專用拖曳動作的物件轉動鏡頭。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="共用演奏" data-file="tests/unit/audio/performanceState.test.ts">
+        <article data-count="7" data-test="test_createPerformance_when_%s_then_reads_notes_keys_and_pedal_together">
+          <h2>拍位與演奏</h2>
+          <dl>
+            <dt>Arrange</dt><dd>樂譜含和弦、連結音、同音連彈與延音踏板。</dd>
+            <dt>Act</dt><dd>依序讀取七個拍位。</dd>
+            <dt>Assert</dt><dd>音頭、琴鍵與踏板各自按時起落，跨小節時保留連結音。</dd>
+          </dl>
+        </article>
+        <article data-test="test_createPerformance_when_paper_passed_a_key_then_presses_it_without_sounding_it">
+          <h2>紙捲掠過短音</h2>
+          <dl>
+            <dt>Arrange</dt><dd>拖曳紙捲經過一個短音。</dd>
+            <dt>Act</dt><dd>查看當拍演奏。</dd>
+            <dt>Assert</dt><dd>經過的短音只出現在按鍵清單。</dd>
+          </dl>
+        </article>
+        <article data-count="2" data-test="test_createPerformance_when_notes_are_tied_then_holds_the_key_exactly_as_the_score_sounds ($condition)">
+          <h2>連結音的聲音與按鍵</h2>
+          <dl>
+            <dt>Arrange</dt><dd>一份譜由另一聲部接續連結音，另一份譜的連結音前後不相接。</dd>
+            <dt>Act</dt><dd>排定聲音，並逐拍讀取按鍵。</dd>
+            <dt>Assert</dt><dd>按鍵與聲音同時起落。相接的音只起音一次，不相接的音各自起音。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="立體鋼琴" data-file="tests/unit/recital.test.ts">
+        <article data-test="test_moveAction_when_one_pitch_repeats_then_only_that_key_lifts_and_strikes_again">
+          <h2>同音連彈</h2>
+          <dl>
+            <dt>Arrange</dt><dd>同時按下兩個鍵。</dd>
+            <dt>Act</dt><dd>其中一個音回彈後再彈。</dd>
+            <dt>Assert</dt><dd>另一鍵維持按下。</dd>
+          </dl>
+        </article>
+        <article data-test="test_moveAction_when_playing_manually_then_preserves_shared_keys_and_resets_on_stop">
+          <h2>手動試彈</h2>
+          <dl>
+            <dt>Arrange</dt><dd>暫停時有一個鍵和踏板按下。</dd>
+            <dt>Act</dt><dd>試彈另一鍵再停止。</dd>
+            <dt>Assert</dt><dd>試彈不改變共用狀態，停止後琴鍵和踏板回位。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="可見琴鍵" data-file="tests/unit/roll/keyboard.test.ts">
+        <article data-test="test_soundingAt_when_read_%s_then_finds_pressed_keys">
+          <h2>按鍵時間</h2>
+          <dl>
+            <dt>Arrange</dt><dd>提供相連和重疊的音。</dd>
+            <dt>Act</dt><dd>在各拍讀取。</dd>
+            <dt>Assert</dt><dd>只列仍按住的鍵。</dd>
+          </dl>
+        </article>
+        <article data-test="test_upcomingAfter_when_%s_then_finds_the_next_chord_nearby">
+          <h2>下一組和弦</h2>
+          <dl>
+            <dt>Arrange</dt><dd>提供幾個起音點。</dd>
+            <dt>Act</dt><dd>查詢後續音。</dd>
+            <dt>Assert</dt><dd>只預告鄰近的下一組。</dd>
+          </dl>
+        </article>
+        <article data-test="test_keyWindow_when_notes_stay_inside_then_does_not_move">
+          <h2>可見琴鍵</h2>
+          <dl>
+            <dt>Arrange</dt><dd>琴鍵在視窗內。</dd>
+            <dt>Act</dt><dd>更新音符。</dd>
+            <dt>Assert</dt><dd>視窗不移動。</dd>
+          </dl>
+        </article>
+        <article data-test="test_keyWindow_when_hands_are_far_apart_then_widens_to_show_both">
+          <h2>雙手跨度</h2>
+          <dl>
+            <dt>Arrange</dt><dd>左右手相隔多組八度。</dd>
+            <dt>Act</dt><dd>更新音域。</dd>
+            <dt>Assert</dt><dd>同時看得到兩手。</dd>
+          </dl>
+        </article>
+        <article data-test="test_keyWindow_when_bars_are_silent_then_keeps_the_last_window">
+          <h2>空小節</h2>
+          <dl>
+            <dt>Arrange</dt><dd>前一小節有音。</dd>
+            <dt>Act</dt><dd>進入休止。</dd>
+            <dt>Assert</dt><dd>保留原音域。</dd>
+          </dl>
+        </article>
+        <article data-test="test_pressedAt_when_key_is_%s_then_lifts_only_between_repeats">
+          <h2>同音連奏</h2>
+          <dl>
+            <dt>Arrange</dt><dd>安排同音連奏與持續發聲的其他琴鍵。</dd>
+            <dt>Act</dt><dd>在兩次擊鍵之間讀取各鍵狀態。</dd>
+            <dt>Assert</dt><dd>同音連奏會短暫抬鍵，其他長音保持按下。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="紙捲轉場" data-file="tests/unit/roll/noteFlight.test.ts">
+        <article data-test="test_readTurn_when_turn_rests_on_the_%s_then_shows_only_that_side">
+          <h2>轉場終點</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選定紙捲或五線譜。</dd>
+            <dt>Act</dt><dd>轉場結束。</dd>
+            <dt>Assert</dt><dd>只顯示選定一側。</dd>
+          </dl>
+        </article>
+        <article data-test="test_readTurn_when_last_note_lands_then_only_afterwards_the_score_appears">
+          <h2>紙捲開譜</h2>
+          <dl>
+            <dt>Arrange</dt><dd>音符已飛到譜上。</dd>
+            <dt>Act</dt><dd>查看轉場中段。</dd>
+            <dt>Assert</dt><dd>落點先亮，再顯示譜。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="音符與拍位" data-file="tests/unit/roll/playhead.test.ts">
+        <article data-test="test_readAnchors_when_chord_heads_are_displaced_then_uses_the_shared_column">
+          <h2>和弦對齊</h2>
+          <dl>
+            <dt>Arrange</dt><dd>和弦音頭左右錯開。</dd>
+            <dt>Act</dt><dd>取得起音位置。</dd>
+            <dt>Assert</dt><dd>共用同一欄。</dd>
+          </dl>
+        </article>
+        <article data-test="test_readAnchors_when_bar_starts_with_a_rest_then_starts_at_the_bar">
+          <h2>小節前休止</h2>
+          <dl>
+            <dt>Arrange</dt><dd>第一拍休止。</dd>
+            <dt>Act</dt><dd>讀取小節拍點。</dd>
+            <dt>Assert</dt><dd>從小節開頭起算。</dd>
+          </dl>
+        </article>
+        <article data-test="test_beatToX_when_beat_is_%s_then_places_the_line">
+          <h2>拍位投影</h2>
+          <dl>
+            <dt>Arrange</dt><dd>已知譜面拍點。</dd>
+            <dt>Act</dt><dd>從拍位找位置。</dd>
+            <dt>Assert</dt><dd>進度線在對應欄位。</dd>
+          </dl>
+        </article>
+        <article data-test="test_xToBeat_when_line_is_dropped_then_returns_the_beat_it_was_drawn_for">
+          <h2>拖動進度線</h2>
+          <dl>
+            <dt>Arrange</dt><dd>進度線已有位置。</dd>
+            <dt>Act</dt><dd>鬆開滑鼠。</dd>
+            <dt>Assert</dt><dd>還原原拍位。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="紙捲音符" data-file="tests/unit/roll/rollNotes.test.ts">
+        <article data-test="test_readHoles_when_note_is_tied_over_the_bar_then_is_one_press_with_two_heads">
+          <h2>延音線</h2>
+          <dl>
+            <dt>Arrange</dt><dd>同音跨小節相連。</dd>
+            <dt>Act</dt><dd>轉為紙捲孔位。</dd>
+            <dt>Assert</dt><dd>兩個音頭只按一次。</dd>
+          </dl>
+        </article>
+        <article data-test="test_readHeads_when_bar_has_both_staves_then_lists_treble_before_bass">
+          <h2>雙行譜</h2>
+          <dl>
+            <dt>Arrange</dt><dd>上下譜表都有音。</dd>
+            <dt>Act</dt><dd>讀取音頭。</dd>
+            <dt>Assert</dt><dd>先高音再低音。</dd>
+          </dl>
+        </article>
+        <article data-test="test_isNotehead_when_glyph_is_%s_then_tells_notes_from_rests">
+          <h2>音符辨識</h2>
+          <dl>
+            <dt>Arrange</dt><dd>提供音樂字形。</dd>
+            <dt>Act</dt><dd>比對音頭。</dd>
+            <dt>Assert</dt><dd>略過休止符。</dd>
+          </dl>
+        </article>
+        <article data-test="test_readPhrases_when_words_pause_or_start_a_sentence_then_begins_a_new_line">
+          <h2>歌詞分句</h2>
+          <dl>
+            <dt>Arrange</dt><dd>歌詞有停頓或新句。</dd>
+            <dt>Act</dt><dd>建立顯示行。</dd>
+            <dt>Assert</dt><dd>在句界換行。</dd>
+          </dl>
+        </article>
+        <article data-count="5" data-test="test_crossedHoles_when_paper_moves_%s_then_finds_presses_passed">
+          <h2>紙捲試彈</h2>
+          <dl>
+            <dt>Arrange</dt><dd>紙上有多個孔。</dd>
+            <dt>Act</dt><dd>前後拖動紙捲。</dd>
+            <dt>Assert</dt><dd>只列經過的起音。</dd>
+          </dl>
+        </article>
+        <article data-test="test_keyX_when_keys_are_black_then_sit_off_centre_as_on_a_real_piano">
+          <h2>黑鍵中心</h2>
+          <dl>
+            <dt>Arrange</dt><dd>指定不同八度的黑鍵。</dd>
+            <dt>Act</dt><dd>定位鍵面。</dd>
+            <dt>Assert</dt><dd>依黑鍵在白鍵之間的偏移排列。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="紙捲試音" data-file="tests/unit/roll/pianoTouch.test.ts">
+        <article data-test="test_PianoTouch_when_key_is_struck_then_sounds_through_the_given_output">
+          <h2>拖動試音</h2>
+          <dl>
+            <dt>Arrange</dt><dd>指定音訊輸出。</dd>
+            <dt>Act</dt><dd>依手捲位置試音。</dd>
+            <dt>Assert</dt><dd>試音送至指定的音量控制。</dd>
+          </dl>
+        </article>
+        <article data-test="test_PianoTouch_when_stopped_then_silences_active_keys_and_discards_late_samples">
+          <h2>試音中斷</h2>
+          <dl>
+            <dt>Arrange</dt><dd>兩個取樣，只有一個已就緒。</dd>
+            <dt>Act</dt><dd>試音後停止，讓第二個取樣載入完畢。</dd>
+            <dt>Assert</dt><dd>第一個音停止，第二個音不會響。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="自選位置與記憶" data-file="tests/unit/roll/rollPlaces.test.ts">
+        <article data-test="test_placeBook_when_put_in_%s_then_keeps_every_book_once">
+          <h2>自選三本</h2>
+          <dl>
+            <dt>Arrange</dt><dd>琴旁有空位或已放書。</dd>
+            <dt>Act</dt><dd>指定放置位置。</dd>
+            <dt>Assert</dt><dd>同一本書只佔一格。</dd>
+          </dl>
+        </article>
+        <article data-test="test_readPlaces_when_stored_text_is_%s_then_is_a_first_visit">
+          <h2>首次進站</h2>
+          <dl>
+            <dt>Arrange</dt><dd>本機記錄缺少或損壞。</dd>
+            <dt>Act</dt><dd>讀取琴房。</dd>
+            <dt>Assert</dt><dd>回到初始配置。</dd>
+          </dl>
+        </article>
+        <article data-test="test_readPlaces_when_slots_have_wrong_length_or_types_then_keeps_the_valid_three">
+          <h2>自選位置修復</h2>
+          <dl>
+            <dt>Arrange</dt><dd>儲存內容有誤。</dd>
+            <dt>Act</dt><dd>讀取琴房。</dd>
+            <dt>Assert</dt><dd>保留有效的三個位置。</dd>
+          </dl>
+        </article>
+        <article data-test="test_forgetSong_when_deleted_then_clears_its_place_ribbon_and_position">
+          <h2>移除樂譜</h2>
+          <dl>
+            <dt>Arrange</dt><dd>作品有進度和織帶。</dd>
+            <dt>Act</dt><dd>刪除該曲。</dd>
+            <dt>Assert</dt><dd>清除位置及練習記錄。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="樂譜搜尋與排序" data-file="tests/unit/roll/rollShelf.test.ts">
+        <article data-test="test_findScores_when_searching_%s_then_keeps_matching_titles_in_order">
+          <h2>曲名搜尋</h2>
+          <dl>
+            <dt>Arrange</dt><dd>多首樂譜有固定順序。</dd>
+            <dt>Act</dt><dd>輸入關鍵字。</dd>
+            <dt>Assert</dt><dd>保留符合曲目的相對順序。</dd>
+          </dl>
+        </article>
+        <article data-test="test_sortScores_when_ordered_by_%s_then_uses_last_opening_or_name">
+          <h2>排列收藏</h2>
+          <dl>
+            <dt>Arrange</dt><dd>開啟時間和曲名順序不同。</dd>
+            <dt>Act</dt><dd>切換排序方式。</dd>
+            <dt>Assert</dt><dd>依時間或曲名排列。</dd>
+          </dl>
+        </article>
+        <article data-test="test_readStrip_when_song_has_two_hands_then_draws_time_across_and_pitch_upwards">
+          <h2>樂譜縮圖</h2>
+          <dl>
+            <dt>Arrange</dt><dd>雙手都有音。</dd>
+            <dt>Act</dt><dd>畫出樂句。</dd>
+            <dt>Assert</dt><dd>橫軸為時間，縱軸為音高。</dd>
+          </dl>
+        </article>
+        <article data-test="test_readStrip_when_song_has_no_notes_then_is_blank">
+          <h2>空白縮圖</h2>
+          <dl>
+            <dt>Arrange</dt><dd>樂譜無音符。</dd>
+            <dt>Act</dt><dd>畫出縮圖。</dd>
+            <dt>Assert</dt><dd>不產生路徑。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="波形預覽" data-file="tests/unit/roll/waveform.test.ts">
+        <article data-test="test_readPeaks_when_stereo_then_keeps_loudest_sample_of_each_slice">
+          <h2>雙聲道波形</h2>
+          <dl>
+            <dt>Arrange</dt><dd>左右聲道音量不同。</dd>
+            <dt>Act</dt><dd>分段取樣。</dd>
+            <dt>Assert</dt><dd>保留較大的振幅。</dd>
+          </dl>
+        </article>
+        <article data-test="test_readPeaks_when_shorter_than_requested_then_fills_every_slice">
+          <h2>短錄音</h2>
+          <dl>
+            <dt>Arrange</dt><dd>取樣數少於顯示欄數。</dd>
+            <dt>Act</dt><dd>建立波形。</dd>
+            <dt>Assert</dt><dd>每欄都有數值。</dd>
+          </dl>
+        </article>
+        <article data-test="test_wavePath_when_recording_is_unfinished_then_leaves_remaining_paper_blank">
+          <h2>錄音進度</h2>
+          <dl>
+            <dt>Arrange</dt><dd>錄音尚未結束。</dd>
+            <dt>Act</dt><dd>繪製波形。</dd>
+            <dt>Assert</dt><dd>未錄部分留白。</dd>
+          </dl>
+        </article>
+      </section>
+      <section class="scope" data-name="日照與風雨" data-file="tests/unit/studioClimate.test.ts">
+        <article data-test="test_sunPosition_when_time_changes_then_shadows_follow_sun_above_horizon">
+          <h2>日照方向</h2>
+          <dl>
+            <dt>Arrange</dt><dd>指定日期及經緯度。</dd>
+            <dt>Act</dt><dd>比較早晚。</dd>
+            <dt>Assert</dt><dd>高度與陰影隨時間變化。</dd>
+          </dl>
+        </article>
+        <article data-test="test_breeze_when_opening_changes_then_flow_is_bounded_and_stops_when_closed">
+          <h2>入風量</h2>
+          <dl>
+            <dt>Arrange</dt><dd>指定風向與陣風。</dd>
+            <dt>Act</dt><dd>改變開窗幅度。</dd>
+            <dt>Assert</dt><dd>風量有限，關窗後歸零。</dd>
+          </dl>
+        </article>
+        <article data-test="test_outside_when_raining_then_daylight_dims_and_glass_gets_wet">
+          <h2>雨天光線</h2>
+          <dl>
+            <dt>Arrange</dt><dd>設定天氣資料。</dd>
+            <dt>Act</dt><dd>比較晴雨。</dd>
+            <dt>Assert</dt><dd>雨天較暗且有水痕。</dd>
+          </dl>
+        </article>
+      </section>
       <section class="scope" data-name="使用環境" data-file="tests/unit/clip/access.test.ts">
         <article data-test="test_canRecordClip_when_desktop_chrome_has_capture_support_then_enables_on_any_host">
           <h2>依裝置與瀏覽器能力顯示錄製入口</h2>
@@ -2149,6 +4290,46 @@
         </article>
       </section>
       <section class="scope" data-name="播放器" data-file="tests/unit/clip/player.test.ts">
+        <article data-count="3" data-test="test_createPlayer_when_playback_is_asked_for_before_the_video_starts_then_state_is_buffering ($request)">
+          <h2>已要求播放但尚未開始</h2>
+          <dl>
+            <dt>Arrange</dt><dd>播放器回報影片尚未開始。</dd>
+            <dt>Act</dt><dd>分別要求試聽、重載畫面和錄製播放。</dd>
+            <dt>Assert</dt><dd>要求前為等待，要求後視為載入中。</dd>
+          </dl>
+        </article>
+        <article data-test="test_createPlayer_when_the_video_breaks_then_the_next_preview_loads_it_again_once">
+          <h2>影片出錯後重新載入</h2>
+          <dl>
+            <dt>Arrange</dt><dd>影片載入完成並試聽。</dd>
+            <dt>Act</dt><dd>回報錯誤 5，再試聽兩次。</dd>
+            <dt>Assert</dt><dd>第一次從指定位置重新載入影片，恢復播放後照常試聽。</dd>
+          </dl>
+        </article>
+        <article data-count="3" data-test="test_createPlayer_when_loading_ends_early_then_the_next_request_loads_the_video_again ($condition)">
+          <h2>載入中斷後重新載入</h2>
+          <dl>
+            <dt>Arrange</dt><dd>影片載入中，分別由使用者暫停或資料中斷。</dd>
+            <dt>Act</dt><dd>播放器回到未開始，再要求試聽或跳轉。</dd>
+            <dt>Assert</dt><dd>從新位置重新載入。只有使用者暫停時才視為已停止。</dd>
+          </dl>
+        </article>
+        <article data-test="test_createPlayer_when_a_new_load_replaces_a_slow_one_then_does_not_count_as_ended">
+          <h2>取消後立即重錄</h2>
+          <dl>
+            <dt>Arrange</dt><dd>錄製片段仍在載入。</dd>
+            <dt>Act</dt><dd>取消並立即重新錄製。</dd>
+            <dt>Assert</dt><dd>維持載入中，不多載入一次。</dd>
+          </dl>
+        </article>
+        <article data-test="test_createPlayer_when_the_video_plays_normally_then_never_loads_it_again">
+          <h2>正常播放不重新載入</h2>
+          <dl>
+            <dt>Arrange</dt><dd>影片已就緒。</dd>
+            <dt>Act</dt><dd>依實測順序載入，途中短暫回到未開始，再播放、緩衝、暫停、跳轉並試聽。</dd>
+            <dt>Assert</dt><dd>沿用已載入的影片，沒有重新載入。</dd>
+          </dl>
+        </article>
         <article data-test="test_createPlayer_when_range_changes_then_requests_both_boundaries_every_time">
           <h2>試聽跳轉與錄製範圍</h2>
           <dl>
@@ -3785,6 +5966,22 @@
             <dt>Assert</dt><dd>重開後還原曲名、速度、歌詞及譜面。</dd>
           </dl>
         </article>
+        <article data-test="test_changePedal_when_dragging_one_edge_then_preserves_the_other_detected_time ($edge)">
+          <h2>保留未拖動的踏板時間</h2>
+          <dl>
+            <dt>Arrange</dt><dd>辨識得到的起點與終點都介於兩個半拍之間。</dd>
+            <dt>Act</dt><dd>分別只調整起點或終點。</dd>
+            <dt>Assert</dt><dd>被拖曳的一端對齊半拍，另一端保留辨識的原始時間。</dd>
+          </dl>
+        </article>
+        <article data-test="test_changePedal_when_a_drag_reaches_the_next_pedal_then_release_keeps_the_preview_bound ($edge)">
+          <h2>踏板交界的預覽與存檔</h2>
+          <dl>
+            <dt>Arrange</dt><dd>兩段相鄰踏板的邊界位於半拍之間。</dd>
+            <dt>Act</dt><dd>把中間那段的起點向左拖到前一段，再另測終點向右拖到下一段。</dd>
+            <dt>Assert</dt><dd>兩端都停在交界。放開後維持預覽位置。</dd>
+          </dl>
+        </article>
       </section>
       <section class="scope" data-name="編輯提示" data-file="tests/unit/arrangement/scoreSuggestions.test.ts">
         <article data-test="test_transposeVersion_when_score_has_suggestions_then_moves_candidates_and_chords_but_keeps_identity">
@@ -4123,6 +6320,22 @@
             <dt>Arrange</dt><dd>批次匯入的第二首樂譜發生編號衝突。</dd>
             <dt>Act</dt><dd>匯入整批樂譜，失敗後重試並修改副本名稱。</dd>
             <dt>Assert</dt><dd>整批失敗不留下文件或音訊，重試後同名副本可獨立改名。</dd>
+          </dl>
+        </article>
+        <article data-test="test_save_when_legacy_blobs_and_new_scores_coexist_then_preserves_both_recordings_and_the_cover">
+          <h2>新舊樂譜共存</h2>
+          <dl>
+            <dt>Arrange</dt><dd>以舊版 Blob 格式存入樂譜、縮圖和錄音。</dd>
+            <dt>Act</dt><dd>修改舊譜並新增另一首有錄音的樂譜。</dd>
+            <dt>Assert</dt><dd>兩首都在架上，舊譜保留修改與縮圖，兩段錄音可分別讀取。</dd>
+          </dl>
+        </article>
+        <article data-test="test_indexedDB_when_browser_rejects_blob_writes_then_round_trips_audio_and_thumbnail">
+          <h2>瀏覽器寫入限制</h2>
+          <dl>
+            <dt>Arrange</dt><dd>模擬瀏覽器拒絕直接儲存 Blob。</dd>
+            <dt>Act</dt><dd>存入音軌與縮圖，再重新命名。</dd>
+            <dt>Assert</dt><dd>仍能讀取完整音軌、縮圖和媒體格式。</dd>
           </dl>
         </article>
       </section>
@@ -4521,6 +6734,14 @@
         </article>
       </section>
       <section class="scope" data-name="原曲播放與試音" data-file="tests/unit/audio/pianoPlaybackReference.test.ts">
+        <article data-test="test_usePianoPlayback_when_volume_changes_then_adjusts_live_keys_and_recording_without_restarting">
+          <h2>音量與音源</h2>
+          <dl>
+            <dt>Arrange</dt><dd>試彈後切換原音。</dd>
+            <dt>Act</dt><dd>調低音量，再靜音。</dd>
+            <dt>Assert</dt><dd>琴聲與錄音跟隨音量，播放不中斷。</dd>
+          </dl>
+        </article>
         <article data-test="test_usePianoPlayback_when_starting_pickup_then_plays_first_attack_and_preserves_explicit_seeks">
           <h2>弱起原曲的起播與跳轉</h2>
           <dl>
@@ -4551,6 +6772,118 @@
             <dt>Arrange</dt><dd>尚未下載 D4、E4 的鋼琴取樣。</dd>
             <dt>Act</dt><dd>依序試聽 D4、E4、D4，再播放整份樂譜。</dd>
             <dt>Assert</dt><dd>試音三次只下載兩個音檔，播放時沿用已下載的取樣。</dd>
+          </dl>
+        </article>
+        <article data-test="test_locatePlayback_when_restoring_then_waits_for_play_and_keeps_position_on_pause">
+          <h2>回到練習位置</h2>
+          <dl>
+            <dt>Arrange</dt><dd>記住上次位置。</dd>
+            <dt>Act</dt><dd>還原、播放後暫停。</dd>
+            <dt>Assert</dt><dd>還原不出聲，暫停保留進度。</dd>
+          </dl>
+        </article>
+        <article data-count="8" data-test="test_usePianoPlayback_when_commanded_while_the_recording_loads_then_obeys_only_the_last_command ($condition, $begun)">
+          <h2>載入中的操作</h2>
+          <dl>
+            <dt>Arrange</dt><dd>首次播放原音，或播放樂譜時切到原音，錄音仍在載入。</dd>
+            <dt>Act</dt><dd>分別切回樂譜、連換兩次音源、暫停與停止，再完成載入。</dd>
+            <dt>Assert</dt><dd>換音源後從原拍續播最後選的音源。暫停或停止後，錄音不會自行播放。</dd>
+          </dl>
+        </article>
+        <article data-count="2" data-test="test_usePianoPlayback_when_placed_after_the_recording_then_pauses_there_and_the_score_can_go_on ($command)">
+          <h2>定位到錄音範圍外</h2>
+          <dl>
+            <dt>Arrange</dt><dd>樂譜長 2 秒，錄音只有 1 秒，正在播放原音。</dd>
+            <dt>Act</dt><dd>定位到第 1.5 秒，再切到樂譜播放。</dd>
+            <dt>Assert</dt><dd>停在目標並暫停，仍選擇原音。切到樂譜後從同一處播放。</dd>
+          </dl>
+        </article>
+        <article data-test="test_setPlaybackMode_when_score_is_past_the_end_of_the_recording_then_returns_to_the_first_beat">
+          <h2>播放中切到較短的錄音</h2>
+          <dl>
+            <dt>Arrange</dt><dd>樂譜播放到錄音範圍外。</dd>
+            <dt>Act</dt><dd>切換到原音。</dd>
+            <dt>Assert</dt><dd>停止並回到曲首，不自動播放。</dd>
+          </dl>
+        </article>
+        <article data-test="test_usePianoPlayback_when_recording_reaches_end_then_resets_to_first_beat">
+          <h2>曲終歸零</h2>
+          <dl>
+            <dt>Arrange</dt><dd>原音正在播放。</dd>
+            <dt>Act</dt><dd>播到曲末。</dd>
+            <dt>Assert</dt><dd>停止並回到開頭。</dd>
+          </dl>
+        </article>
+        <article data-test="test_playback_when_metronome_enabled_between_beats_then_schedules_next_beat_and_stops_on_pause">
+          <h2>演奏中的節拍器</h2>
+          <dl>
+            <dt>Arrange</dt><dd>以每分鐘 120 拍播放。</dd>
+            <dt>Act</dt><dd>在兩拍間啟用節拍聲再暫停。</dd>
+            <dt>Assert</dt><dd>第一聲對齊下一拍，暫停會取消已排程的聲音。</dd>
+          </dl>
+        </article>
+        <article data-test="test_previewPitch_when_sliding_across_cold_keys_then_starts_each_pitch_from_a_nearby_sample">
+          <h2>首次滑奏</h2>
+          <dl>
+            <dt>Arrange</dt><dd>先準備分布在鍵盤上的 15 個音。</dd>
+            <dt>Act</dt><dd>連續試彈最低音、黑鍵、白鍵與最高音。</dd>
+            <dt>Assert</dt><dd>每次按鍵都準時起音。相鄰取樣的播放速率對應目標音高，試彈期間不必另等下載。</dd>
+          </dl>
+        </article>
+        <article data-count="5" data-test="test_playback_when_opening_is_%s_then_only_current_request_can_start">
+          <h2>開蓋期間的播放請求</h2>
+          <dl>
+            <dt>Arrange</dt><dd>播放前等待琴蓋打開。</dd>
+            <dt>Act</dt><dd>分別測試正常開蓋、停止、暫停、新播放請求和取消。</dd>
+            <dt>Assert</dt><dd>只有仍有效的請求會開始播放。</dd>
+          </dl>
+        </article>
+        <article data-test="test_playback_when_tempo_changes_while_loading_then_first_attack_uses_latest_tempo">
+          <h2>載入中調速</h2>
+          <dl>
+            <dt>Arrange</dt><dd>以每分鐘 120 拍定位。</dd>
+            <dt>Act</dt><dd>趁載入中改成每分鐘 60 拍。</dd>
+            <dt>Assert</dt><dd>從原拍位按新速度播放，整曲長度加倍。</dd>
+          </dl>
+        </article>
+        <article data-test="test_playback_when_reference_clock_lags_after_seek_then_next_click_follows_the_recording">
+          <h2>跳轉後的節拍聲</h2>
+          <dl>
+            <dt>Arrange</dt><dd>選原音並開啟節拍聲。</dd>
+            <dt>Act</dt><dd>跳轉後讓錄音進度落後。</dd>
+            <dt>Assert</dt><dd>下一拍依錄音實際位置重新排定。</dd>
+          </dl>
+        </article>
+        <article data-test="test_playback_when_audio_failed_during_lid_opening_then_does_not_wait_for_another_error">
+          <h2>開蓋期間錄音載入失敗</h2>
+          <dl>
+            <dt>Arrange</dt><dd>開蓋前已有錄音載入錯誤。</dd>
+            <dt>Act</dt><dd>開蓋後要求播放。</dd>
+            <dt>Assert</dt><dd>顯示錯誤並結束載入，不繼續等待。</dd>
+          </dl>
+        </article>
+        <article data-test="test_playback_when_paused_at_the_score_end_then_one_press_restarts_at_the_pickup">
+          <h2>從譜尾重播</h2>
+          <dl>
+            <dt>Arrange</dt><dd>曲首有空拍，先跳到譜尾。</dd>
+            <dt>Act</dt><dd>按一次播放。</dd>
+            <dt>Assert</dt><dd>從曲首設定的起拍開始演奏。</dd>
+          </dl>
+        </article>
+        <article data-count="3" data-test="test_playback_when_changing_%s_during_opening_then_plays_once_with_the_latest_choices">
+          <h2>開蓋時調整演奏</h2>
+          <dl>
+            <dt>Arrange</dt><dd>按播放，等待琴蓋打開。</dd>
+            <dt>Act</dt><dd>改變位置、音源或兩者。</dd>
+            <dt>Assert</dt><dd>開蓋後，以最後選擇的音源及位置播放一次。</dd>
+          </dl>
+        </article>
+        <article data-test="test_playback_when_recording_falls_behind_an_audible_click_then_retimes_only_unplayed_beats">
+          <h2>錄音落後時的節拍聲</h2>
+          <dl>
+            <dt>Arrange</dt><dd>原音播放到一拍的節拍聲已經響起。</dd>
+            <dt>Act</dt><dd>讓錄音連續兩次落後音訊時鐘。</dd>
+            <dt>Assert</dt><dd>兩次都從下一拍重新排程，不重複敲擊。</dd>
           </dl>
         </article>
       </section>
@@ -4885,6 +7218,14 @@
             <dt>Arrange</dt><dd>載入英文翻譯檔。</dd>
             <dt>Act</dt><dd>核對轉譜階段、範例曲目及大調、小調使用的翻譯鍵。</dd>
             <dt>Assert</dt><dd>每個鍵都能在對應分類中找到。</dd>
+          </dl>
+        </article>
+        <article data-test="test_messages_when_playing_in_chinese_then_room_and_workspace_share_source_names">
+          <h2>繁中播放來源</h2>
+          <dl>
+            <dt>Arrange</dt><dd>使用繁體中文。</dd>
+            <dt>Act</dt><dd>比對琴房與五線譜、紙捲的播放來源名稱。</dd>
+            <dt>Assert</dt><dd>三處均顯示「樂譜」與「原音」。</dd>
           </dl>
         </article>
         <article data-test="test_messages_when_translations_change_then_keys_and_parameters_match_english">

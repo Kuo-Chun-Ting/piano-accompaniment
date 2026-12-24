@@ -1,0 +1,51 @@
+.roll-body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--room);
+  --room: light-dark(#e9e4db, #12100e);
+  --page: light-dark(#efeae1, #1a1714);
+  --lit: light-dark(#2b211a, #f3e9da);
+  --lit-2: light-dark(#6d5c4e, #b5a695);
+  --veil: light-dark(#5a3d2112, #f3e0c412);
+  --veil-2: light-dark(#5a3d2121, #f3e0c422);
+  --edge: light-dark(#5a3d2130, #f3e0c42b);
+  --sheet: light-dark(#fbf6ec, #2a231d);
+  --slit: light-dark(#5a3d2126, #0000006b);
+  --treble: light-dark(#4a3526, #f3e7d2);
+  --bass: light-dark(#a8631f, #e9b877);
+  --glow: light-dark(#0000, #e0a25980);
+  /* A sounding note has one colour for each hand, on the staves and on the keys. */
+  --sound-treble: #c2650a;
+  --sound-bass: #8c3558;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Songti TC", "Noto Serif TC", serif;
+  --accent: light-dark(#94530f, #e0a259);
+  --accent-fill: #a05c1c;
+  --accent-fill-hover: #8c4f16;
+  --accent-tint: light-dark(#94530f1f, #e0a2592e);
+  --glass-bg: light-dark(#fbf7f0f2, #2a2521f2);
+  --glass-solid: light-dark(#fbf7f0, #2a2521);
+  --menu-bg: light-dark(#fbf7f0, #2a2521);
+}
+.roll-studio { box-sizing: border-box; height: 100dvh; background: var(--page); color: var(--label); font-family: var(--font); }
+/* The fibres are only just there, so they never compete with the lines. */
+.roll-studio .score-sheet, .roll-studio .score-workspace.reading .score-stage { background: linear-gradient(#f9f3e7e0, #f9f3e7e0), url('~/assets/roll/model/paper.webp') 0 0 / 420px, #f8f2e6; color: #1a1410; }
+.roll-studio .vf-notehead > text[data-hand=treble] { fill: var(--sound-treble); }
+.roll-studio .vf-notehead > text[data-hand=bass] { fill: var(--sound-bass); }
+/* Notes arrive as light, so their ink waits for them. The empty staves are already there. */
+.roll-studio .vf-score-notation > :not(.vf-stave, .vf-staveconnector, .vf-clef, .vf-keysignature, .vf-timesignature) { opacity: var(--ink, 1); }
+/* The edit panel hangs on the body. A finger needs taller fields than a mouse.
+   The panel opens while the finger is still down, so it ignores the finger at first. Otherwise lifting it would press what has just opened there. */
+@media (pointer: coarse) {
+  .roll-body .editor { animation: open-editor .4s; }
+  .roll-body .editor :is(button, input, select) { min-height: 40px; }
+}
+@keyframes open-editor { from, 99% { pointer-events: none; } }
+/* On a phone held sideways it takes the whole height beside the chosen note. */
+@media (max-height: 480px) and (min-width: 621px) {
+  .roll-body .editor { top: 8px !important; max-height: calc(100dvh - 16px) !important; }
+  .roll-body .editor::before { display: none; }
+}
+@media print {
+  .roll-studio .score-sheet { background: none; }
+  .score-sheet :is(.playhead, .ribbon, .pencil) { display: none !important; }
+}

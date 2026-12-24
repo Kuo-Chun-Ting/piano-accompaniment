@@ -87,7 +87,36 @@ function playerState(code: number): ClipPlayer['state'] {
   }
 }
 
-function youtubePlayer(player: YouTubePlayer, id: string): ClipPlayer {
+/** What the requests and the events add to the state that YouTube reports. */
+type Playback = {
+  /** Playing was asked for, and neither a pause nor an error has ended that since. */
+  requested: boolean
+  /** A pause was asked for after that. */
+  pausing: boolean
+  /** Loading went back to unstarted or failed. If it does not go on by itself, only loading the video again helps. */
+  broken: boolean
+  last?: ClipPlayer['state']
+}
+
+/**
+ * YouTube goes from buffering back to unstarted when a pause or missing data ends the loading, and sends no error.
+ * A first load passes through the same states and then plays.
+ */
+function follow(playback: Playback, state: ClipPlayer['state']): void {
+  if (state === 'playing' || state === 'buffering') playback.broken = false
+  if (state === 'waiting' && playback.last === 'buffering') {
+    playback.broken = true
+    // Without a pause the data may still arrive, and then the video plays.
+    if (playback.pausing) playback.requested = false
+  }
+  playback.last = state
+}
+
+function youtubePlayer(player: YouTubePlayer, id: string, playback: Playback): ClipPlayer {
+  function load(startSeconds: number, endSeconds?: number): void {
+    Object.assign(playback, { requested: true, pausing: false, broken: false })
+    player.loadVideoById({ videoId: id, startSeconds, ...(endSeconds !== undefined && { endSeconds }) })
+  }
   return {
     get duration() { return player.getDuration() },
     get position() { return player.getCurrentTime() },
@@ -106,14 +135,20 @@ function youtubePlayer(player: YouTubePlayer, id: string): ClipPlayer {
     get valid() {
       return parseVideo(player.getVideoUrl()) === id && !player.getVideoData?.().isLive
     },
-    get state() { return playerState(player.getPlayerState()) },
+    // YouTube also reports "unstarted" while a requested video loads. It will play once it has loaded.
+    get state() {
+      const state = playerState(player.getPlayerState())
+      return state === 'waiting' && playback.requested ? 'buffering' : state
+    },
     // During preview the user can still move the endpoint. Only recording fixes both limits.
     preview(position) {
+      if (playback.broken) return load(position ?? 0)
+      Object.assign(playback, { requested: true, pausing: false })
       if (position !== undefined) player.seekTo(position, true)
       player.playVideo()
     },
-    seek: position => player.seekTo(position, true),
-    reloadFrame: position => player.loadVideoById({ videoId: id, startSeconds: position }),
+    seek: position => playback.broken ? load(position) : player.seekTo(position, true),
+    reloadFrame: position => load(position),
     prepareRecording(signal) {
       const volume = player.getVolume()
       const muted = player.isMuted()
@@ -124,10 +159,13 @@ function youtubePlayer(player: YouTubePlayer, id: string): ClipPlayer {
       player.setVolume(100)
       if (muted) player.unMute()
     },
-    async play({ start, end }) {
-      player.loadVideoById({ videoId: id, startSeconds: start, endSeconds: end })
+    play: async ({ start, end }) => load(start, end),
+    pause() {
+      playback.pausing = true
+      // Already back at unstarted, YouTube stays there and reports nothing more.
+      if (playback.broken) playback.requested = false
+      player.pauseVideo()
     },
-    pause: () => player.pauseVideo(),
     destroy: () => player.destroy(),
   }
 }
@@ -139,6 +177,7 @@ export async function createPlayer(host: HTMLElement, videoId: string, signal: A
   return new Promise((resolve, reject) => {
     const frame = document.createElement('div')
     host.replaceChildren(frame)
+    const playback: Playback = { requested: false, pausing: false, broken: false }
     let ready = false
     const timer = setTimeout(unavailable, 15000)
     function abort(): void {
@@ -162,12 +201,17 @@ export async function createPlayer(host: HTMLElement, videoId: string, signal: A
           clearTimeout(timer)
           signal.removeEventListener('abort', abort)
           ready = true
-          resolve(youtubePlayer(player, videoId))
+          resolve(youtubePlayer(player, videoId, playback))
         },
         onStateChange(event) {
-          if (ready && !signal.aborted) stateChanged(playerState(event.data))
+          const state = playerState(event.data)
+          follow(playback, state)
+          if (ready && !signal.aborted) stateChanged(state)
         },
-        onError: unavailable,
+        onError() {
+          Object.assign(playback, { requested: false, broken: true })
+          unavailable()
+        },
         onAutoplayBlocked: unavailable,
       },
     })

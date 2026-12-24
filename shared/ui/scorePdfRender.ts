@@ -9,7 +9,10 @@ import { buildScoreSystems, type ScoreSystem } from './scoreSystems'
 import { getSvgInkBounds } from './svgInk'
 
 export const PDF_RENDER_WIDTH = 1000
-export type PdfSystemImage = { svg: string; height: number }
+export type PdfSystemImage = {
+  svg: string; height: number; startMeasureIndex: number; measureCount: number
+  heads: {x:number; y:number}[]
+}
 
 export async function renderPdfSystems(version: ScoreVersion, pageHeight: number): Promise<PdfSystemImage[]> {
   await document.fonts.ready
@@ -48,6 +51,16 @@ async function renderSystem(system: ScoreSystem, version: ScoreVersion, pageHeig
     }).join('\n')
     svg.prepend(style)
     const lineTops = height > pageHeight ? getLyricLineTops(svg) : []
+    const heads = [...svg.querySelectorAll<SVGTextElement>('.vf-notehead > text:first-child')]
+      .filter(text => {
+        const code = text.textContent?.codePointAt(0) ?? 0
+        return code >= 0xe0a0 && code <= 0xe0ff
+      })
+      .map(element => {
+        // Bravura's line box is much taller than the head. Its ink sits on the baseline.
+        return { x: Number(element.getAttribute('x')) + element.getComputedTextLength() / 2,
+          y: Number(element.getAttribute('y')) }
+      })
     return splitPdfSystem(top, height, pageHeight, lineTops).map(slice => {
       const fragment = height === slice.height ? svg : (svg.cloneNode(true) as SVGSVGElement)
       if (slice.top > top) {
@@ -62,7 +75,8 @@ async function renderSystem(system: ScoreSystem, version: ScoreVersion, pageHeig
       fragment.setAttribute('viewBox', `0 ${slice.top} ${PDF_RENDER_WIDTH} ${slice.height}`)
       fragment.setAttribute('width', String(PDF_RENDER_WIDTH))
       fragment.setAttribute('height', String(slice.height))
-      return { svg: new XMLSerializer().serializeToString(fragment), height: slice.height }
+      return { svg: new XMLSerializer().serializeToString(fragment), height: slice.height, startMeasureIndex: system.startMeasureIndex,
+        measureCount: system.measures.length, heads: slice.top === top ? heads.map(p => ({ x: p.x, y: p.y - top })) : [] }
     })
   } finally {
     app.unmount()

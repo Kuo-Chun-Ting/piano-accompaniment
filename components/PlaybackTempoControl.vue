@@ -53,6 +53,7 @@ function emitTempoWhileTyping(event: Event): void {
       :aria-label="t('playback.bpm')"
       @input="emitTempoWhileTyping"
       @change="emitTempo"
+      @keydown.enter="!$event.isComposing && ($event.currentTarget as HTMLInputElement).blur()"
     >
     <span>BPM</span>
   </div>

@@ -16,14 +16,18 @@ export default defineConfig({
     headless: process.env.PLAYWRIGHT_HEADLESS !== 'false',
     trace: 'retain-on-failure',
     // Protect even pages created outside the shared request fixture.
-    launchOptions: { args: [`--host-resolver-rules=MAP ${new URL(api).hostname} ~NOTFOUND`] },
+    launchOptions: { args: [
+      `--host-resolver-rules=MAP ${new URL(api).hostname} ~NOTFOUND`,
+      // Use the same graphics backend as a normal Mac browser for the 3D studio.
+      ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []),
+    ] },
     serviceWorkers: 'block',
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: {
-    command: 'python3 -m http.server 3500 --bind 127.0.0.1 --directory .output/static/public',
+    command: 'python3 tests/fixtures/serve-static.py',
     url: baseURL,
     reuseExistingServer: false,
     timeout: 60_000,

@@ -1,0 +1,8 @@
+/** Small preferences. Private windows may refuse storage, and then they last until the page closes. */
+export function readLocal(key: string): string | null {
+  try { return localStorage.getItem(key) } catch { return null }
+}
+
+export function writeLocal(key: string, value: string): void {
+  try { localStorage.setItem(key, value) } catch { /* Nothing else depends on it. */ }
+}

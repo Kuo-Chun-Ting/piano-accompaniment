@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isPlayingOrLoading, type PlaybackStatus } from '~/shared/audio/playbackStatus'
 import PlaybackIcon from './PlaybackIcon.vue'
 import { useI18n } from 'vue-i18n'
 import { formatDuration, formatElapsedTime } from '~/shared/ui/elapsedTime'
@@ -6,7 +7,7 @@ import { formatDuration, formatElapsedTime } from '~/shared/ui/elapsedTime'
 const { t } = useI18n()
 
 const props = withDefaults(defineProps<{
-  status: 'idle' | 'loading' | 'paused' | 'playing'
+  status: PlaybackStatus
   progress: number
   elapsedSeconds: number
   durationSeconds: number
@@ -17,35 +18,26 @@ const props = withDefaults(defineProps<{
   timeLayout?: 'inline' | 'below'
 }>(), { disabled: false, showStop: false, stopDisabled: false, timeLayout: 'inline' })
 const emit = defineEmits<{ toggle: []; stop: []; seek: [progress: number] }>()
-const label = computed(() => props.status === 'loading' ? t('playback.loading') : props.status === 'playing' ? t('playback.pause') : t('playback.play'))
-const draftProgress = ref<number | null>(null)
-const shownProgress = computed(() => draftProgress.value ?? props.progress)
+const canPause = computed(() => isPlayingOrLoading(props.status))
+const label = computed(() => canPause.value ? t('playback.pause') : t('playback.play'))
+const { draftProgress, shownProgress, seekEvents } = usePlaybackSeek(
+  () => props.progress, () => props.status, value => emit('seek', value),
+)
 const shownSeconds = computed(() => draftProgress.value === null ? props.elapsedSeconds : draftProgress.value * props.durationSeconds)
 const duration = computed(() => formatDuration(props.durationSeconds))
 const elapsed = computed(() => shownProgress.value === 1 ? duration.value : formatElapsedTime(shownSeconds.value))
-
-function previewSeek(event: Event): void {
-  const value = (event.target as HTMLInputElement).valueAsNumber
-  if (Number.isFinite(value)) draftProgress.value = Math.min(1, Math.max(0, value))
-}
-
-function seek(event: Event): void {
-  const progress = (event.target as HTMLInputElement).valueAsNumber
-  if (Number.isFinite(progress)) emit('seek', Math.min(1, Math.max(0, progress)))
-  draftProgress.value = null
-}
 </script>
 
 <template>
   <div class="playback-controls" :class="{ 'times-below': timeLayout === 'below' }">
     <div class="transport" :class="{ neutral: tone === 'neutral' }">
-      <button class="play" type="button" :disabled="disabled || status === 'loading'" :aria-label="label" :title="label" @click="emit('toggle')">
-        <PlaybackIcon :playing="status === 'playing'" />
+      <button class="play" type="button" :disabled="disabled" :aria-label="label" :title="label" @click="emit('toggle')">
+        <PlaybackIcon :playing="canPause" />
       </button>
       <button v-if="showStop" class="stop" type="button" :disabled="disabled || stopDisabled" :aria-label="t('playback.stop')" :title="t('playback.stop')" @click="emit('stop')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" /></svg></button>
     </div>
     <time class="elapsed" :aria-label="t('playback.elapsed')">{{ elapsed }}</time>
-    <input class="overall-progress" type="range" min="0" max="1" step="0.001" :value="shownProgress" :style="{ '--progress': `${shownProgress * 100}%` }" :disabled="disabled" :aria-label="t('playback.progress')" :aria-valuetext="t('playback.position', { elapsed, total: duration })" @input="previewSeek" @change="seek" @pointercancel="draftProgress = null" @blur="draftProgress = null">
+    <input class="overall-progress" type="range" min="0" max="1" step="0.001" :value="shownProgress" :style="{ '--progress': `${shownProgress * 100}%` }" :disabled="disabled" :aria-label="t('playback.progress')" :aria-valuetext="t('playback.position', { elapsed, total: duration })" v-on="seekEvents">
     <time class="duration" :aria-label="t('playback.duration')">{{ duration }}</time>
   </div>
 </template>

@@ -78,3 +78,41 @@ test('test_PlaybackControls_when_fractional_then_rounds_duration_but_keeps_elaps
   expect(wrapper.get('.elapsed').text()).toBe('00:34')
   wrapper.unmount()
 })
+
+test('test_PlaybackControls_when_waiting_for_sound_then_can_pause_before_it_starts', async () => {
+  // Arrange
+  const wrapper = await mountSuspended(PlaybackControls, { props: {
+    status: 'loading', progress: .25, elapsedSeconds: 5, durationSeconds: 20,
+  } })
+  // Act
+  await wrapper.get('.play').trigger('click')
+  // Assert
+  expect(wrapper.emitted('toggle')).toHaveLength(1)
+  expect(wrapper.get('.play').attributes('aria-label')).toBe('Pause')
+  wrapper.unmount()
+})
+
+test('test_PlaybackControls_when_drag_returns_to_origin_without_change_then_follows_the_music', async () => {
+  // Arrange
+  const wrapper = await mountSuspended(PlaybackControls, { props: {
+    status: 'playing', progress: .1, elapsedSeconds: 10, durationSeconds: 100,
+  } })
+  try {
+    const slider = wrapper.get('input')
+
+    // Act
+    await slider.trigger('pointerdown')
+    slider.element.value = '0.7'
+    await slider.trigger('input')
+    await wrapper.setProps({ progress: .12, elapsedSeconds: 12 })
+    slider.element.value = '0.1'
+    await slider.trigger('input')
+    await slider.trigger('pointerup')
+    await wrapper.setProps({ progress: .14, elapsedSeconds: 14 })
+
+    // Assert
+    expect(wrapper.emitted('seek')).toBeUndefined()
+    expect(slider.element.value).toBe('0.14')
+    expect(wrapper.get('.elapsed').text()).toBe('00:14')
+  } finally { wrapper.unmount() }
+})

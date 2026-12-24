@@ -61,10 +61,16 @@ export function useScoreLibrary() {
     return true
   }
 
-  async function openExample({ slug }: ScoreExample): Promise<void> {
-    const id = createExampleId(slug)
+  async function openExample(example: ScoreExample): Promise<void> {
+    const id = createExampleId(example.slug)
     if (await open(id)) return
+    await addExample(example)
+    if (!await open(id)) throw new Error('Could not open the example')
+  }
 
+  /** Puts an example on the shelf without opening it. */
+  async function addExample({ slug }: ScoreExample): Promise<void> {
+    const id = createExampleId(slug)
     const blob = await $fetch<Blob>(`/examples/${slug}.score.json`, { responseType: 'blob', retry: false, timeout: 30000 })
     const [score] = await importScoreFile(new File([blob], slug + '.score.json'))
     if (!score) throw new Error('Missing example score')
@@ -73,7 +79,6 @@ export function useScoreLibrary() {
     await store.create({ ...score, document: { ...score.document, id } }).catch(cause => {
       throw toScoreStorageError(cause)
     })
-    if (!await open(id)) throw new Error('Could not open the example')
   }
 
   // Keep a failed save retryable without downloading the same piano track twice.
@@ -237,7 +242,7 @@ export function useScoreLibrary() {
   onBeforeUnmount(releaseAudio)
 
   return {
-    scores, opened, persistent, refresh, open, openExample, close, remove, rename, createFromJob,
+    scores, opened, persistent, refresh, loadScore, open, openExample, addExample, close, remove, rename, createFromJob,
     importScores, exportScore, exportCard, exportLibrary, download, saveScore, saveDraft, saveTransposeOffset,
   }
 

@@ -114,6 +114,40 @@ test('test_changePedal_when_dragging_then_snaps_to_half_beats_without_overlap', 
   expect(changePedal(updated, 0, null, 8)).toEqual([intervals[1]])
 })
 
+test.each([
+  { edge: 'start', next: { startBeatOffset: 1.55, endBeatOffset: 3.18 }, expected: { startBeatOffset: 1.5, endBeatOffset: 3.18 } },
+  { edge: 'end', next: { startBeatOffset: 1.12, endBeatOffset: 2.62 }, expected: { startBeatOffset: 1.12, endBeatOffset: 2.5 } },
+])('test_changePedal_when_dragging_one_edge_then_preserves_the_other_detected_time ($edge)', ({ next, expected }) => {
+  // Arrange
+  const original = { startBeatOffset: 1.12, endBeatOffset: 3.18 }
+
+  // Act
+  const adjusted = changePedal([original], 0, next, 4)
+
+  // Assert
+  expect(adjusted).toEqual([expected])
+})
+
+test.each([
+  { edge: 'start', next: { startBeatOffset: 0, endBeatOffset: 3 }, expected: { startBeatOffset: 1.31, endBeatOffset: 3 } },
+  { edge: 'end', next: { startBeatOffset: 2, endBeatOffset: 5 }, expected: { startBeatOffset: 2, endBeatOffset: 3.69 } },
+])('test_changePedal_when_a_drag_reaches_the_next_pedal_then_release_keeps_the_preview_bound ($edge)', ({ next, expected }) => {
+  // Arrange
+  const intervals = [
+    { startBeatOffset: 0, endBeatOffset: 1.31 },
+    { startBeatOffset: 2, endBeatOffset: 3 },
+    { startBeatOffset: 3.69, endBeatOffset: 5 },
+  ]
+
+  // Act
+  const preview = changePedal(intervals, 1, next, 8)
+  const saved = changePedal(intervals, 1, preview[1]!, 8)
+
+  // Assert
+  expect(preview[1]).toEqual(expected)
+  expect(saved).toEqual(preview)
+})
+
 test('test_saveScoreEdits_when_saving_combined_draft_then_restores_title_tempo_lyrics_and_notation', () => {
   // Arrange
   const source = score()

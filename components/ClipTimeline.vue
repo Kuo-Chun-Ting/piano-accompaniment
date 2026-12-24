@@ -19,6 +19,8 @@ type Target = Side | 'move' | 'head' | 'jump' | 'relocate'
 const DRAG_THRESHOLD_PX = 4
 const track = ref<HTMLElement>()
 const width = ref(0)
+// A resize while typing must not put the last confirmed time back in the field.
+const typed = reactive<Partial<Record<Side, string>>>({})
 const drag = shallowRef<{
   id: number; target: Target; x: number; initial: number; resume: boolean; previous?: HTMLElement
 }>()
@@ -35,6 +37,8 @@ watch(boundary, seconds => {
 const length = computed(() => selected.value.end - selected.value.start)
 const percent = (value: number) => 100 * value / props.duration + '%'
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
+/** How much of the clip has been recorded. The timeline is only locked while recording. */
+const recorded = computed(() => clamp(100 * (props.position - props.range.start) / length.value, 0, 100) + '%')
 const pixels = (n: number) => width.value * n / props.duration
 const compact = computed(() => pixels(length.value) < 76)
 const center = computed(() => clamp(pixels((selected.value.start + selected.value.end) / 2), 46, width.value - 46))
@@ -182,24 +186,31 @@ function adjust(event: KeyboardEvent, target: Side | 'move'): void {
 
 function edit(event: Event, side: Side): void {
   const input = event.target as HTMLInputElement
-  const match = /^(?:(\d+):([0-5]\d)|(\d+))$/.exec(input.value.trim())
+  delete typed[side]
+  // Mobile decimal keyboards provide a point or comma but no colon.
+  const match = /^(?:(\d+)[:.,]([0-5]\d)|(\d+))$/.exec(input.value.trim())
   const value = match ? Number(match[3] ?? Number(match[1]) * 60 + Number(match[2])) : NaN
   input.value = time(props.range[side])
   if (!Number.isFinite(value) || props.disabled) return
-  if (side === 'start' && value >= props.range.end) emit('relocate', clipAt(value, props.duration, length.value), props.playing)
-  else emit('change', resizeClip(props.range, side, value, props.duration))
+  if (side === 'start' && value >= props.range.end) {
+    const remaining = Math.max(1, props.duration - value)
+    emit('relocate', clipAt(value, props.duration, Math.min(length.value, remaining)), props.playing)
+  } else {
+    emit('change', resizeClip(props.range, side, value, props.duration))
+  }
 }
 </script>
 
 <template>
-  <div v-memo="[selected.start, selected.end, width, disabled, locale]" class="clip-times">
-    <input v-for="side in sides" :key="side" :data-time="side" :title="t('clip.' + side)" :aria-label="t('clip.' + side)"
-      :style="{ left: labelLeft(side) }" :disabled="disabled" :value="time(selected[side])" inputmode="numeric"
+  <div v-memo="[selected.start, selected.end, width, disabled, locale, typed.start, typed.end]" class="clip-times">
+    <input v-for="side in sides" :key="side" :data-time="side" :aria-label="t('clip.' + side)"
+      :style="{ left: labelLeft(side) }" :disabled="disabled" :value="typed[side] ?? time(selected[side])" inputmode="decimal"
+      @input="typed[side] = ($event.target as HTMLInputElement).value" @blur="delete typed[side]"
       @focus="($event.target as HTMLInputElement).select()" @change="edit($event, side)"
       @keydown.enter.prevent="track?.focus({ preventScroll: true })">
     <span v-if="compact" aria-hidden="true" :style="{ left: center + 'px' }">–</span>
   </div>
-  <div ref="track" tabindex="-1" class="timeline" :data-drag="drag?.target" :inert="disabled"
+  <div ref="track" tabindex="-1" class="timeline" :data-drag="drag?.target" :inert="disabled" :style="disabled ? { '--recorded': recorded } : undefined"
     @keydown.esc="escape" @pointerdown.self="begin($event, 'relocate')" @pointerleave="hint = undefined"
     @pointermove="move" @pointerup="finish" @lostpointercapture="finish" @pointercancel="finish">
     <div class="selected" :style="{ left: percent(selected.start), width: percent(length) }" @pointerdown.self="begin($event, 'jump')">

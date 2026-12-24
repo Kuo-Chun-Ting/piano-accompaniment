@@ -20,7 +20,8 @@
 !shared/
 !shared/**
 !tools/
-!tools/**
+!tools/audio-score-bundle/
+!tools/audio-score-bundle/**
 !scripts/
 !scripts/**
 !public/

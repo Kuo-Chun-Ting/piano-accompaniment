@@ -10,7 +10,14 @@ const { t } = useI18n()
 
 const props = defineProps<{ editor: ScoreEditor; bars: BarLayout[]; length: number }>()
 const lane = ref<HTMLElement>()
-const drag = shallowRef<{ index: number; edge: keyof ScorePedalInterval; interval: ScorePedalInterval }>()
+const drag = shallowRef<{
+  pointerId: number
+  startX: number
+  edgeX: number
+  index: number
+  edge: keyof ScorePedalInterval
+  interval: ScorePedalInterval
+}>()
 const from = computed(() => props.bars[0]!.index * 4)
 const until = computed(() => from.value + props.bars.length * 4)
 const segments = computed(() => props.editor.pedals.flatMap((original, index) => {
@@ -36,35 +43,50 @@ function add(event: MouseEvent): void {
 }
 
 function begin(event: PointerEvent, index: number, edge: keyof ScorePedalInterval): void {
-  if (!event.isPrimary) return
-  props.editor.select({ kind: 'pedal', index })
-  drag.value = { index, edge, interval: props.editor.pedals[index]! }
+  if (!event.isPrimary || event.button !== 0 || drag.value) return
+  const interval = props.editor.pedals[index]!
+  const edgeX = xAt(interval[edge], edge === 'endBeatOffset')
+  drag.value = { pointerId: event.pointerId, startX: event.clientX, edgeX, index, edge, interval }
   lane.value!.setPointerCapture(event.pointerId)
 }
 
 function move(event: PointerEvent): void {
-  if (!drag.value) return
-  const { index, edge, interval } = drag.value
-  const x = event.clientX - lane.value!.getBoundingClientRect().left
-  const next = { ...interval, [edge]: nearestBeat(props.bars, x, 2, true) }
+  const active = drag.value
+  if (!active || active.pointerId !== event.pointerId) return
+  const { index, edge, edgeX, startX } = active
+  const original = props.editor.pedals[index]!
+  const delta = event.clientX - startX
+  // Use displacement from the original beat, wherever the finger landed on the handle.
+  if (Math.abs(delta) < 5) {
+    drag.value = { ...active, interval: original }
+    return
+  }
+  const next = { ...original, [edge]: nearestBeat(props.bars, edgeX + delta, 2, true) }
   if (next.startBeatOffset >= next.endBeatOffset) return
   const bounded = changePedal(props.editor.pedals, index, next, props.length)
-  drag.value = { index, edge, interval: bounded[index]! }
+  drag.value = { ...active, interval: bounded[index]! }
 }
 
-function finish(): void {
-  if (!drag.value) return
+function finish(event: PointerEvent): void {
+  if (drag.value?.pointerId !== event.pointerId) return
   const { index, interval } = drag.value
   const current = props.editor.pedals[index]!
   drag.value = undefined
-  if (current.startBeatOffset !== interval.startBeatOffset || current.endBeatOffset !== interval.endBeatOffset) {
+  // Selecting a pedal can scroll the score to make space for the panel.
+  if (current.startBeatOffset === interval.startBeatOffset && current.endBeatOffset === interval.endBeatOffset) {
+    props.editor.select({ kind: 'pedal', index })
+  } else {
     props.editor.pedal(index, interval)
   }
+}
+
+function cancel(event: PointerEvent): void {
+  if (drag.value?.pointerId === event.pointerId) drag.value = undefined
 }
 </script>
 
 <template>
-  <div ref="lane" class="pedal-lane" @pointermove="move" @pointerup="finish" @pointercancel="drag = undefined">
+  <div ref="lane" class="pedal-lane" @pointermove="move" @pointerup="finish" @pointercancel="cancel" @lostpointercapture="cancel">
     <button class="add" :aria-label="t('editor.addPedal')" @click="add">Ped.</button>
     <div v-for="{ index, left, right, interval, marker } in segments" :key="index"
       class="segment" :style="{ left: left + 'px', width: right - left + 'px' }"

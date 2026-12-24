@@ -1,0 +1,130 @@
+.piano-room{position:fixed;inset:0;isolation:isolate;z-index:3;color:#f8f0e4;background:radial-gradient(ellipse at 62% 30%,#574b3d,#211c18 65%,#130f0e);font:14px/1.45 -apple-system,BlinkMacSystemFont,"PingFang TC",sans-serif;color-scheme:dark;--glass:#211e1bd9;--line:#f5e6d622}
+.piano-room *{box-sizing:border-box}
+.piano-room button{font:inherit;color:inherit;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;border:none;background:none;position:relative;min-width:38px;min-height:40px;padding:6px;border-radius:50px;transition:background .15s}
+.piano-room :is(button,a,input):focus-visible{outline:2px solid #fff;outline-offset:2px}
+.piano-room button[aria-pressed=true]{background:#e6d3b32b;color:#ffeac9}
+@media(hover:hover){.piano-room button:hover{background:#fff2}}
+.piano-room button{touch-action:manipulation}
+.piano-room button svg{pointer-events:none}
+.piano-room .room-canvas:focus{outline:none}
+.room-quick button.is-live:before{content:"";position:absolute;right:3px;top:6px;border-radius:50%;width:5px;height:5px;background:#b8d8b4}
+.room-prefs .weather-result{display:block;width:100%;text-align:left}
+.room-prefs .weather-actions{margin:8px 0;flex-wrap:wrap;gap:0}
+.room-prefs form input[type=search]{font-size:16px}
+.room-prefs{overscroll-behavior:contain;scroll-padding-block:20px}
+.piano-room button:disabled{cursor:progress;opacity:.65}
+.piano-room .room-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;opacity:0;transition:opacity .5s}
+.piano-room.loaded .room-canvas{opacity:1}
+.piano-room:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#100d0a66,transparent 18%,transparent 75%,#130d0980),radial-gradient(ellipse at 50% 42%,transparent 52%,#100d0a40);pointer-events:none}
+.room-wordmark,.room-tools,.room-player,.room-prefs,.room-quick,.room-hint,.room-alert{position:absolute;z-index:2}
+.room-wordmark{top:26px;left:34px;display:flex;align-items:center;gap:11px;letter-spacing:.03em;font:italic 28px/1 Baskerville,"Iowan Old Style",serif;text-shadow:0 1px 12px #0007;pointer-events:none}
+.room-wordmark i{font:32px/1 Georgia,serif}
+.room-tools,.room-player,.room-quick,.room-prefs{background:var(--glass);border:1px solid var(--line);box-shadow:0 8px 32px #0f08062b;backdrop-filter:blur(18px)}
+.room-tools,.room-player,.room-quick{display:flex;align-items:center;gap:4px;padding:5px;border-radius:50px}
+.room-tools{right:26px;top:20px}
+.room-quick{right:26px;bottom:31px}
+.room-player{bottom:24px;left:50%;transform:translateX(-50%);padding:8px 15px 8px 9px;gap:7px}
+.room-player .room-play{background:#f1e8d9;color:#35261a;width:44px;height:44px;flex-shrink:0}
+.room-player .room-play:hover{background:white}
+.room-player [data-studio=stop]:disabled{background:none;cursor:default;opacity:.38}
+.room-song{width:clamp(130px,21vw,310px);display:flex;flex-direction:column;gap:0;padding:1px 8px 0}
+.room-song .room-title{display:block;min-height:24px;text-align:left;padding:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font:17px/1.35 "Iowan Old Style","Songti TC",serif;background:none}
+.room-song input{margin:0;width:100%;appearance:none;cursor:pointer;height:17px;background:linear-gradient(to right,#fff1dc var(--at),#ffffff45 var(--at)) center / 100% 2px no-repeat}
+.room-song input::-webkit-slider-thumb{appearance:none;border-radius:100%;background:#fff1dc;width:9px;height:9px}
+.room-player .room-source{font-size:12px;white-space:nowrap}
+.room-player .room-ribbon{background:#823d33;min-width:25px;border-radius:2px;clip-path:polygon(0 0,100% 0,100% 100%,50% 86%,0 100%)}
+.room-prefs{top:84px;right:26px;padding:15px 22px 20px;width:min(345px,94vw);border-radius:20px;max-height:calc(100dvh - 102px);z-index:5;overflow:auto}
+.room-prefs h3{border-top:1px solid var(--line);margin:12px 0 6px;padding-top:16px;font-size:14px}
+.room-prefs p{font-size:13px;color:#dfd6c7;margin:6px 0}
+.room-prefs form,.room-prefs label,.room-prefs .prefs-top{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:38px}
+.room-prefs input[type=range]{flex:1;min-width:50px;max-width:155px;accent-color:#ebdbc1}
+.room-prefs output{width:40px;text-align:right;font-variant-numeric:tabular-nums}
+.room-prefs form input{padding:9px 12px;background:#fff1;border:1px solid var(--line);border-radius:9px;color:inherit;flex:1;min-width:0}
+.room-prefs small{display:block;font-size:12px;line-height:1.6;color:#dbcebd}
+.room-prefs a{color:inherit}
+.room-hint,.room-alert{pointer-events:none;color:#fff;background:#201815de;border-radius:9px;padding:6px 11px;font-size:13px}
+.room-hint{transform:translate(14px,14px)}
+.room-hint.room-book-name{left:50%;top:clamp(72px,22%,150px);transform:translateX(-50%);max-width:86%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.room-alert{left:50%;transform:translateX(-50%);bottom:110px}
+.room-placeholder{position:absolute;inset:20%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;font:italic 22px "Iowan Old Style",serif}
+.room-placeholder button:first-of-type{font-size:30px}
+.room-spinner{height:20px;width:20px;border:2px solid #fff4;border-top-color:white;border-radius:50%;animation:studio-spin 1.2s linear infinite}
+@keyframes studio-spin{to{transform:rotate(360deg)}}
+@media(hover:hover){
+  .room-tools button:is(:hover,:focus-visible):after,.room-quick button:is(:hover,:focus-visible):after,.room-player button:is(:hover,:focus-visible)[aria-label]:after{content:attr(aria-label);position:absolute;top:calc(100% + 14px);white-space:nowrap;color:white;font:13px -apple-system,sans-serif;background:#181412e8;padding:6px 9px;border-radius:7px;z-index:10}
+  .room-player button:is(:hover,:focus-visible)[aria-label]:after,.room-quick button:is(:hover,:focus-visible):after{top:auto;bottom:calc(100% + 16px)}
+}
+@media(max-width:960px){
+  .room-wordmark{top:24px;left:18px;font-size:21px}
+  .room-tools{right:14px;top:14px;gap:1px}
+  .room-quick{right:14px;bottom:103px}
+  .room-prefs{right:3vw;top:72px;max-height:calc(100dvh - 85px)}
+  .room-player{width:min(480px,96vw);gap:1px;padding-right:9px;bottom:max(16px,env(safe-area-inset-bottom))}
+  .room-song{flex:1;min-width:0}
+  .room-hint:not(.room-book-name){display:none}
+}
+@media(max-width:510px){.room-wordmark{font-size:0}.room-wordmark i{font-size:29px}}
+@media(max-height:510px){
+  .room-tools{top:max(6px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
+  .room-player{bottom:max(6px,env(safe-area-inset-bottom));width:min(478px,calc(100vw - 170px));left:max(10px,env(safe-area-inset-left));transform:none}
+  .room-quick{bottom:max(10px,env(safe-area-inset-bottom));right:max(8px,env(safe-area-inset-right))}
+  .room-wordmark{top:12px;left:max(14px,env(safe-area-inset-left))}
+  .room-prefs{top:63px;max-height:calc(100dvh - 70px)}
+}
+@media(max-width:615px) and (max-height:510px){
+  .room-player{width:96vw;left:2vw}
+  .room-quick{bottom:calc(76px + env(safe-area-inset-bottom))}
+}
+@media(max-width:360px){.room-wordmark{display:none}.room-tools{left:10px;right:10px;justify-content:space-around}.room-player button{min-width:33px;padding:4px}}
+@media(prefers-reduced-motion:reduce){.piano-room *{transition:none!important}}
+@media(prefers-reduced-motion:reduce){.piano-room *{animation:none;transition:none}}
+
+.room-access:not(:focus-within){position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+.room-access:focus-within{position:absolute;top:90px;left:14px;display:flex;flex-direction:column;gap:8px;background:var(--glass);padding:12px;border-radius:14px;z-index:8}
+@media(hover:hover){.room-tools button:last-child::after,.room-quick button:last-child::after{right:-6px}}
+
+.room-prefs .preference-button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.room-prefs .language .options{left:0;right:auto;top:100%;z-index:3;background:#302923;box-shadow:0 8px 26px #0c080674}
+.room-prefs .language .options button:hover{background:#fff2}
+.room-prefs .language .options svg{stroke:#f9d8af}
+.room-prefs input[type=checkbox]{accent-color:#efd8ba}
+.piano-room[inert] :is(.room-wordmark,.room-tools,.room-player,.room-quick,.room-hint){visibility:hidden}
+
+.room-prefs:focus,.room-prefs h3:focus{outline:none}
+@media(pointer:coarse){
+  .room-prefs label,.room-prefs button{min-height:44px}
+  .room-prefs input[type=range]{height:40px}
+  .room-tools button,.room-quick button{min-width:44px;min-height:44px}
+}
+
+/* The click point stays on the fingertip in all six Blender frames. */
+.room-canvas[data-hand=open]{cursor:grab}
+.room-canvas[data-hand=closed]{cursor:grabbing}
+.room-canvas[data-hand=point]{cursor:pointer}
+.room-canvas[data-hand=copy]{cursor:copy}
+@media (any-pointer:fine) {
+ @supports (cursor:image-set(url('./hands/point-28.png') 1x) 6 4, pointer) {
+  .piano-room {
+    --hand-point: image-set(url('./hands/point-28.png') 1x, url('./hands/point-56.png') 2x, url('./hands/point-84.png') 3x);
+    --hand-open: image-set(url('./hands/open-28.png') 1x, url('./hands/open-56.png') 2x, url('./hands/open-84.png') 3x);
+    --hand-closed: image-set(url('./hands/closed-28.png') 1x, url('./hands/closed-56.png') 2x, url('./hands/closed-84.png') 3x);
+    --hand-press1: image-set(url('./hands/press1-28.png') 1x, url('./hands/press1-56.png') 2x, url('./hands/press1-84.png') 3x);
+    --hand-press2: image-set(url('./hands/press2-28.png') 1x, url('./hands/press2-56.png') 2x, url('./hands/press2-84.png') 3x);
+    --hand-press3: image-set(url('./hands/press3-28.png') 1x, url('./hands/press3-56.png') 2x, url('./hands/press3-84.png') 3x);
+    --hand-press4: image-set(url('./hands/press4-28.png') 1x, url('./hands/press4-56.png') 2x, url('./hands/press4-84.png') 3x);
+    --hand-press5: image-set(url('./hands/press5-28.png') 1x, url('./hands/press5-56.png') 2x, url('./hands/press5-84.png') 3x);
+  }
+  .piano-room :is(button:not(:disabled),a[href],.room-song input,.room-canvas[data-hand=point]){
+    cursor:var(--fingertip,var(--hand-point)) 6 4,pointer;
+  }
+  @media (prefers-reduced-motion:reduce){
+    .piano-room :is(button:not(:disabled),a[href],.room-song input,.room-canvas[data-hand=point]):active{
+      cursor:var(--hand-press5) 6 4,pointer;
+    }
+  }
+  .room-canvas[data-hand=open]{cursor:var(--hand-open) 15 13,grab}
+  .room-canvas[data-hand=closed]{cursor:var(--hand-closed) 15 13,grabbing}
+ }
+}
+.room-canvas[data-hand][data-contact]{cursor:none}
+.room-contact{position:absolute;inset:0 auto auto 0;pointer-events:none;user-select:none;width:28px;height:28px;transform-origin:15px 13px;z-index:1}

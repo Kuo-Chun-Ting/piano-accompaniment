@@ -24,3 +24,5 @@ chord-charts/*
 demo/
 /audio/
 /pdf/
+
+/tools/**/__pycache__/

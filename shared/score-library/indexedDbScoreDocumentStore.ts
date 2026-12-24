@@ -11,6 +11,24 @@ const DOCUMENTS = 'documents'
 const SOURCES = 'sources'
 const AUDIO = 'audio'
 
+// WebKit can open a database and still refuse Blob writes. Keep old recordings readable.
+type ClipBytes = { bytes: ArrayBuffer, type: string }
+type SavedDocument = Omit<ScoreDocument,'thumbnail'> & { thumbnail?: Blob | ClipBytes }
+async function pack(file: Blob): Promise<ClipBytes> {
+  return { bytes: await file.arrayBuffer(), type: file.type }
+}
+function unpack(file: Blob | ClipBytes): Blob {
+  return file instanceof Blob ? file : new Blob([file.bytes], { type: file.type })
+}
+function unpackDocument({thumbnail, ...doc}: SavedDocument): ScoreDocument {
+  return thumbnail ? { ...doc, thumbnail: unpack(thumbnail) } : doc
+}
+async function packInput({document, audio, source}: CreateScoreDocumentInput) {
+  // Finish reading files before starting the transaction.
+  const saved = document.thumbnail ? {...document, thumbnail: await pack(document.thumbnail)} : document
+  return { document: saved, audio: audio ? await pack(audio) : undefined, source }
+}
+
 export async function openIndexedDbScoreDocumentStore(
   factory: IDBFactory, now: () => Date = () => new Date(),
 ): Promise<IndexedDbScoreDocumentStore> {
@@ -30,20 +48,21 @@ export class IndexedDbScoreDocumentStore implements ScoreDocumentStore {
   constructor(private readonly database: IDBDatabase, private readonly now: () => Date) {}
 
   async list(): Promise<ScoreDocumentSummary[]> {
-    const documents = await settle<ScoreDocument[]>(this.objectStore(DOCUMENTS, 'readonly').getAll())
-    return sortNewestFirst(documents.map(summarizeScoreDocument))
+    const documents = await settle<SavedDocument[]>(this.objectStore(DOCUMENTS, 'readonly').getAll())
+    return sortNewestFirst(documents.map(doc => summarizeScoreDocument(unpackDocument(doc))))
   }
 
   async get(id: string): Promise<OpenedScoreDocument | null> {
     const transaction = this.database.transaction([DOCUMENTS, SOURCES], 'readonly')
     const [document, source] = await Promise.all([
-      settle<ScoreDocument | undefined>(transaction.objectStore(DOCUMENTS).get(id)),
+      settle<SavedDocument | undefined>(transaction.objectStore(DOCUMENTS).get(id)),
       settle<ScoreData | undefined>(transaction.objectStore(SOURCES).get(id)),
     ])
-    return document && source ? { document, source } : null
+    return document && source ? { document: unpackDocument(document), source } : null
   }
 
-  async create(input: CreateScoreDocumentInput): Promise<void> {
+  async create(entry: CreateScoreDocumentInput): Promise<void> {
+    const input = await packInput(entry)
     const transaction = this.database.transaction([DOCUMENTS, SOURCES, AUDIO], 'readwrite')
     const done = complete(transaction)
     // Checked in the same transaction, so two tabs creating the same score cannot both write.
@@ -56,7 +75,8 @@ export class IndexedDbScoreDocumentStore implements ScoreDocumentStore {
     await done
   }
 
-  async createMany(inputs: CreateScoreDocumentInput[]): Promise<void> {
+  async createMany(entries: CreateScoreDocumentInput[]): Promise<void> {
+    const inputs = await Promise.all(entries.map(packInput))
     const transaction = this.database.transaction([DOCUMENTS, SOURCES, AUDIO], 'readwrite')
     const done = complete(transaction)
     try {
@@ -92,7 +112,8 @@ export class IndexedDbScoreDocumentStore implements ScoreDocumentStore {
   }
 
   async setThumbnail(id: string, thumbnail: Blob): Promise<void> {
-    await this.update(id, document => ({ ...document, thumbnail }))
+    const bytes = await pack(thumbnail)
+    await this.update(id, document => document, bytes)
   }
 
   async remove(id: string): Promise<void> {
@@ -102,7 +123,8 @@ export class IndexedDbScoreDocumentStore implements ScoreDocumentStore {
   }
 
   async getAudio(id: string): Promise<Blob | null> {
-    return await settle<Blob | undefined>(this.objectStore(AUDIO, 'readonly').get(id)) ?? null
+    const audio = await settle<Blob | ClipBytes | undefined>(this.objectStore(AUDIO, 'readonly').get(id))
+    return audio ? unpack(audio) : null
   }
 
   private objectStore(name: string, mode: IDBTransactionMode): IDBObjectStore {
@@ -110,16 +132,16 @@ export class IndexedDbScoreDocumentStore implements ScoreDocumentStore {
   }
 
   /** Reads and writes in one transaction, so a revision check cannot interleave with another tab's save. */
-  private async update(id: string, change: (document: ScoreDocument) => ScoreDocument | null): Promise<ScoreDocument | null> {
+  private async update(id: string, change: (document: ScoreDocument) => ScoreDocument | null, thumbnail?: ClipBytes): Promise<ScoreDocument | null> {
     const transaction = this.database.transaction(DOCUMENTS, 'readwrite')
     const documents = transaction.objectStore(DOCUMENTS)
-    const document = await settle<ScoreDocument | undefined>(documents.get(id))
+    const document = await settle<SavedDocument | undefined>(documents.get(id))
     if (!document) {
       transaction.abort()
       throw scoreNotFound()
     }
-    const next = change(document)
-    if (next) documents.put(next)
+    const next = change(unpackDocument(document))
+    if (next) documents.put({ ...next, thumbnail: thumbnail ?? document.thumbnail })
     await complete(transaction)
     return next
   }

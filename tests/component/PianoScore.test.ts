@@ -92,6 +92,52 @@ test.each([
   }
 })
 
+/** Each bar is drawn 200 wide, so the fourth bar lies outside a phone. */
+const stub_drawnRow = {
+  template: '<div class="score-system"><svg width="800"><g v-for="n in 8" :key="n" class="vf-stave" /></svg></div>',
+  mounted(this: { $el: HTMLElement }) {
+    this.$el.querySelectorAll<SVGGElement>('.vf-stave').forEach((stave, i) => { stave.getBBox = () => new DOMRect(Math.floor(i / 2) * 200, 0, 200, 40) })
+  },
+}
+
+test.each([
+  { condition: 'next_row', nextBar: 4, paged: false, scrolls: 1 },
+  { condition: 'behind_roll', nextBar: 4, paged: false, covered: true, scrolls: 0 },
+  { condition: 'right_edge', nextBar: 3, paged: false, scrolls: 1 },
+  { condition: 'next_row_on_a_page', nextBar: 4, paged: true, scrolls: 0 },
+  { condition: 'right_edge_on_a_page', nextBar: 3, paged: true, scrolls: 0 },
+])('test_PianoScore_when_pages_are_turned_for_it_then_never_scrolls_itself ($condition)', async ({ nextBar, paged, covered, scrolls }) => {
+  // Arrange: browser geometry is external to the component.
+  const stage = document.createElement('div')
+  stage.setAttribute('data-workspace-scroll', '')
+  Object.defineProperties(stage, { clientWidth: { value: 390 }, scrollWidth: { value: 800 } })
+  document.body.append(stage)
+  vi.spyOn(stage, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 390, 500))
+  const mock_scroll = vi.spyOn(stage, 'scrollTo').mockImplementation(() => {})
+  const position = { elapsedSeconds: 0, totalDurationSeconds: 8, progress: 0, measureIndex: 0, measureProgress: 0, beat: 1, activeEventIds: [] }
+  const wrapper = await mountSuspended(PianoScore, {
+    attachTo: stage,
+    props: { title: 'Page fixture', tempo: 120, version: buildVersion(8), playbackPosition: position, showPlaybackPosition: true, playing: true, exact: true, paged, covered },
+    global: { stubs: { PianoScoreSystem: stub_drawnRow } },
+  })
+  vi.spyOn(wrapper.findAll('.system-row')[1]!.element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 600, 800, 300))
+
+  // Act
+  await wrapper.setProps({ playbackPosition: { ...position, measureIndex: nextBar, measureProgress: 0.5 } })
+  await wrapper.vm.$nextTick()
+
+  // Assert
+  expect(mock_scroll).toHaveBeenCalledTimes(scrolls)
+  if (covered) {
+    await wrapper.setProps({ covered: false, playing: false })
+    await wrapper.vm.$nextTick()
+    expect(mock_scroll).toHaveBeenCalledTimes(1)
+  }
+  wrapper.unmount()
+  stage.remove()
+  vi.restoreAllMocks()
+})
+
 function buildVersion(count = 4): ScoreVersion {
   return {
     measures: Array.from({ length: count }, (_, index) => buildMeasure(index)),
@@ -156,4 +202,99 @@ test('test_PianoScore_when_editing_multiple_bars_then_shows_chord_and_pedal_hint
     expect(line.findAll('[aria-label="Add pedal"]').map(button => button.text())).toEqual(['Ped.'])
   }
   wrapper.unmount()
+})
+
+test.each([
+  { condition: 'no_practice_tempo', practiceTempo: undefined, marking: '♩ = 96' },
+  { condition: 'practice_tempo', practiceTempo: 72, marking: '♩ = 72' },
+])('test_PianoScore_when_tempo_is_marked_then_shows_only_the_current_one ($condition)', async ({ practiceTempo, marking }) => {
+  // Arrange & Act
+  const wrapper = await mountMarking({ practiceTempo })
+
+  // Assert
+  expect(wrapper.get('.score-marking').text()).toBe(marking)
+  wrapper.unmount()
+})
+
+test('test_PianoScore_when_editing_at_a_practice_tempo_then_the_mark_opens_the_original_one', async () => {
+  // Arrange
+  const wrapper = await mountMarking({ practiceTempo: 72, editingLyrics: true, draftLyrics: [[]] })
+  try {
+    const marking = wrapper.get('.score-marking')
+
+    // Act
+    await marking.get('button').trigger('click')
+
+    // Assert
+    expect(marking.text()).toBe('♩ = 72')
+    expect(document.querySelector<HTMLInputElement>('.editor input[type=number]')!.value).toBe('96')
+  } finally { wrapper.unmount() }
+})
+
+function mountMarking(props: { practiceTempo?: number, editingLyrics?: boolean, draftLyrics?: [][] }) {
+  return mountSuspended(PianoScore, {
+    props: {
+      title: 'Marking', tempo: 96, version: buildVersion(1), exact: true, showPlaybackPosition: false, ...props,
+      playbackPosition: { elapsedSeconds: 0, totalDurationSeconds: 4, progress: 0, measureIndex: 0, measureProgress: 0, beat: 1, activeEventIds: [] },
+    },
+    global: { stubs: { PianoScoreSystem: true } },
+  })
+}
+
+test('test_PianoScore_when_previewing_a_seek_then_only_the_handle_moves', async () => {
+  // Arrange
+  const playbackPosition = { elapsedSeconds: 1, totalDurationSeconds: 16, progress: .0625, measureIndex: 0, measureProgress: .5, beat: 3, activeEventIds: [] }
+  const wrapper = await mountSuspended(PianoScore, {
+    props: { title: 'Seek', tempo: 120, version: buildVersion(8), playbackPosition, showPlaybackPosition: true, exact: true },
+    global: { stubs: { PianoScoreSystem: stub_drawnRow } },
+  })
+  try {
+    await wrapper.setProps({ playbackPosition: { ...playbackPosition, measureProgress: .25 } })
+    await wrapper.vm.$nextTick()
+    const handle = wrapper.get<HTMLInputElement>('.system-progress')
+    const left = wrapper.get<HTMLElement>('.playhead').element.style.left
+
+    // Act
+    handle.element.value = '.8'
+    await handle.trigger('input')
+
+    // Assert
+    expect(handle.element.valueAsNumber).toBeCloseTo(.8)
+    expect(wrapper.get<HTMLElement>('.playhead').element.style.left).toBe(left)
+    expect(wrapper.emitted('seekMeasure')).toBeUndefined()
+    await handle.trigger('change')
+    expect(wrapper.emitted('seekMeasure')).toHaveLength(1)
+  } finally { wrapper.unmount() }
+})
+
+test('test_PianoScore_when_stopped_behind_the_room_then_returns_to_the_top_on_reveal_only', async () => {
+  // Arrange
+  const stage = document.createElement('div')
+  stage.setAttribute('data-workspace-scroll', '')
+  document.body.append(stage)
+  const scroll = vi.spyOn(stage, 'scrollTo').mockImplementation(() => {})
+  const position = { elapsedSeconds: 8, totalDurationSeconds: 16, progress: .5, measureIndex: 4, measureProgress: 0, beat: 1, activeEventIds: [] }
+  const wrapper = await mountSuspended(PianoScore, {
+    attachTo: stage,
+    props: { title: 'Return', tempo: 120, version: buildVersion(8), playbackPosition: position, showPlaybackPosition: true, exact: true },
+    global: { stubs: { PianoScoreSystem: stub_drawnRow } },
+  })
+  try {
+    // Act
+    await wrapper.setProps({ covered: true })
+    await wrapper.setProps({ showPlaybackPosition: false, playbackPosition: { ...position, elapsedSeconds: 0, progress: 0, measureIndex: 0 } })
+    // Assert
+    expect(scroll).not.toHaveBeenCalled()
+    await wrapper.setProps({ covered: false })
+    await wrapper.vm.$nextTick()
+    expect(scroll).toHaveBeenCalledExactlyOnceWith({ top: 0, left: 0 })
+    await wrapper.setProps({ covered: true })
+    await wrapper.setProps({ covered: false })
+    await wrapper.vm.$nextTick()
+    expect(scroll).toHaveBeenCalledTimes(1)
+  } finally {
+    wrapper.unmount()
+    scroll.mockRestore()
+    stage.remove()
+  }
 })

@@ -15,6 +15,8 @@ Run `npm run models:deploy` once and whenever [models.json](scripts/audio-score/
 
 Open [http://localhost:3200/](http://localhost:3200/), choose a WAV file or record a clip, then select **Transcribe**. Copy `.env.example` to `.env` only if you need a different port.
 
+Open the [3D studio](http://localhost:3200/studio/) to use the piano room, sheet music and piano roll. Both views share the same library in the same browser at localhost:3200. See the [studio guide](docs/studio/README.md).
+
 To stop:
 
 ```bash

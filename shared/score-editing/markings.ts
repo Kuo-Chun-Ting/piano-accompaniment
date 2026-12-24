@@ -29,11 +29,15 @@ export function changePedal(
 ): ScorePedalInterval[] {
   const result = intervals.filter((_, i) => i !== index)
   if (!next) return result
-  const anchor = intervals[index]?.startBeatOffset ?? next.startBeatOffset
+  const original = intervals[index]
+  const anchor = original?.startBeatOffset ?? next.startBeatOffset
   const left = result.filter(item => item.startBeatOffset < anchor).at(-1)?.endBeatOffset ?? 0
   const right = result.find(item => item.startBeatOffset >= anchor)?.startBeatOffset ?? length
-  const startBeatOffset = Math.max(left, Math.round(next.startBeatOffset * 2) / 2)
-  const endBeatOffset = Math.min(right, Math.round(next.endBeatOffset * 2) / 2)
+  // Detected timings can fall between half beats. Snap only the edge being edited.
+  const snap = (beat: number, boundary: number, previous?: number) =>
+    beat === previous || beat === boundary ? beat : Math.round(beat * 2) / 2
+  const startBeatOffset = Math.max(left, snap(next.startBeatOffset, left, original?.startBeatOffset))
+  const endBeatOffset = Math.min(right, snap(next.endBeatOffset, right, original?.endBeatOffset))
   if (endBeatOffset <= startBeatOffset) return intervals
   return [...result, { startBeatOffset, endBeatOffset }].sort((a, b) => a.startBeatOffset - b.startBeatOffset)
 }

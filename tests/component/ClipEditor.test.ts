@@ -123,7 +123,7 @@ test('test_ClipEditor_when_cancelled_then_ignores_late_result_and_preserves_sele
   finish(new File(['RIFF0000WAVE'], 'late.wav'))
   await flushPromises()
   // Assert
-  expect(wrapper.find('.clip-record').exists()).toBe(true)
+  expect(wrapper.get('.clip-record').attributes('aria-pressed')).toBe('false')
   expect(wrapper.find('.filename').exists()).toBe(false)
   expect(mock_fetch).not.toHaveBeenCalled()
   wrapper.unmount()
@@ -395,6 +395,32 @@ test('test_ClipEditor_when_recording_then_ignores_playback_and_keyboard_until_ca
   wrapper.unmount()
 })
 
+test('test_ClipEditor_when_recording_then_holds_the_button_down_and_asks_to_share_only_until_it_starts', async () => {
+  // Arrange
+  mock_record.mockReturnValueOnce(new Promise(() => {}))
+  const wrapper = await editor()
+  const record = wrapper.get<HTMLButtonElement>('.clip-record')
+
+  // Act
+  await record.trigger('click')
+  const waiting = wrapper.get('.clip-buttons').text()
+  mock_record.mock.calls[0]![2].progress(22)
+  await flushPromises()
+  await record.trigger('click')
+
+  // Assert
+  expect(waiting).toContain('Share this tab with audio')
+  expect(wrapper.get('.clip-buttons').text()).toBe('00:22 / 01:00Cancel recording')
+  expect(wrapper.get('.clip-editor h2').classes()).toContain('unseen')
+  expect(record.attributes()).toMatchObject({ 'aria-pressed': 'true', 'aria-disabled': 'true' })
+  expect(mock_record).toHaveBeenCalledOnce()
+  // The button keeps the focus, so Escape still cancels.
+  await record.trigger('keydown', { key: 'Escape' })
+  expect(record.attributes('aria-pressed')).toBe('false')
+  expect(wrapper.get('.clip-editor h2').classes()).not.toContain('unseen')
+  wrapper.unmount()
+})
+
 test('test_ClipEditor_when_video_pauses_during_seek_then_play_button_recovers_without_timeout', async () => {
   // Arrange
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
@@ -471,6 +497,104 @@ test('test_ClipEditor_when_stopped_mid_seek_then_keeps_start_and_ignores_old_pos
   expect(stop.attributes('disabled')).toBeDefined()
   expect(wrapper.get('.clip-listen').attributes('aria-label')).toBe('Play')
   expect(wrapper.get('[data-time=end]').element).toHaveProperty('value', '02:55')
+  wrapper.unmount()
+})
+
+test.each(['.clip-stop', '.clip-listen'])('test_ClipEditor_when_%s_is_pressed_before_the_video_starts_then_it_stays_stopped', async control => {
+  // Arrange
+  vi.useFakeTimers({ toFake: ['performance', 'setInterval', 'clearInterval'] })
+  const wrapper = await editor()
+  await wrapper.get('.clip-listen').trigger('click')
+  stub_player.state = 'buffering'
+  await vi.advanceTimersByTimeAsync(40)
+
+  // Act: YouTube can miss a pause that arrives before the video has started.
+  await wrapper.get(control).trigger('click')
+  await vi.advanceTimersByTimeAsync(200)
+  const before = mock_pause.mock.calls.length
+  stub_player.state = 'playing'
+  mock_create.mock.calls[0]![4]('playing')
+  const after = mock_pause.mock.calls.length
+  await vi.advanceTimersByTimeAsync(80)
+
+  // Assert
+  expect(before).toBe(1)
+  expect(after).toBe(2)
+  expect(mock_preview).toHaveBeenCalledOnce()
+  expect(wrapper.get('.clip-listen').attributes('aria-label')).toBe('Play')
+  wrapper.unmount()
+})
+
+test('test_ClipEditor_when_stopped_while_a_paused_seek_is_loading_then_shows_the_start_frame', async () => {
+  // Arrange
+  vi.useFakeTimers({ toFake: ['performance', 'setInterval', 'clearInterval'] })
+  const wrapper = await editor()
+  await wrapper.get('.playhead').trigger('keydown', { key: 'ArrowRight' })
+  stub_player.state = 'buffering'
+  await vi.advanceTimersByTimeAsync(40)
+
+  // Act
+  await wrapper.get('.clip-stop').trigger('click')
+  Object.assign(stub_player, { state: 'paused', position: 5 })
+  await vi.advanceTimersByTimeAsync(40)
+
+  // Assert
+  expect(stub_player.seek.mock.calls).toEqual([[5], [0]])
+  expect(wrapper.get('.playhead').attributes('aria-valuenow')).toBe('0')
+  wrapper.unmount()
+})
+
+test('test_ClipEditor_when_the_video_ends_then_brings_its_last_frame_back_in_silence', async () => {
+  // Arrange
+  const { wrapper, report, head } = await dragFixture()
+  await wrapper.get('[data-time=start]').setValue('03:30')
+  await wrapper.get('[data-time=end]').setValue('03:40')
+  await wrapper.get('.clip-listen').trigger('click')
+  await report('playing', 210)
+  await vi.advanceTimersByTimeAsync(40)
+
+  // Act: the end screen of YouTube covers the video.
+  await report('ended', 220)
+  await vi.advanceTimersByTimeAsync(120)
+  const loading = { frames: stub_player.reloadFrame.mock.calls.slice(), muted: stub_player.muted }
+  await report('playing', 219.1)
+  await report('paused', 219.1)
+  await vi.advanceTimersByTimeAsync(40)
+  stub_player.position = 219.9
+  await vi.advanceTimersByTimeAsync(40)
+
+  // Assert: it plays for a moment while it loads, so it starts early enough not to end again.
+  expect(loading).toEqual({ frames: [[219]], muted: true })
+  expect(stub_player.reloadFrame).toHaveBeenCalledOnce()
+  expect(stub_player.seek).toHaveBeenLastCalledWith(219.9)
+  expect(stub_player.muted).toBe(false)
+  expect(head()).toBe('220')
+  expect(wrapper.find('.clip-error').exists()).toBe(false)
+  expect(wrapper.get('.clip-record').attributes('disabled')).toBeUndefined()
+  wrapper.unmount()
+})
+
+test('test_ClipEditor_when_recording_fails_at_the_end_then_brings_the_video_back_and_can_record_again', async () => {
+  // Arrange
+  const take = Promise.withResolvers<File>()
+  mock_record.mockReturnValueOnce(take.promise).mockReturnValueOnce(new Promise(() => {}))
+  const { wrapper, report } = await dragFixture()
+  await wrapper.get('.clip-record').trigger('click')
+
+  // Act
+  stub_player.state = 'ended'
+  take.reject(new Error('silent'))
+  await flushPromises()
+  await vi.advanceTimersByTimeAsync(120)
+  const frames = stub_player.reloadFrame.mock.calls.slice()
+  await report('playing', 0)
+  await report('paused', 0)
+  await vi.advanceTimersByTimeAsync(80)
+  await wrapper.get('.clip-record').trigger('click')
+
+  // Assert
+  expect(frames).toEqual([[0]])
+  expect(mock_record).toHaveBeenCalledTimes(2)
   wrapper.unmount()
 })
 
@@ -580,6 +704,31 @@ async function dragFixture() {
     head: () => wrapper.get('.playhead').attributes('aria-valuenow'),
   }
 }
+
+test.each([
+  // One pixel is one second here. The clip runs from 0 to its longest length, 60 seconds.
+  { side: 'end', from: 60, inside: 40, beyond: 70, moved: ['0', '40'] },
+  { side: 'start', from: 0, inside: 20, beyond: -10, moved: ['20', '60'] },
+])('test_ClipEditor_when_an_end_is_dragged_past_its_limit_then_only_that_end_reacts_and_stops_there ($side)', async ({ side, from, inside, beyond, moved }) => {
+  // Arrange
+  const { wrapper, down, move, up } = await dragFixture()
+  const at = async (x: number) => {
+    await move(x)
+    const { 'data-drag': marked, 'data-past': past } = wrapper.get('.timeline').attributes()
+    return { marked, past, range: ['start', 'end'].map(end => wrapper.get(`[data-side=${end}]`).attributes('aria-valuenow')) }
+  }
+
+  // Act
+  await down(`[data-side=${side}]`, from)
+  const seen = [await at(inside), await at(beyond), await at(inside)]
+  await up(inside)
+
+  // Assert
+  const reacts = (range: string[]) => ({ marked: side, past: undefined, range })
+  expect(seen).toEqual([reacts(moved), reacts(['0', '60']), reacts(moved)])
+  expect(wrapper.get('.timeline').attributes('data-drag')).toBeUndefined()
+  wrapper.unmount()
+})
 
 test('test_ClipEditor_when_dragging_inside_selection_then_only_moves_range_after_threshold', async () => {
   // Arrange
@@ -847,7 +996,7 @@ test('test_ClipEditor_when_home_during_playback_then_restarts_selection_without_
   expect(wrapper.get('.playhead').attributes('aria-valuenow')).toBe('115')
   expect(listen.attributes('aria-label')).toBe('Pause')
   expect(stop.attributes('aria-keyshortcuts')).toBeUndefined()
-  expect(stop.attributes('title')).not.toContain('Home')
+  expect(stop.attributes('aria-description')).toBe('Stop and return to the start of the selection')
   stub_player.position = 115.5
   await vi.advanceTimersByTimeAsync(40)
   expect(wrapper.get('.playhead').attributes('aria-valuenow')).toBe('115.5')
@@ -856,4 +1005,78 @@ test('test_ClipEditor_when_home_during_playback_then_restarts_selection_without_
   expect(listen.attributes('aria-label')).toBe('Play')
   expect(wrapper.get('.playhead').attributes('aria-valuenow')).toBe('115')
   wrapper.unmount()
+})
+
+test('test_ClipEditor_when_time_is_typed_with_a_point_then_reads_minutes_and_seconds', async () => {
+  // Arrange
+  const wrapper = await editor()
+  const start = wrapper.get<HTMLInputElement>('[data-time=start]')
+  // Act
+  await start.setValue('1.30')
+  // Assert
+  expect(start.element.value).toBe('01:30')
+  expect(start.attributes('inputmode')).toBe('decimal')
+  await start.setValue('1.65')
+  expect(start.element.value).toBe('01:30')
+  await start.setValue('1:32')
+  expect(start.element.value).toBe('01:32')
+  await start.setValue('1,30')
+  expect(start.element.value).toBe('01:30')
+  wrapper.unmount()
+})
+
+test('test_ClipEditor_when_a_typed_start_is_near_the_end_then_keeps_that_start_and_shortens_only_the_tail', async () => {
+  // Arrange
+  stub_player.duration = 104
+  const wrapper = await editor()
+  const start = wrapper.get<HTMLInputElement>('[data-time=start]')
+  const end = wrapper.get<HTMLInputElement>('[data-time=end]')
+  expect([start.element.value, end.element.value]).toEqual(['00:00', '01:00'])
+  // Act
+  await start.setValue('1.30')
+  // Assert
+  expect([start.element.value, end.element.value]).toEqual(['01:30', '01:44'])
+  expect(wrapper.get('.playhead').attributes('aria-valuenow')).toBe('90')
+  await start.setValue('1:44')
+  expect([start.element.value, end.element.value]).toEqual(['01:43', '01:44'])
+  wrapper.unmount()
+})
+
+test.each([
+  ['start', '1.30', '01:30', '02:30'],
+  ['end', '0.45', '00:00', '00:45'],
+])('test_ClipEditor_when_rotating_while_typing_%s_then_keeps_the_text_until_committed', async (side, text, start, end) => {
+  // Arrange
+  let resize!: (width: number) => void
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private readonly callback: ResizeObserverCallback) {}
+    observe(node: Element) {
+      if (node.matches('.timeline')) {
+        resize = width => this.callback([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver)
+      }
+    }
+    disconnect() {}
+    unobserve() {}
+  })
+  try {
+    const wrapper = await editor()
+    const field = wrapper.get<HTMLInputElement>('[data-time=' + side + ']')
+    await field.trigger('focus')
+    field.element.value = text
+    await field.trigger('input')
+
+    // Act
+    for (const width of [920, 255]) {
+      resize(width)
+      await flushPromises()
+      expect(field.element.value).toBe(text)
+    }
+    await field.trigger('change')
+
+    // Assert
+    expect(wrapper.get<HTMLInputElement>('[data-time=start]').element.value).toBe(start)
+    expect(wrapper.get<HTMLInputElement>('[data-time=end]').element.value).toBe(end)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

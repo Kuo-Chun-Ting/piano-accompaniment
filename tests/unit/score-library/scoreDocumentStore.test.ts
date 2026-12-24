@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest'
-import { IDBFactory } from 'fake-indexeddb'
+import { expect, test, vi } from 'vitest'
+import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
 import { createScoreDocument, type ScoreDocumentStore } from '../../../shared/score-library/scoreDocument'
 import { MemoryScoreDocumentStore } from '../../../shared/score-library/memoryScoreDocumentStore'
 import { openIndexedDbScoreDocumentStore } from '../../../shared/score-library/indexedDbScoreDocumentStore'
@@ -239,4 +239,65 @@ test.each(stores)('test_createMany_when_second_id_exists_then_rolls_back_and_all
   await store.rename('copy', 'changed')
   expect((await store.get('another'))?.document.title).toBe('楓')
   expect(await store.list()).toHaveLength(3)
+})
+
+test('test_save_when_legacy_blobs_and_new_scores_coexist_then_preserves_both_recordings_and_the_cover', async () => {
+  // Arrange
+  const factory = new IDBFactory()
+  const store = await openIndexedDbScoreDocumentStore(factory)
+  const now = new Date('2026-12-11T09:00:00Z')
+  const legacy = createScoreDocument({ id: 'old', title: 'Sonata', now })
+  const request = factory.open('piano-accompaniment')
+  await new Promise<void>((resolve, reject) => {
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      const tx = request.result.transaction(['documents', 'sources', 'audio'], 'readwrite')
+      tx.oncomplete = () => resolve()
+      tx.onabort = () => reject(tx.error)
+      tx.objectStore('documents').add({ ...legacy, thumbnail: new Blob(['cover'], { type: 'image/png' }) })
+      tx.objectStore('sources').add(buildAudioScoreFixture(), legacy.id)
+      tx.objectStore('audio').add(new Blob(['original'], { type: 'audio/flac' }), legacy.id)
+      request.result.close()
+    }
+  })
+
+  // Act
+  await store.save(legacy.id, { lyrics }, 0)
+  await store.create({
+    document: createScoreDocument({ id: 'new', title: 'Prelude', now }),
+    source: buildAudioScoreFixture(), audio: new Blob(['new recording']),
+  })
+
+  // Assert
+  const opened = await store.get(legacy.id)
+  expect(opened?.document.edits).toEqual({ lyrics })
+  expect(await opened?.document.thumbnail?.text()).toBe('cover')
+  expect(await (await store.getAudio(legacy.id))?.text()).toBe('original')
+  expect(await (await store.getAudio('new'))?.text()).toBe('new recording')
+  expect(await store.list()).toHaveLength(2)
+})
+
+test('test_indexedDB_when_browser_rejects_blob_writes_then_round_trips_audio_and_thumbnail', async () => {
+  // Arrange
+  const store = await openIndexedDbScoreDocumentStore(new IDBFactory())
+  const original = IDBObjectStore.prototype.put
+  const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function(this: IDBObjectStore, value, ...keys) {
+    if (value instanceof Blob || value.thumbnail instanceof Blob) throw new Error('Cannot store a Blob')
+    return original.call(this, value, ...keys)
+  })
+  const document = createScoreDocument({ id: 'music', title: 'Sonata', now: new Date() })
+  try {
+    // Act
+    await store.create({ document, source: buildAudioScoreFixture(), audio: new Blob(['music'], {type:'audio/flac'}) })
+    await store.setThumbnail('music', new Blob(['cover'], {type:'image/png'}))
+    await store.rename('music', 'Andante')
+    const audio = await store.getAudio('music')
+    // Assert
+    expect(audio?.type).toBe('audio/flac')
+    expect(await audio?.text()).toBe('music')
+    expect(await (await store.list())[0]?.thumbnail?.text()).toBe('cover')
+    expect((await store.get('music'))?.document.thumbnail?.type).toBe('image/png')
+  } finally {
+    put.mockRestore()
+  }
 })

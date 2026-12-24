@@ -1,3 +1,4 @@
+import { readTimeline, type Attack } from '../arrangement/scoreTimeline'
 import type { ScoreEvent, ScoreStaff, ScoreVersion } from '../arrangement/types'
 import { chroma, namesForSignature, noteValue, pitchToMidi, spellPitch } from '../arrangement/pitch'
 import type { ScoreEdits } from '../score-library/scoreDocument'
@@ -30,33 +31,14 @@ export function sourcePitch(display: string, offset: number, signature = 'C'): s
 }
 
 // A single key press can have several noteheads, including on both sides of a barline.
-export function noteSpans(version: ScoreVersion): NoteSpan[] {
+export function noteSpans(version: ScoreVersion, timeline: Attack[] = readTimeline(version)): NoteSpan[] {
   const result: NoteSpan[] = []
-  const tied = new Map<string, NoteSpan>()
-  version.measures.forEach((measure, bar) => {
-    for (const staff of measure.staves) {
-      for (const voice of staff.voices) {
-        for (const event of voice.events) {
-          const start = bar * 4 + event.startBeat - 1
-          for (const note of event.notes) {
-            const key = staff.id + note.pitch
-            const previous = note.tieFromPrevious && tied.get(key)
-            let span: NoteSpan
-            if (previous && previous.start + previous.duration === start) {
-              span = previous
-              span.duration += event.durationBeats
-            } else {
-              span = { staff: staff.id, start, duration: event.durationBeats, pitch: note.pitch }
-              if (note.finger) span.finger = note.finger
-              result.push(span)
-            }
-            if (note.tieToNext) tied.set(key, span)
-            else tied.delete(key)
-          }
-        }
-      }
-    }
-  })
+  for (const { staffId, start, duration, note } of timeline) {
+    if (!note) continue
+    const span: NoteSpan = { staff: staffId, start, duration, pitch: note.pitch }
+    if (note.finger) span.finger = note.finger
+    result.push(span)
+  }
   return result.sort((a, b) => a.start - b.start || pitchToMidi(a.pitch) - pitchToMidi(b.pitch))
 }
 

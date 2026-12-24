@@ -1,6 +1,6 @@
-import type { ScoreNote, ScorePedalInterval, ScoreVersion } from '../arrangement/types'
-
-export const BEATS_PER_MEASURE = 4
+import type { ScorePedalInterval, ScoreVersion } from '../arrangement/types'
+import { BEATS_PER_MEASURE, measureAt, readTimeline, type Attack } from '../arrangement/scoreTimeline'
+export { BEATS_PER_MEASURE } from '../arrangement/scoreTimeline'
 
 export type PlaybackEvent = {
   id: string
@@ -33,19 +33,18 @@ export type PlaybackPosition = {
   activeEventIds: string[]
 }
 
-type NotationEventInput = {
-  baseEvent: Omit<PlaybackEvent, 'pitches'>
-  notes: ScoreNote[]
-  sequence: number
-}
-
-export function buildPlaybackSchedule(version: ScoreVersion, bpm: number): PlaybackSchedule {
+export function buildPlaybackSchedule(version: ScoreVersion, bpm: number, timeline: Attack[] = readTimeline(version)): PlaybackSchedule {
   const secondsPerBeat = 60 / bpm
-  const events = buildNotationEvents(version.measures, secondsPerBeat)
+  const events = timeline.map(({ start, event, measureIndex, staffId, voiceId, eventIndex, duration, note }) => ({
+    id: `measure-${measureIndex}-${staffId}-${voiceId}-${eventIndex}`,
+    measureIndex, staffId, voiceId, eventIndex, startBeat: event.startBeat, durationBeats: duration,
+    startSeconds: start * secondsPerBeat, durationSeconds: duration * secondsPerBeat,
+    pitches: note ? [note.pitch] : [],
+  }))
   applyPedalSustain(events, version.pedalIntervals ?? [], secondsPerBeat)
 
   return {
-    events: events.sort((left, right) => left.startSeconds - right.startSeconds),
+    events,
     totalDurationSeconds: version.measures.length * BEATS_PER_MEASURE * secondsPerBeat,
     secondsPerBeat,
     measureCount: version.measures.length,
@@ -80,14 +79,11 @@ export function buildPlaybackPosition(
   elapsedSeconds: number,
 ): PlaybackPosition {
   const elapsed = Math.min(Math.max(elapsedSeconds, 0), schedule.totalDurationSeconds)
-  const measureDurationSeconds = BEATS_PER_MEASURE * schedule.secondsPerBeat
-  const atEnd = elapsed === schedule.totalDurationSeconds && schedule.measureCount > 0
-  const measureIndex = atEnd
-    ? schedule.measureCount - 1
-    : Math.min(Math.floor(elapsed / measureDurationSeconds), Math.max(schedule.measureCount - 1, 0))
-  const measureElapsed = atEnd ? measureDurationSeconds : elapsed - measureIndex * measureDurationSeconds
-  const measureProgress = measureDurationSeconds === 0 ? 0 : measureElapsed / measureDurationSeconds
-  const beat = atEnd ? BEATS_PER_MEASURE : measureProgress * BEATS_PER_MEASURE + 1
+  const offset = elapsed / schedule.secondsPerBeat
+  const measureIndex = measureAt(offset, schedule.measureCount)
+  const within = Math.max(0, offset - measureIndex * BEATS_PER_MEASURE)
+  const measureProgress = within / BEATS_PER_MEASURE
+  const beat = measureProgress >= 1 ? BEATS_PER_MEASURE : within + 1
 
   return {
     elapsedSeconds: elapsed,
@@ -114,75 +110,4 @@ export function retimePlaybackSeconds(
 ): number {
   const absoluteBeatOffset = elapsedSeconds / fromSecondsPerBeat
   return absoluteBeatOffset * (60 / toBpm)
-}
-
-function buildNotationEvents(
-  measures: ScoreVersion['measures'],
-  secondsPerBeat: number,
-): PlaybackEvent[] {
-  const playbackEvents: PlaybackEvent[] = []
-  const tiedEventsByPitch = new Map<string, PlaybackEvent>()
-
-  for (const { baseEvent, notes } of collectNotationEvents(measures, secondsPerBeat)) {
-    if (notes.length === 0) {
-      playbackEvents.push({ ...baseEvent, pitches: [] })
-    }
-
-    for (const note of notes) {
-      const tieKey = `${baseEvent.staffId}:${note.pitch}`
-      const previous = tiedEventsByPitch.get(tieKey)
-      let current: PlaybackEvent
-      if (note.tieFromPrevious && previous) {
-        previous.durationBeats += baseEvent.durationBeats
-        previous.durationSeconds += baseEvent.durationBeats * secondsPerBeat
-        current = previous
-      } else {
-        current = { ...baseEvent, pitches: [note.pitch] }
-        playbackEvents.push(current)
-      }
-
-      if (note.tieToNext) {
-        tiedEventsByPitch.set(tieKey, current)
-      } else {
-        tiedEventsByPitch.delete(tieKey)
-      }
-    }
-  }
-
-  return playbackEvents
-}
-
-function collectNotationEvents(
-  measures: ScoreVersion['measures'],
-  secondsPerBeat: number,
-): NotationEventInput[] {
-  const events: NotationEventInput[] = []
-  let sequence = 0
-
-  measures.forEach((measure, measureIndex) => {
-    measure.staves.forEach((staff) => {
-      staff.voices.forEach((voice) => {
-        voice.events.forEach((event, eventIndex) => {
-          const baseEvent = {
-            id: `measure-${measureIndex}-${staff.id}-${voice.id}-${eventIndex}`,
-            measureIndex,
-            staffId: staff.id,
-            voiceId: voice.id,
-            eventIndex,
-            startBeat: event.startBeat,
-            durationBeats: event.durationBeats,
-            startSeconds: (measureIndex * BEATS_PER_MEASURE + event.startBeat - 1) * secondsPerBeat,
-            durationSeconds: event.durationBeats * secondsPerBeat,
-          }
-
-          events.push({ baseEvent, notes: event.notes, sequence })
-          sequence += 1
-        })
-      })
-    })
-  })
-
-  return events.sort((left, right) =>
-    left.baseEvent.startSeconds - right.baseEvent.startSeconds
-    || left.sequence - right.sequence)
 }

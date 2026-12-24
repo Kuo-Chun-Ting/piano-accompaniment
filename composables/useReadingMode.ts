@@ -123,6 +123,13 @@ export function useReadingMode({ root, stage, neighbors, canEnter, beforeEnter }
     }
   }
 
+  /** Renews one part of the copies. Nothing is laid out again, so the open page and a running slide stay as they are. */
+  function refreshNeighbors(selector: string) {
+    const current = sheet()?.querySelector(selector)
+    if (!current) return
+    for (const copy of neighbors.value?.querySelectorAll(selector) ?? []) copy.replaceWith(current.cloneNode(true))
+  }
+
   function layoutPages() {
     const area = stage.value
     const element = sheet()
@@ -150,6 +157,16 @@ export function useReadingMode({ root, stage, neighbors, canEnter, beforeEnter }
     }
     offset.value = 0
     motion.value = 'rest'
+  }
+
+  /** Shows the page that holds a bar, counted from 1. The same line is kept when the window changes size and when reading ends. */
+  function showBar(bar: number) {
+    const row = rows().findIndex(item => Number(item.dataset.lastBar) >= bar)
+    // A page held by a finger is not taken away.
+    if (row < 0 || motion.value === 'drag') return
+    settle()
+    anchorRow = row
+    pageIndex.value = findScorePage(pages.value, row)
   }
 
   /** Slides from wherever the page is now: 1 to the next page, -1 to the previous, 0 back into place. */
@@ -284,7 +301,7 @@ export function useReadingMode({ root, stage, neighbors, canEnter, beforeEnter }
     pages.value = []
     fullscreen = false
     queueFullscreen(() => document.fullscreenElement ? document.exitFullscreen() : undefined)
-    // Show the page's first line just below the toolbar.
+    // Show the line being played, or the first of a page turned by hand, just below the toolbar.
     await nextTick()
     const area = stage.value
     const row = rows()[anchorRow]
@@ -294,8 +311,12 @@ export function useReadingMode({ root, stage, neighbors, canEnter, beforeEnter }
   }
 
   function onKey(event: KeyboardEvent) {
-    if (event.metaKey || event.ctrlKey || event.altKey) return
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
     if (reading.value) {
+      if (event.key !== 'Escape' && event.target instanceof Element) {
+        if (event.target.closest('input, [role=slider], [contenteditable]')) return
+        if (event.code === 'Space' && event.target.closest('button')) return
+      }
       if (event.code === 'Escape' || event.key === 'Escape') void leave()
       else if (NEXT_PAGE_KEYS.has(event.code)) void turnPage(1)
       else if (PREVIOUS_PAGE_KEYS.has(event.code)) void turnPage(-1)
@@ -344,5 +365,5 @@ export function useReadingMode({ root, stage, neighbors, canEnter, beforeEnter }
     document.removeEventListener('fullscreenchange', onFullscreenChange)
   })
 
-  return { reading, exitIdle, pageIndex, pageCount: computed(() => pages.value.length), sheetStyle, neighborStyle, enter, leave, showExit }
+  return { reading, exitIdle, pageIndex, pageCount: computed(() => pages.value.length), sheetStyle, neighborStyle, enter, leave, showBar, showExit, refreshNeighbors, turnPage }
 }

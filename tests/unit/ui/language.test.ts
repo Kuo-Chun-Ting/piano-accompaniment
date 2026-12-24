@@ -33,13 +33,27 @@ test('test_resolveLanguage_when_preference_is_stored_then_uses_only_supported_la
 
 test('test_messages_when_keys_are_built_dynamically_then_english_covers_stages_examples_and_modes', () => {
   // Arrange
-  const { transcription, examples, key } = messages.en
+  const { transcription, stages: studioStages, examples, key } = messages.en
   // Act
   const stages = [...AUDIO_SCORE_PHASES, audioScoreStageKey('starting'), audioScoreStageKey('unknown')]
   // Assert
-  for (const stage of stages) expect(transcription).toHaveProperty(stage)
+  for (const stage of stages) {
+    expect(transcription).toHaveProperty(stage)
+    expect(studioStages).toHaveProperty(stage)
+  }
   for (const example of scoreExamples) expect(examples).toHaveProperty(example.slug)
   for (const mode of ['major', 'minor']) expect(key).toHaveProperty(mode)
+})
+
+test('test_messages_when_playing_in_chinese_then_room_and_workspace_share_source_names', () => {
+  // Arrange
+  const { studio, common, playback } = messages['zh-TW']
+  // Act
+  const room = [studio.score, studio.original]
+  const workspace = [common.score, playback.piano]
+  // Assert
+  expect(room).toEqual(['樂譜', '原音'])
+  expect(workspace).toEqual(room)
 })
 
 function parameters(messages: Record<string, Record<string, string>>): Record<string, string[]> {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isPlayingOrLoading } from '~/shared/audio/playbackStatus'
 import { asScoreError, type ScoreError } from '~/shared/score-library/scoreError'
 import { scoreErrorText } from '~/shared/ui/scoreErrorText'
 import { useI18n } from 'vue-i18n'
@@ -10,9 +11,16 @@ import type { ScoreLyricCue, ScoreSuggestion, ScoreVersion } from '~/shared/arra
 import type { ScoreData } from '~/shared/schemas/scoreData'
 import type { ExportScore } from '~/shared/score-library/scoreFile'
 import type { SaveScore } from '~/composables/useScoreDraft'
+import type { NoteSpan } from '~/shared/score-editing/notes'
 import { applyNotation, type ScoreEdits } from '~/shared/score-library/scoreDocument'
+import { readTimeline } from '~/shared/arrangement/scoreTimeline'
 import { getMeasureSeekSeconds } from '~/shared/audio/playbackSchedule'
 import { normalizePlaybackBpm } from '~/shared/audio/playbackTempo'
+import { pitchToMidi, sharpNames, spellPitch } from '~/shared/arrangement/pitch'
+import type { KeyMark } from '~/shared/roll/keyboard'
+import { positionBeat } from '~/shared/roll/playhead'
+import type { Hole } from '~/shared/roll/rollNotes'
+import type { RollPlayer } from '~/shared/roll/rollPlayer'
 
 const { t } = useI18n()
 
@@ -24,24 +32,40 @@ const props = defineProps<{
   sourceVersion?: ScoreVersion
   correctedSignature?: ScoreEdits['keySignature']
   transposeOffset?: number
+  /** Adds the keys, the exact playhead and the practice ribbon. */
+  studio?: boolean
+  volume?: number
+  /** The roll, the room or a sheet is in front. The player keeps going. */
+  covered?: boolean
+  /** Where this song was left, in beats. */
+  resumeBeat?: number
+  ribbon?: number
 }>()
-const emit = defineEmits<{ draftChange: [edits: ScoreEdits | null], transpose: [offset: number] }>()
+const emit = defineEmits<{
+  draftChange: [edits: ScoreEdits | null], transpose: [offset: number]
+  /** The user asked to edit, unlike a stored draft that opens by itself. */
+  edit: [], rest: [beat: number], 'update:ribbon': [bar: number | undefined]
+}>()
 
 const workspace = ref<HTMLElement | null>(null)
 const scoreStage = ref<HTMLElement | null>(null)
 const playbackSourceMenu = ref<HTMLDetailsElement | null>(null)
 const {
   status: playbackStatus,
+  awaitingStart,
   error: playbackError,
   mode: playbackMode,
   position: playbackPosition,
   previewPitch,
+  playAfterOpening,
   togglePlayback,
   seekPlayback,
   changePlaybackTempo,
   setPlaybackMode,
-  stopPlayback,
-} = usePianoPlayback(() => props.data.referenceAudio)
+  stopPlayback: stopSound,
+  pausePlayback,
+  locatePlayback,
+} = usePianoPlayback(() => props.data.referenceAudio, () => timeline.value, () => props.volume ?? 100)
 const practiceBpm = ref<number | null>(null)
 const exporting = ref(false)
 const exportError = shallowRef<ScoreError>()
@@ -80,11 +104,12 @@ const currentVersion = computed(() => {
   if (!lyrics || editing.value) return version
   return { ...version, measures: version.measures.map((measure, i) => ({ ...measure, lyrics: lyrics[i]! })) }
 })
+const timeline = computed(() => readTimeline(currentVersion.value))
 const scoreDurationSeconds = computed(() =>
   getMeasureSeekSeconds(currentVersion.value.measures.length, 0, playbackBpm.value),
 )
 const showPlaybackPosition = computed(() =>
-  playbackStatus.value !== 'idle' || playbackPosition.value.elapsedSeconds > 0,
+  !awaitingStart.value && (playbackStatus.value !== 'idle' || playbackPosition.value.elapsedSeconds > 0),
 )
 const playbackSourceLabel = computed(() =>
   playbackMode.value === 'reference' ? t('playback.piano') : t('common.score'),
@@ -96,7 +121,7 @@ async function replayMeasure() {
     return
   }
   replayingBar.value = focusedMeasure.value
-  await handleSeekMeasure(focusedMeasure.value, 0)
+  await seekPlayback(currentVersion.value, playbackBpm.value, getMeasureSeekSeconds(focusedMeasure.value, 0, playbackBpm.value))
 }
 watch(() => playbackPosition.value.measureIndex, index => {
   if (replayingBar.value !== null && index > replayingBar.value) stopPlayback()
@@ -145,6 +170,8 @@ function discardChanges() {
 }
 
 const scoreSheet = ref<{
+  selectedNote?: NoteSpan | null
+  selecting?: boolean
   canSave?: () => boolean
   dismissEditor?: () => void
   selectedSuggestion?: string
@@ -202,13 +229,115 @@ function guardUnload(event: BeforeUnloadEvent) {
 }
 
 const readingNeighbors = ref<HTMLElement | null>(null)
-const { reading, exitIdle, pageIndex, pageCount, sheetStyle, neighborStyle, enter: enterReading, leave: leaveReading, showExit } = useReadingMode({
+const { reading, exitIdle, pageIndex, pageCount, sheetStyle, neighborStyle, enter: enterReading, leave: leaveReading, showBar, showExit, refreshNeighbors, turnPage } = useReadingMode({
   root: workspace,
   stage: scoreStage,
   neighbors: readingNeighbors,
-  canEnter: () => !editing.value && playbackStatus.value !== 'loading',
-  beforeEnter: () => { if (playbackStatus.value === 'playing') void handlePlayback() },
+  canEnter: () => !editing.value && !props.covered && playbackStatus.value !== 'loading',
+  // The studio keeps its keys and playback on the page, so the music can go on.
+  beforeEnter: () => { if (!props.studio && playbackStatus.value === 'playing') void handlePlayback() },
 })
+watch(playbackBpm, () => refreshNeighbors('.score-marking'), { flush: 'post' })
+
+/** Keys that fast paper has only just passed. */
+const passed = shallowRef<Hole[]>([])
+const { holes, performance, pressed, upcoming, view: keyView } = useRollKeys(currentVersion, timeline, playbackPosition, showPlaybackPosition, passed)
+const keysOpen = useRollPreference('keys')
+const keysAhead = useRollPreference('ahead')
+const narrow = useRollMedia('(max-width: 620px)')
+const keySpan = computed(() => narrow.value ? keyView.value : undefined)
+const instrument = ref<HTMLElement | null>(null)
+/** A temporary key preview. The editor can keep its selection after playback takes over. */
+const picked = shallowRef<KeyMark & { start: number, id?: string }>()
+/** On a phone the edit panel takes the same place as the keys. Held sideways, the phone has no height for them during any editing. */
+const low = useRollMedia('(max-height: 480px)')
+const keysCovered = computed(() => editing.value && (low.value || (narrow.value && Boolean(scoreSheet.value?.selecting))))
+const markedBar = computed(() => picked.value ? Math.floor(picked.value.start / 4) : playbackPosition.value.measureIndex)
+
+function pickNote(note: Hole | undefined): void {
+  picked.value = note
+  if (!note) return
+  void playKey(note.midi)
+}
+function playKey(midi: number): Promise<void> {
+  return auditionPitch(spellPitch(midi, sharpNames))
+}
+function auditionPitch(pitch: string): Promise<void> {
+  if (props.studio && isPlayingOrLoading(playbackStatus.value)) pausePlayback()
+  return previewPitch(pitch)
+}
+function showEditorKey(note: NoteSpan | null | undefined): void {
+  if (!props.studio) return
+  if (note && isPlayingOrLoading(playbackStatus.value)) pausePlayback()
+  picked.value = note ? { midi: pitchToMidi(note.pitch), staff: note.staff, start: note.start } : undefined
+}
+watch(() => editing.value ? scoreSheet.value?.selectedNote : undefined, showEditorKey)
+function previewEditorPitch(pitch: string): Promise<void> {
+  // A second click on the same note auditions it without changing the selection.
+  const note = scoreSheet.value?.selectedNote
+  if (note?.pitch === pitch) showEditorKey(note)
+  return auditionPitch(pitch)
+}
+watch(playbackStatus, status => { if (status !== 'paused') picked.value = undefined })
+watch(() => props.covered, covered => {
+  if (!covered) return
+  picked.value = undefined
+  flushLyricField()
+  scoreSheet.value?.dismissEditor?.()
+})
+
+function stopPlayback(): void {
+  picked.value = undefined
+  stopSound()
+}
+
+/** Reflect the new beat immediately, even when the audio still needs to load. */
+async function locate(progress: number): Promise<void> {
+  picked.value = undefined
+  const sound = locatePlayback(currentVersion.value, playbackBpm.value, progress)
+  rest()
+  showPlayingPage()
+  await sound
+}
+const STILL_MS = 200
+let still: ReturnType<typeof setTimeout> | undefined
+/** Paper under a hand moves every frame, so its place within a bar is remembered once it lies still. */
+function scroll(progress: number): void {
+  picked.value = undefined
+  void locatePlayback(currentVersion.value, playbackBpm.value, progress)
+  clearTimeout(still)
+  still = setTimeout(rest, STILL_MS)
+}
+onBeforeUnmount(() => clearTimeout(still))
+function rest(): void {
+  emit('rest', positionBeat(playbackPosition.value))
+}
+if (props.studio) {
+  watch([() => playbackPosition.value.measureIndex, playbackStatus], rest)
+  onMounted(() => {
+    const progress = (props.resumeBeat ?? 0) / (currentVersion.value.measures.length * 4)
+    if (progress > 0 && progress < 1) void locatePlayback(currentVersion.value, playbackBpm.value, progress)
+  })
+  watch(() => playbackPosition.value.measureIndex, showPlayingPage)
+  // While paused, opening the page or choosing a note leaves the reader where they are. So does a new tempo, which only loads for a moment.
+  watch([reading, () => isPlayingOrLoading(playbackStatus.value)], ([, on]) => { if (on) showPlayingPage() })
+}
+function showPlayingPage(): void {
+  if (reading.value) showBar(playbackPosition.value.measureIndex + 1)
+}
+
+const player: RollPlayer = reactive({
+  version: currentVersion, holes, title: scoreTitle, position: playbackPosition, performance, durationSeconds: scoreDurationSeconds,
+  status: playbackStatus, mode: playbackMode, bpm: playbackBpm, sourceBpm, error: playbackError, editing, stage: scoreStage, instrument, keys: keySpan,
+  playPause: (opening?: Promise<boolean>) => opening ? playAfterOpening(opening, handlePlayback) : handlePlayback(),
+  pause: pausePlayback, stop: stopPlayback, locate, scroll,
+  play: (progress: number) => seekPlayback(currentVersion.value, playbackBpm.value, scoreDurationSeconds.value * progress),
+  showPassed: (keys: Hole[]) => { passed.value = keys },
+  seekMeasure: (index: number) => locate(index / currentVersion.value.measures.length),
+  setTempo: (bpm: number) => handleTempoChange(normalizePlaybackBpm(bpm)), setMode: handlePlaybackMode, preview: auditionPitch,
+  beginEdit: () => { if (!editing.value && props.saveScore) beginEdit() },
+})
+defineExpose({ player, reading, turnPage, selecting: computed(() => editing.value && !!scoreSheet.value?.selecting) })
 
 onMounted(() => {
   window.addEventListener('keydown', handleHistoryKey)
@@ -226,7 +355,7 @@ async function changeKey(value: number) {
 
 watch([offset, bars, pedalIntervals, playbackBpm], (next, previous) => {
   const tempoChanged = next[3] !== previous[3]
-  if (tempoChanged || (playbackMode.value === 'score' && playbackStatus.value === 'playing')) {
+  if (tempoChanged || (playbackMode.value === 'score' && isPlayingOrLoading(playbackStatus.value))) {
     void changePlaybackTempo(currentVersion.value, playbackBpm.value)
   }
 })
@@ -236,6 +365,7 @@ async function handlePlayback(): Promise<void> {
 }
 
 async function handleSeekMeasure(measureIndex: number, progress: number): Promise<void> {
+  if (props.studio) return locate((measureIndex + progress) / currentVersion.value.measures.length)
   if (reading.value) return
   await seekPlayback(
     currentVersion.value,
@@ -245,6 +375,7 @@ async function handleSeekMeasure(measureIndex: number, progress: number): Promis
 }
 
 async function handleOverallSeek(progress: number): Promise<void> {
+  if (props.studio) return locate(progress)
   await seekPlayback(
     currentVersion.value,
     playbackBpm.value,
@@ -253,7 +384,7 @@ async function handleOverallSeek(progress: number): Promise<void> {
 }
 
 function handleTempoChange(bpm: number): void {
-  if (bpm !== playbackBpm.value) practiceBpm.value = bpm
+  practiceBpm.value = bpm === normalizePlaybackBpm(sourceBpm.value) ? null : bpm
 }
 
 async function handlePlaybackMode(mode: 'score' | 'reference'): Promise<void> {
@@ -296,10 +427,10 @@ async function downloadPdf(version: ScoreVersion): Promise<void> {
   <div
     ref="workspace"
     class="score-workspace"
-    :class="{ reading }"
+    :class="{ reading, studio }"
     @pointermove="reading && showExit()"
   >
-    <header v-if="!reading" class="score-toolbar">
+    <header v-if="!reading && !studio" class="score-toolbar">
       <slot name="navigation" :disabled="editing"><strong>{{ t('common.score') }}</strong></slot>
       <ScoreExportMenu v-if="exportScore" :disabled="saving" :busy="exporting" @select="download" />
     </header>
@@ -395,10 +526,15 @@ async function downloadPdf(version: ScoreVersion): Promise<void> {
             <button class="tool-button save-lyrics" type="button" :aria-label="t('common.save')" :disabled="saving" @click="saveEdit">{{ saving ? t('common.saving') : t('common.save') }}</button>
           </template>
           <template v-else>
-            <button v-if="props.saveScore" class="tool-button icon" type="button" :aria-label="t('score.edit')" :title="t('score.edit')" @click="beginEdit">
+            <button v-if="studio" class="tool-button icon mark" type="button" data-test="mark" :aria-pressed="ribbon === markedBar"
+              :aria-label="t(ribbon === markedBar ? 'roll.unmark' : 'roll.mark', { bar: markedBar + 1 })" :title="t(ribbon === markedBar ? 'roll.unmark' : 'roll.mark', { bar: markedBar + 1 })"
+              @click="emit('update:ribbon', ribbon === markedBar ? undefined : markedBar)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z" /></svg>
+            </button>
+            <button v-if="props.saveScore" class="tool-button icon" type="button" :aria-label="t('score.edit')" :title="t('score.edit')" @click="beginEdit(); emit('edit')">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12z" /></svg>
             </button>
-            <button class="tool-button icon" type="button" :aria-label="t('score.read')" :title="t('score.readShortcut')" :disabled="playbackStatus === 'loading'" @click="enterReading">
+            <button v-if="!covered" class="tool-button icon" type="button" :aria-label="t('score.read')" :title="t('score.readShortcut')" :disabled="playbackStatus === 'loading'" @click="enterReading">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C9.5 5 6.5 4.6 3.5 5.5v13c3-.9 6-.5 8.5 1 2.5-1.5 5.5-1.9 8.5-1v-13c-3-.9-6-.5-8.5 1zm0 0v13" /></svg>
             </button>
             <button v-if="!exportScore" class="tool-button icon export" type="button" :aria-label="t('score.pdf')" :title="t('score.pdf')" :disabled="exporting" :aria-busy="exporting" @click="download('pdf')">
@@ -406,6 +542,7 @@ async function downloadPdf(version: ScoreVersion): Promise<void> {
               <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4" /></svg>
             </button>
           </template>
+          <ScoreExportMenu v-if="studio && exportScore" :score-title="scoreTitle" :disabled="saving" :busy="exporting" @select="download" />
         </div>
       </StudioSurface>
       <p v-if="playbackError" class="playback-error">{{ t('errors.' + playbackError) }}</p>
@@ -417,7 +554,7 @@ async function downloadPdf(version: ScoreVersion): Promise<void> {
           :base-version="baseVersion"
           :offset="offset"
           @edit-score="change"
-          @preview-pitch="previewPitch"
+          @preview-pitch="previewEditorPitch"
           :version="currentVersion"
           :playback-position="playbackPosition"
           :show-playback-position="showPlaybackPosition"
@@ -425,8 +562,19 @@ async function downloadPdf(version: ScoreVersion): Promise<void> {
           :editing-lyrics="editing"
           :lyric-history-direction="historyDirection"
           :draft-lyrics="draft.lyrics"
-          :inert="saving"
+          :inert="saving || covered"
+          :exact="studio"
+          :paged="reading"
+          :covered="covered"
+          :holes="holes"
+          :sounding="performance?.sounding"
+          :practice-tempo="studio ? playbackBpm : undefined"
+          :ribbon="ribbon"
+          :picked="picked?.id"
           :style="sheetStyle"
+          @pick-note="pickNote"
+          @open-ribbon="ribbon !== undefined && player.seekMeasure(ribbon)"
+          @move-ribbon="emit('update:ribbon', $event)"
           @change-lyrics="change({ lyrics: $event })"
           @typing-lyrics="typingLyrics = $event"
           @focus-measure="focusedMeasure = $event"
@@ -445,6 +593,12 @@ async function downloadPdf(version: ScoreVersion): Promise<void> {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg>
         </button>
       </div>
+    </div>
+    <div v-if="studio" ref="instrument" class="instrument">
+      <PlaybackControls v-if="reading" :status="playbackStatus" :progress="playbackPosition.progress" :elapsed-seconds="playbackPosition.elapsedSeconds"
+        :duration-seconds="playbackPosition.totalDurationSeconds || scoreDurationSeconds" @toggle="handlePlayback" @seek="handleOverallSeek" />
+      <RollKeyboard v-show="!keysCovered" v-model:open="keysOpen" v-model:ahead="keysAhead" :sounding="pressed" :upcoming="upcoming" :held="picked"
+        :view="keySpan" @press="playKey" />
     </div>
   </div>
 </template>
@@ -650,6 +804,11 @@ async function downloadPdf(version: ScoreVersion): Promise<void> {
   .score-stage { padding: 12px 0 16px; }
 }
 .score-workspace.reading { position: fixed; inset: 0; z-index: 50; height: auto; background: var(--bg); }
+/* The roll hangs in front of the staves and behind the keys. */
+.instrument { position: relative; z-index: 43; flex: none; }
+.instrument > :deep(.playback-controls) { padding: 8px 100px 8px 16px; }
+.mark[aria-pressed=true] { color: #c0453c; }
+.mark[aria-pressed=true] svg { fill: currentColor; }
 .reading .score-stage { position: relative; overflow: hidden; padding: 0; background: #fff; touch-action: none; }
 .reading-neighbor { position: absolute; transform-origin: top left; pointer-events: none; }
 .reading .score-stage :deep(.score-sheet) { position: relative; min-height: 0; box-shadow: none; transform-origin: top left; }
