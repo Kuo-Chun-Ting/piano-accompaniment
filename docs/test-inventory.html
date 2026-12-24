@@ -1486,7 +1486,7 @@
           <dl>
             <dt>Arrange</dt><dd>瀏覽器無法建立 WebGL。</dd>
             <dt>Act</dt><dd>操作功能列。</dd>
-            <dt>Assert</dt><dd>可開譜、播放、編輯及新增。</dd>
+            <dt>Assert</dt><dd>右上角的閱讀與編輯按鈕各自開啟對應模式，書架、新增與播放仍可操作。</dd>
           </dl>
         </article>
         <article data-test="test_StudioRoom_when_opening_settings_then_ambience_is_opt_in_and_window_is_adjustable">
@@ -3537,7 +3537,7 @@
       <section class="scope" data-name="琴房動作與空間" data-file="tests/unit/roomDesign.test.ts">
         <article data-test="test_roomTarget_when_pointer_hits_visible_parts_then_only_controls_activate">
           <h2>物件操作邊界</h2>
-          <dl><dt>Arrange</dt><dd>將配重裝在擺桿上，將旋鈕與拉繩裝在燈座上。</dd><dt>Act</dt><dd>分別指向控制件、外殼、遮蔽物與隱藏部位。</dd><dt>Assert</dt><dd>只命中可見控制件。外殼只轉動視角，隱藏部位不攔截。</dd></dl>
+          <dl><dt>Arrange</dt><dd>將配重裝在擺桿上，將旋鈕與拉繩裝在燈座上。</dd><dt>Act</dt><dd>分別指向控制件、外殼、遮蔽物與隱藏部位。</dd><dt>Assert</dt><dd>只命中可見控制件。外殼和舊鉛筆節點只轉動視角，隱藏部位不攔截。</dd></dl>
         </article>
         <article data-test="test_handPose_when_looking_around_then_only_grabbable_parts_open_the_hand">
           <h2>琴房指標</h2><p>空白處和地板保留箭頭，遠處的窗把顯示食指，近處簾邊才張開手。</p>
@@ -3623,7 +3623,7 @@
           <dl>
             <dt>Arrange</dt><dd>讀取網站實際載入的 Blender 輸出檔。</dd>
             <dt>Act</dt><dd>核對場景節點名稱。</dd>
-            <dt>Assert</dt><dd>包含 88 鍵、演奏機構、燈具、窗扇與室內外陳設。</dd>
+            <dt>Assert</dt><dd>保留 88 鍵、演奏機構、燈具、窗扇與室內外陳設，琴架上沒有鉛筆。</dd>
           </dl>
         </article>
         <article data-test="test_orbitDistance_when_level_with_chair_then_camera_stops_before_its_back">

@@ -172,11 +172,6 @@ for i in range(-5,6):
 # Index strip, scale markings are overprinted by the browser.
 grid(face,paper,'MetreScale',1,1,lambda u,v:((u-.5)*.045,.021+.176*v,.00994))
 for h in [.007,.011]:block(slide,brass,(0,h,.006),(.03,.001,.013),.0004)
-# Bore, ferrule and eraser.
-band(p,dark,0,0,-.11,.006,.002)
-band(p,trim,0,0,-.103,.0064,.002)
-band(p,trim,0,0,-.099,.0064,.002)
-band(p,crimson,0,0,-.118,.0057,.008)
 # Octavo editions and hand sewn folio.
 album=node('StandBook',(0,1.103,.813),desk);album.rotation_euler[0]=-.177
 for j,s in enumerate([-1,1]):

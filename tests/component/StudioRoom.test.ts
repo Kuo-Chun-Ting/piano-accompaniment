@@ -15,11 +15,11 @@ test('test_StudioRoom_when_webgl_unavailable_then_keeps_library_intake_and_score
     data:{title:'Etude',tempo:88,version:{measures:[]}},id:'A'}})
   await flushPromises()
   // Act
-  for (const name of ['shelf','add','edit','play']) await wrapper.get('[data-studio="'+name+'"]').trigger('click')
+  for (const name of ['shelf','add','read','edit','play']) await wrapper.get('[data-studio="'+name+'"]').trigger('click')
   // Assert
   expect(wrapper.emitted('shelf')).toHaveLength(1)
   expect(wrapper.emitted('add')).toHaveLength(1)
-  expect(wrapper.emitted('open')).toEqual([['edit']])
+  expect(wrapper.emitted('open')).toEqual([['read'], ['edit']])
   expect(wrapper.emitted('play')).toHaveLength(1)
   wrapper.unmount()
 })
@@ -146,7 +146,7 @@ test('test_StudioRoom_when_hovering_objects_then_only_book_titles_appear',async(
   await flushPromises()
   const action=mock_studio.mock.calls.at(-1)![2]
   // Act & Assert
-  for(const item of ['Weight','Pull','Knob','curtain','window','Lid','Pencil','shelf','ribbon']){
+  for(const item of ['Weight','Pull','Knob','curtain','window','Lid','shelf','ribbon']){
     action('hover:'+item)
     await flushPromises()
     expect(wrapper.find('.room-hint').exists()).toBe(false)

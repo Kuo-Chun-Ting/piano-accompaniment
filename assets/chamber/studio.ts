@@ -46,7 +46,7 @@ export async function studio(el:HTMLCanvasElement,state:Controls,action:Gesture)
   const prop=piano.body.getObjectByName('Prop')!
   const lamp=find('Lamp'),shade=find('Opal') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>
   const pendulum=find('Pendulum'),weight=find('Weight'),pull=find('Pull')
-  const knob=find('Knob'), left=find('WingLeft'),right=find('WingRight'),pencil=find('Pencil')
+  const knob=find('Knob'), left=find('WingLeft'),right=find('WingRight')
   const dial=find('MetreScale') as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>
   dial.material=dial.material.clone()
   const scale=canvas(256,1024)
@@ -532,7 +532,7 @@ export async function studio(el:HTMLCanvasElement,state:Controls,action:Gesture)
         if(target==='Lid'||target==='Prop')action('lid')
         if(target==='Rocker')rocking=time()
         if(target==='orbit'&&goal)goal=0
-        if(['shelf','Pencil','ribbon','Pendulum'].includes(target))action(target)
+        if(['shelf','ribbon','Pendulum'].includes(target))action(target)
       }
     }
     updateHover(e?.type==='pointerup'&&e.pointerType!=='touch'?e:undefined)
@@ -597,8 +597,6 @@ export async function studio(el:HTMLCanvasElement,state:Controls,action:Gesture)
     left.position.x=-.328*stow
     right.position.x=.325*stow
     left.position.y=right.position.y=-.085*stow
-    pencil.position.x=.236-.957*stow
-    pencil.position.y=1.111+.026*Math.sin(stow*Math.PI)-.055*stow
     const angle=.62*lift+.014*Math.sin(Math.PI*brace)
     lid.rotation.z=angle
     prop.visible=from>.34

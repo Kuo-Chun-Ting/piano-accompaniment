@@ -133,13 +133,6 @@ block(swing,brass,(0,.004,.005),(.019,.012,.003),.003)
 slide=node('Weight',(0,.113,0),swing)
 block(slide,brass,(0,0,.005),(.032,.02,.013),.002,.77)
 block(slide,trim,(0,-.004,.012),(.029,.002,.001))
-# Hexagonal sharpened cedar pencil resting on the lip.
-p=node('Pencil',(.236,1.111,.854),desk)
-p.rotation_euler[1]=pi/2
-turned(p,crimson,0,0,[(-.104,.006),(.087,.006)],6)
-band(p,brass,0,0,-.109,.006,.013)
-turned(p,paper,0,0,[(.087,.006),(.104,.001)],6)
-turned(p,black,0,0,[(.102,.0016),(.108,0)],12)
 
 # Sand-cast frame. The crown and the web narrow independently between the two bosses.
 bronze=finish('Cast bronze',(.295,.154,.064),.41,.68)

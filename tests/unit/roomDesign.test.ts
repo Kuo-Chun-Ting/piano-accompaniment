@@ -53,6 +53,7 @@ test('test_chamber_when_exported_then_all_physical_parts_have_blender_nodes',()=
   const glb=readFileSync('assets/chamber/furniture.glb')
   const {nodes}=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString())
   const parts=new Set(nodes.map((n:{name:string})=>n.name))
+  expect(parts.has('Pencil')).toBe(false)
   for(const name of ['Lid','Prop','Knob','WingLeft','WingRight','Sash','Carpet','Sustain','StringBed','Spines','Drape0','StandBook','Art0','Paper1','Rocker','Skyline','Pendulum','Crown','Pot','Trees','MetreScale',...Array.from({length:88},(_,i)=>'key'+(i+21))])expect(parts.has(name),name).toBe(true)
 })
 
@@ -110,7 +111,7 @@ test('test_tempoAfterDrag_when_dragging_both_ways_then_weight_follows_screen_mot
 test('test_handPose_when_pointing_then_press_keeps_the_index_finger', async () => {
   // Arrange
   const { handPose } = await import('../../assets/chamber/cursors')
-  const taps = ['key65', 'Pendulum', 'shelf', 'Pencil', 'Rocker', 'ribbon', 'tree', 'band']
+  const taps = ['key65', 'Pendulum', 'shelf', 'Rocker', 'ribbon', 'tree', 'band']
   // Act & Assert
   for (const target of taps) {
     expect(handPose(target)).toBe('point')
@@ -138,6 +139,7 @@ test('test_roomTarget_when_pointer_hits_visible_parts_then_only_controls_activat
   // Assert
   expect(hits).toEqual(['Pendulum','Weight','Knob','Pull','book1','shelf','Drape0'])
   expect(shells).toEqual(['orbit','orbit','orbit','orbit'])
+  expect(roomTarget(part('Pencil'))).toBe('orbit')
   expect(roomTarget(weight)).toBeNull()
 })
 

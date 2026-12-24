@@ -183,7 +183,6 @@ function handle(action:string,value=0):void {
 
   if(action==='note')emit('preview',spellPitch(value,sharpNames))
   if(action==='read')open('read')
-  if(action==='Pencil')open('edit')
   if(action==='shelf')emit('shelf')
   if(action==='ribbon')props.ribbon===undefined?open('read'):emit('seekMeasure',props.ribbon)
   if(action==='ready')finishOpening()

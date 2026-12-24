@@ -22,7 +22,7 @@ export function bookGesture(dx: number, dy: number, overStand: boolean): 'choose
 
 /** A tap has an action on these objects but a drag belongs to the camera. */
 export function tapOnly(target: string): boolean {
-  return ['approach', 'shelf', 'Rocker', 'tree', 'Pencil', 'band', 'ribbon', 'Pendulum'].includes(target)
+  return ['approach', 'shelf', 'Rocker', 'tree', 'band', 'ribbon', 'Pendulum'].includes(target)
 }
 
 // A single anchor keeps the near and far folds of the window in the same state.
@@ -67,7 +67,7 @@ export function roomTarget(hit: Object3D): string | null {
   let target = ''
   for (let node: Object3D | null = hit; node; node = node.parent) {
     if (!node.visible) return null
-    if (!target && /^(book\d|key\d+|next|back|Sash|Drape\d|Knob|Pull|Pendulum|Weight|Pencil|Floor|Carpet|Fringe|Bookmark\d|tree|leaf\d+|Rocker|Lid|Prop|shelf|ribbon)$/.test(node.name)) {
+    if (!target && /^(book\d|key\d+|next|back|Sash|Drape\d|Knob|Pull|Pendulum|Weight|Floor|Carpet|Fringe|Bookmark\d|tree|leaf\d+|Rocker|Lid|Prop|shelf|ribbon)$/.test(node.name)) {
       target = node.name
     }
   }

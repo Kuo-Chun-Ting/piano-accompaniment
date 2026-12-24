@@ -38,7 +38,6 @@ test.each([
   ['shelf', false, 7, true],
   ['Rocker', false, 20, true],
   ['tree', false, 20, true],
-  ['Pencil', false, 20, true],
   ['band', false, 20, true],
   ['ribbon', false, 20, true],
   ['next', false, 24, false],
